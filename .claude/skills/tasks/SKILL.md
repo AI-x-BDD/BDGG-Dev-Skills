@@ -1,6 +1,6 @@
 ---
 name: tasks
-description: 跑完 /testplan、要依測試計劃與系統分析的產出拆實作任務時,用這支 Skill 照 testplan.md 的使用者故事、端點節與跨端點驗收排出任務,每個行為測試案例一組 /tdd 紅燈與綠燈任務、每節一個 /tdd 重構任務、量測案例一個 📏 量測任務,每個任務以 🧪 指到案例、⚙ 綁到規格檔的錨點、📎 寫出依據,交出通過錨點、介面與案例覆蓋檢查的 tasks.md;使用者提到 tasks、tasks.md、任務清單、拆任務、實作任務、task breakdown、speckit tasks、工作分解時使用。
+description: 跑完 /testplan、要依測試計劃與系統分析的產出拆實作任務時,用這支 Skill 照 testplan.md 的使用者故事、端點節與跨端點驗收排出任務,每個行為測試案例一組 /tdd 紅燈與綠燈任務、每節一個 /tdd 重構任務、量測案例一個 📏 量測任務,每個任務以 🧪 指到案例、⚙ 綁到規格檔的錨點、📎 寫出依據,交出通過錨點、介面與案例覆蓋檢查的 tasks.md;使用者提到 tasks、tasks.md、任務清單、拆任務、實作任務、task breakdown、speckit tasks、工作分解時使用。(未驗證)
 ---
 
 # SOP
@@ -19,9 +19,10 @@ description: 跑完 /testplan、要依測試計劃與系統分析的產出拆實
 6. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 2 Step 3。
 
 ## Phase 3: 確認任務清單
-1. Ask **提出任務清單與新登記的待決問題**,問使用者每一題怎麼決定、任務要不要修改。
-2. Write 依 `rules/決定-規範.md` 把使用者的決定**寫回 plan.md 與 tasks.md**;若決定和 spec.md、規格檔或先前的決定矛盾 → 跳至 Phase 3 Step 1;若改動了任務 → 跳至 Phase 2 Step 5。
-3. Report **交出 tasks.md**,附上憲法的對照結果:路徑、每個 phase 的任務數與每個端點節的任務數,以及下一步跑 `/analyze`。
+1. Delegate 執行 `uv run scripts/estimate_tasks.py --tasks <tasks.md 的路徑> --testplan <testplan.md 的路徑> --spec <spec.md 的路徑> [--previous-report <前一次迭代的完成報告路徑>]` **取得每個故事的估計工時**。
+2. Ask **提出任務清單、估計工時與待決問題**(待決問題只列新登記的),問使用者每一題怎麼決定、任務要不要修改;估計工時超過 spec.md 的時間預算時,問要砍或延後哪些故事。
+3. Write 依 `rules/決定-規範.md` 把使用者的決定**寫回 plan.md 與 tasks.md**(延後的故事標 ⏸ 延後);若決定和 spec.md、規格檔或先前的決定矛盾 → 跳至 Phase 3 Step 2;若改動了任務 → 跳至 Phase 2 Step 5。
+4. Report **交出 tasks.md**,附上憲法的對照結果:路徑、每個 phase 的任務數與每個端點節的任務數,以及下一步跑 `/analyze`。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
@@ -45,11 +46,12 @@ flowchart TD
         G_P2S6_1{"有不過？"}
     end
     subgraph P3["Phase 3: 確認任務清單"]
-        P3S1["1. Ask：提出任務清單<br/>與新登記的待決問題"]
-        P3S2["2. Write：寫回 plan.md 與 tasks.md"]
-        G_P3S2_1{"決定和 spec.md、規格<br/>檔或先前的決定矛盾？"}
-        G_P3S2_2{"改動了任務？"}
-        P3S3["3. Report：交出 tasks.md"]
+        P3S1["1. Delegate：取得每個故事的估計工時"]
+        P3S2["2. Ask：提出任務清單、<br/>估計工時與待決問題"]
+        P3S3["3. Write：寫回 plan.md 與 tasks.md"]
+        G_P3S3_1{"決定和 spec.md、規格<br/>檔或先前的決定矛盾？"}
+        G_P3S3_2{"改動了任務？"}
+        P3S4["4. Report：交出 tasks.md"]
     end
     End["結束"]
     P1S1 --> G_P1S1_1
@@ -68,11 +70,12 @@ flowchart TD
     G_P2S6_1 -->|是| P2S3
     G_P2S6_1 -->|否| P3S1
     P3S1 --> P3S2
-    P3S2 --> G_P3S2_1
-    G_P3S2_1 -->|是| P3S1
-    G_P3S2_1 -->|否| G_P3S2_2
-    G_P3S2_2 -->|是| P2S5
-    G_P3S2_2 -->|否| P3S3
-    P3S3 --> End
+    P3S2 --> P3S3
+    P3S3 --> G_P3S3_1
+    G_P3S3_1 -->|是| P3S2
+    G_P3S3_1 -->|否| G_P3S3_2
+    G_P3S3_2 -->|是| P2S5
+    G_P3S3_2 -->|否| P3S4
+    P3S4 --> End
 ```
 </details>
