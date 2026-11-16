@@ -5,8 +5,10 @@
 """估計一份 tasks.md 每個 phase 的工時,並和 spec.md 的時間預算比較。
 
 計算方式:
-  任務數        每個 `## Phase` 標題底下的任務列(`- [ ] T001`、`- [x] T001a`…)數目
-  Checkpoint    phase 裡有 `**Checkpoint**` 行就算一次,一個 phase 最多一次
+  任務數        每個 `## Phase` 標題底下的任務列(`- [ ] T001`、`- [x] T001a`…)數目;
+                描述開頭(在 [US1] 這類標籤與 🔴、🟢、🔵、📏 步驟標記之後)是 ⏸ 的未勾任務是延後的,不算
+  Checkpoint    phase 裡有 `**Checkpoint**` 行就算一次,一個 phase 最多一次;
+                phase 的任務全部延後時不會執行,Checkpoint 也不算
   單價          前一次迭代完成報告裡「每任務 Z 分」的 Z
   全部測試時間  testplan.md § 測試指令表「全部」列的「大約時間」欄,取第一個數字與單位(分或秒)
   估時          任務數 × 單價 + Checkpoint 次數 × 全部測試時間
@@ -21,7 +23,9 @@ import sys
 from pathlib import Path
 
 PHASE_HEADING = re.compile(r"^## Phase \d+:\s*(.*)$")
-TASK_LINE = re.compile(r"^- \[[ xX]\] T\d{3}[a-z]?\b")
+TASK_LINE = re.compile(r"^- \[([ xX])\] T\d{3}[a-z]?\b\s*((?:\[[^\]]*\]\s*)*)(.*)$")
+STEP_MARK = re.compile(r"^(?:🔴|🟢|🔵|📏)[^::]*[::]\s*")
+PAUSED = "⏸"
 CHECKPOINT = re.compile(r"^\*\*Checkpoint\*\*")
 UNIT_PRICE = re.compile(r"每任務\s*(\d+(?:\.\d+)?)\s*分")
 DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(分|秒)")
@@ -41,19 +45,27 @@ def read_text(path: Path, flag: str) -> str:
 
 
 def read_phases(text: str) -> list[dict]:
-    """回傳每個 phase 的標題、任務數與 Checkpoint 次數(0 或 1)。"""
+    """回傳每個 phase 的標題、任務數(扣掉 ⏸ 延後)與 Checkpoint 次數(0 或 1);整個 phase 的任務都延後時 Checkpoint 是 0。"""
     phases: list[dict] = []
     for line in text.splitlines():
         heading = PHASE_HEADING.match(line)
         if heading:
-            phases.append({"title": line[3:].strip(), "tasks": 0, "checkpoints": 0})
+            phases.append({"title": line[3:].strip(), "tasks": 0, "paused": 0, "checkpoints": 0})
         elif line.startswith("## "):
-            phases.append({"title": None, "tasks": 0, "checkpoints": 0})
+            phases.append({"title": None, "tasks": 0, "paused": 0, "checkpoints": 0})
         elif phases and phases[-1]["title"]:
-            if TASK_LINE.match(line):
-                phases[-1]["tasks"] += 1
+            task = TASK_LINE.match(line)
+            if task:
+                description = STEP_MARK.sub("", task.group(3), count=1).lstrip()
+                if task.group(1) == " " and description.startswith(PAUSED):
+                    phases[-1]["paused"] += 1
+                else:
+                    phases[-1]["tasks"] += 1
             elif CHECKPOINT.match(line):
                 phases[-1]["checkpoints"] = 1
+    for phase in phases:
+        if phase["paused"] and not phase["tasks"]:
+            phase["checkpoints"] = 0
     return [p for p in phases if p["title"]]
 
 

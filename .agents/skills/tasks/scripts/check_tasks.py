@@ -120,7 +120,7 @@ def expand_cases(text: str, known: dict[str, str]) -> tuple[list[str], list[str]
 
 def red_test_file(text: str) -> str | None:
     """回傳紅燈任務描述裡的測試檔路徑:反引號裡第一個檔名含 test 或 .spec. 的路徑,沒有時取第一個路徑含 test 的。"""
-    paths = [token for token in re.findall(r"`([^`\s]+)`", text) if "/" in token]
+    paths = [token for token in re.findall(r"`([^`\s]+)`", text) if "/" in token or re.search(r"\.\w+$", token)]
     for path in paths:
         name = path.rsplit("/", 1)[-1].lower()
         if "test" in name or ".spec." in name:
