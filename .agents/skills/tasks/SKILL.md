@@ -19,8 +19,8 @@ description: 跑完 /testplan、要依測試計劃與系統分析的產出拆實
 6. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 2 Step 3。
 
 ## Phase 3: 確認任務清單
-1. Delegate 執行 `uv run scripts/estimate_tasks.py --tasks <tasks.md 的路徑> --testplan <testplan.md 的路徑> --spec <spec.md 的路徑> [--previous-report <前一次迭代的完成報告路徑>]` **取得每個故事的估計工時**。
-2. Ask **提出任務清單、估計工時與待決問題**(待決問題只列新登記的),問使用者每一題怎麼決定、任務要不要修改;估計工時超過 spec.md 的時間預算時,問要砍或延後哪些故事。
+1. Delegate 執行 `uv run scripts/estimate_tasks.py --tasks <tasks.md 的路徑> --testplan <testplan.md 的路徑> --spec <spec.md 的路徑> [--previous-report <前一次迭代的完成報告路徑>] [--elapsed-minutes <這次迭代已用的規劃分鐘數>]` **取得每個故事的估計工時**(spec.md 的時間預算是含規劃的整次迭代,`--elapsed-minutes` 帶入從 specify 到現在已用的分鐘數,腳本以「已用 + 估時」比較預算)。
+2. Ask **提出任務清單、估計工時與待決問題**(待決問題只列新登記的),問使用者每一題怎麼決定、任務要不要修改;已用規劃加估計工時超過 spec.md 的時間預算時,問要砍或延後哪些故事。
 3. Write 依 `rules/決定-規範.md` 把使用者的決定**寫回 plan.md 與 tasks.md**(延後的故事標 ⏸ 延後);若決定和 spec.md、規格檔或先前的決定矛盾 → 跳至 Phase 3 Step 2;若改動了任務 → 跳至 Phase 2 Step 5。
 4. Report **交出 tasks.md**,附上憲法的對照結果:路徑、每個 phase 的任務數與每個端點節的任務數,以及下一步跑 `/analyze`。
 

@@ -13,6 +13,8 @@
   全部測試時間  testplan.md § 測試指令表「全部」列的「大約時間」欄,取第一個數字與單位(分或秒)
   估時          任務數 × 單價 + Checkpoint 次數 × 全部測試時間
   時間預算      spec.md 表頭 `**時間預算**` 的小時數;寫「不設」或沒有這一行時不比較
+                預算是整次迭代(含規劃),所以比較的是「已用的規劃時間 + 估時」;
+                已用的規劃時間由 --elapsed-minutes 給,省略時當作 0
 沒有前一次的單價時只列任務數,並寫「沒有前一次的單價,無法估時」。
 結果以 Markdown 寫到 stdout;參數或輸入檔有錯時 exit code 是 2。
 """
@@ -116,6 +118,7 @@ def main() -> int:
     parser.add_argument("--testplan", required=True, type=Path, help="testplan.md 的路徑;讀 § 測試指令表「全部」列的大約時間")
     parser.add_argument("--previous-report", type=Path, help="前一次迭代的完成報告路徑;讀「每任務 Z 分」當單價,省略時只列任務數")
     parser.add_argument("--spec", type=Path, help="spec.md 的路徑;讀表頭的 **時間預算**,省略時不和預算比較")
+    parser.add_argument("--elapsed-minutes", type=float, default=0.0, help="這次迭代已用掉的分鐘數(specify 到 tasks 的規劃時間);時間預算含規劃,比較時要加上,省略時是 0")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
@@ -179,9 +182,10 @@ def main() -> int:
     elif not can_estimate:
         out.append(f"- 時間預算:{budget_hours:g} 小時;無法估時,不比較")
     else:
-        over = total_minutes - budget_hours * 60
+        projected = args.elapsed_minutes + total_minutes
+        over = projected - budget_hours * 60
         verdict = f"超出 {fmt(over)}" if over > 0 else "沒有超出"
-        out.append(f"- 時間預算:{budget_hours:g} 小時;{verdict}")
+        out.append(f"- 時間預算:{budget_hours:g} 小時(整次迭代);已用規劃 {args.elapsed_minutes:g} 分 + 估時 {total_minutes:.0f} 分 = {projected:.0f} 分;{verdict}")
 
     sys.stdout.write("\n".join(out) + "\n")
     return 0
