@@ -13,8 +13,8 @@
 - **[Story]**:所屬的使用者故事(US1、US2、US3、US4、US5);全域測試區寫 `[G]`
 - **[步驟]**:這個任務是 `/implement` 交給誰做的哪一步
   - 🔴 `/tdd 紅燈`:寫一個測試案例的測試,執行確認它失敗
-  - 🟢 `/tdd 綠燈`:只寫讓同一個案例通過的程式碼,執行全部測試確認都通過
-  - 🔵 `/tdd 重構`:在全部測試綠燈下,整理這一節綠燈任務記下的重構清單,不改行為、不改斷言
+  - 🟢 `/tdd 綠燈`:只寫讓同一個案例通過的程式碼,執行同一組紅燈寫的測試檔確認通過
+  - 🔵 `/tdd 重構`:在全部測試綠燈下,整理這一節綠燈任務記下的重構清單,每改一小步執行這一節的測試檔,重構前後執行全部測試;不改行為、不改斷言
   - 📏 量測:照 testplan 案例的條件量測或人工驗證,記下數字與門檻比較;是唯一不對應 `/tdd` 的開發任務
   - 不標步驟的只限三類:工具鏈設定、原樣複製 spec package 的規格檔、CI 設定
 - **紅綠成對**:一個 testplan 案例對應同一個三位數的 `a`(🔴)與 `b`(🟢),`b` 依賴 `a`
@@ -48,7 +48,7 @@
   - 🧪 `testplan.md` § US5-BE-01
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-023、NFR-005
-- [ ] T101b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-01 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T101a)
+- [ ] T101b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-01 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T101a)
   - 🧪 `testplan.md` § US5-BE-01
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-023、NFR-005
@@ -56,7 +56,7 @@
   - 🧪 `testplan.md` § US5-BE-02
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-023
-- [ ] T102b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-02 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T102a)
+- [ ] T102b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-02 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T102a)
   - 🧪 `testplan.md` § US5-BE-02
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-023
@@ -64,7 +64,7 @@
   - 🧪 `testplan.md` § US5-BE-03
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-023
-- [ ] T103b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-03 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T103a)
+- [ ] T103b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-03 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T103a)
   - 🧪 `testplan.md` § US5-BE-03
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-023
@@ -72,7 +72,7 @@
   - 🧪 `testplan.md` § US5-BE-04
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-023
-- [ ] T104b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-04 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T104a)
+- [ ] T104b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-04 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T104a)
   - 🧪 `testplan.md` § US5-BE-04
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-023
@@ -80,7 +80,7 @@
   - 🧪 `testplan.md` § US5-BE-05
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-023
-- [ ] T105b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-05 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T105a)
+- [ ] T105b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-05 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T105a)
   - 🧪 `testplan.md` § US5-BE-05
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-023
@@ -88,7 +88,7 @@
   - 🧪 `testplan.md` § US5-BE-06
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`operations.receiveError`
   - 📎 `spec.md` § FR-025
-- [ ] T106b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-06 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T106a)
+- [ ] T106b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-06 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T106a)
   - 🧪 `testplan.md` § US5-BE-06
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`operations.receiveError`
   - 📎 `spec.md` § FR-025
@@ -96,7 +96,7 @@
   - 🧪 `testplan.md` § US5-BE-07
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`operations.receiveError`
   - 📎 `spec.md` § FR-025
-- [ ] T107b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-07 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T107a)
+- [ ] T107b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-07 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T107a)
   - 🧪 `testplan.md` § US5-BE-07
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`operations.receiveError`
   - 📎 `spec.md` § FR-025
@@ -104,7 +104,7 @@
   - 🧪 `testplan.md` § US5-BE-08
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`operations.receiveError`
   - 📎 `spec.md` § FR-024
-- [ ] T108b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/rules.py` 只寫讓 US5-BE-08 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T108a)
+- [ ] T108b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/rules.py` 只寫讓 US5-BE-08 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T108a)
   - 🧪 `testplan.md` § US5-BE-08
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`operations.receiveError`
   - 📎 `spec.md` § FR-024
@@ -112,7 +112,7 @@
   - 🧪 `testplan.md` § US5-BE-09
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-024
-- [ ] T109b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/rules.py` 只寫讓 US5-BE-09 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T109a)
+- [ ] T109b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/rules.py` 只寫讓 US5-BE-09 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T109a)
   - 🧪 `testplan.md` § US5-BE-09
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-024
@@ -120,7 +120,7 @@
   - 🧪 `testplan.md` § US5-BE-10
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-027
-- [ ] T110b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-10 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T110a)
+- [ ] T110b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-10 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T110a)
   - 🧪 `testplan.md` § US5-BE-10
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § FR-027
@@ -128,7 +128,7 @@
   - 🧪 `testplan.md` § US5-BE-11
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`operations.receiveMatchEnded`
   - 📎 `spec.md` § FR-027
-- [ ] T111b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-11 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T111a)
+- [ ] T111b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-11 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T111a)
   - 🧪 `testplan.md` § US5-BE-11
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`operations.receiveMatchEnded`
   - 📎 `spec.md` § FR-027
@@ -136,7 +136,7 @@
   - 🧪 `testplan.md` § US5-BE-12
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`operations.receiveMatchEnded`
   - 📎 `spec.md` § FR-027、邊界情況
-- [ ] T112b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-12 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T112a)
+- [ ] T112b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-12 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T112a)
   - 🧪 `testplan.md` § US5-BE-12
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`operations.receiveMatchEnded`
   - 📎 `spec.md` § FR-027、邊界情況
@@ -144,7 +144,7 @@
   - 🧪 `testplan.md` § US5-BE-13
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`components.schemas.RoomState`
   - 📎 `spec.md` § 邊界情況、NFR-001
-- [ ] T113b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-13 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T113a)
+- [ ] T113b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-13 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T113a)
   - 🧪 `testplan.md` § US5-BE-13
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`components.schemas.RoomState`
   - 📎 `spec.md` § 邊界情況、NFR-001
@@ -152,7 +152,7 @@
   - 🧪 `testplan.md` § US5-BE-14
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`components.schemas.RoomState`
   - 📎 `spec.md` § FR-026
-- [ ] T114b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/entities.py`、`backend/src/guess_number/presentation/messages.py` 只寫讓 US5-BE-14 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T114a)
+- [ ] T114b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/entities.py`、`backend/src/guess_number/presentation/messages.py` 只寫讓 US5-BE-14 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T114a)
   - 🧪 `testplan.md` § US5-BE-14
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`components.schemas.RoomState`
   - 📎 `spec.md` § FR-026
@@ -160,7 +160,7 @@
   - 🧪 `testplan.md` § US5-BE-15
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`components.schemas.RoomState`
   - 📎 `spec.md` § FR-026、邊界情況
-- [ ] T115b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-15 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T115a)
+- [ ] T115b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-15 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T115a)
   - 🧪 `testplan.md` § US5-BE-15
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`components.schemas.RoomState`
   - 📎 `spec.md` § FR-026、邊界情況
@@ -168,7 +168,7 @@
   - 🧪 `testplan.md` § US5-BE-16
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`components.schemas.RoomState`
   - 📎 `spec.md` § FR-026
-- [ ] T116b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-16 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T116a)
+- [ ] T116b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-16 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T116a)
   - 🧪 `testplan.md` § US5-BE-16
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`components.schemas.RoomState`
   - 📎 `spec.md` § FR-026
@@ -176,7 +176,7 @@
   - 🧪 `testplan.md` § US5-BE-17
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`components.schemas.RoomState`
   - 📎 `spec.md` § FR-026、邊界情況
-- [ ] T117b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-17 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T117a)
+- [ ] T117b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/business/game_service.py`、`backend/src/guess_number/presentation/websocket.py` 只寫讓 US5-BE-17 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T117a)
   - 🧪 `testplan.md` § US5-BE-17
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`、`components.schemas.RoomState`
   - 📎 `spec.md` § FR-026、邊界情況
@@ -184,11 +184,11 @@
   - 🧪 `testplan.md` § US5-BE-18
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § NFR-007
-- [ ] T118b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/presentation/connections.py` 只寫讓 US5-BE-18 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T118a)
+- [ ] T118b [US5] 🟢 /tdd 綠燈:在 `backend/src/guess_number/presentation/connections.py` 只寫讓 US5-BE-18 通過的程式碼,執行 `backend/tests/test_chat.py` 確認通過;看到要整理的地方記進重構清單(依賴 T118a)
   - 🧪 `testplan.md` § US5-BE-18
   - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChat`、`operations.receiveChatMessage`、`components.schemas.ChatMessage`
   - 📎 `spec.md` § NFR-007
-- [ ] T119 [US5] 🔵 /tdd 重構:在全部測試綠燈下整理 T101b~T118b 記下的重構清單(範圍限 `backend/src/guess_number/`),每改一小步執行全部測試,變紅就撤回那一步;不改 `backend/tests/` 的斷言(依賴 T118b)
+- [ ] T119 [US5] 🔵 /tdd 重構:在全部測試綠燈下整理 T101b~T118b 記下的重構清單(範圍限 `backend/src/guess_number/`),每改一小步執行這一節的測試檔,變紅就撤回那一步;重構前後執行全部測試;不改 `backend/tests/` 的斷言(依賴 T118b)
   - 🧪 `testplan.md` § US5-BE-01~US5-BE-18
   - 📎 `testplan.md` § 2.1
 
@@ -204,7 +204,7 @@
   - 🧪 `testplan.md` § US5-AJ-01
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023、NFR-005
-- [ ] T120b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-01 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T120a)
+- [ ] T120b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-01 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T120a)
   - 🧪 `testplan.md` § US5-AJ-01
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023、NFR-005
@@ -212,7 +212,7 @@
   - 🧪 `testplan.md` § US5-AJ-02
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023
-- [ ] T121b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-02 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T121a)
+- [ ] T121b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-02 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T121a)
   - 🧪 `testplan.md` § US5-AJ-02
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023
@@ -220,7 +220,7 @@
   - 🧪 `testplan.md` § US5-AJ-03
   - ⚙ `prototype/match.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023
-- [ ] T122b [US5] 🟢 /tdd 綠燈:在 `frontend/src/screens/MatchScreen.jsx`、`frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-03 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T122a)
+- [ ] T122b [US5] 🟢 /tdd 綠燈:在 `frontend/src/screens/MatchScreen.jsx`、`frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-03 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T122a)
   - 🧪 `testplan.md` § US5-AJ-03
   - ⚙ `prototype/match.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023
@@ -228,7 +228,7 @@
   - 🧪 `testplan.md` § US5-AJ-04
   - ⚙ `prototype/result.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023
-- [ ] T123b [US5] 🟢 /tdd 綠燈:在 `frontend/src/screens/ResultScreen.jsx`、`frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-04 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T123a)
+- [ ] T123b [US5] 🟢 /tdd 綠燈:在 `frontend/src/screens/ResultScreen.jsx`、`frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-04 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T123a)
   - 🧪 `testplan.md` § US5-AJ-04
   - ⚙ `prototype/result.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023
@@ -236,7 +236,7 @@
   - 🧪 `testplan.md` § US5-AJ-05
   - ⚙ `prototype/room.html` § `#chat-panel`、`[data-state="chat-waiting"]`
   - 📎 `spec.md` § FR-025
-- [ ] T124b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-05 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T124a)
+- [ ] T124b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-05 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T124a)
   - 🧪 `testplan.md` § US5-AJ-05
   - ⚙ `prototype/room.html` § `#chat-panel`、`[data-state="chat-waiting"]`
   - 📎 `spec.md` § FR-025
@@ -244,7 +244,7 @@
   - 🧪 `testplan.md` § US5-AJ-06
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-024
-- [ ] T125b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-06 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T125a)
+- [ ] T125b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-06 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T125a)
   - 🧪 `testplan.md` § US5-AJ-06
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-024
@@ -252,7 +252,7 @@
   - 🧪 `testplan.md` § US5-AJ-07
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § NFR-008
-- [ ] T126b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-07 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T126a)
+- [ ] T126b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-07 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T126a)
   - 🧪 `testplan.md` § US5-AJ-07
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § NFR-008
@@ -260,7 +260,7 @@
   - 🧪 `testplan.md` § US5-AJ-08
   - ⚙ `prototype/match.html` § `#chat-panel`
   - 📎 `spec.md` § FR-026
-- [ ] T127b [US5] 🟢 /tdd 綠燈:在 `frontend/src/game/gameClient.js` 只寫讓 US5-AJ-08 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T127a)
+- [ ] T127b [US5] 🟢 /tdd 綠燈:在 `frontend/src/game/gameClient.js` 只寫讓 US5-AJ-08 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T127a)
   - 🧪 `testplan.md` § US5-AJ-08
   - ⚙ `prototype/match.html` § `#chat-panel`
   - 📎 `spec.md` § FR-026
@@ -268,7 +268,7 @@
   - 🧪 `testplan.md` § US5-AJ-09
   - ⚙ `prototype/result.html` § `#chat-panel`;`prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-026
-- [ ] T128b [US5] 🟢 /tdd 綠燈:在 `frontend/src/game/gameClient.js` 只寫讓 US5-AJ-09 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T128a)
+- [ ] T128b [US5] 🟢 /tdd 綠燈:在 `frontend/src/game/gameClient.js` 只寫讓 US5-AJ-09 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T128a)
   - 🧪 `testplan.md` § US5-AJ-09
   - ⚙ `prototype/result.html` § `#chat-panel`;`prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-026
@@ -276,7 +276,7 @@
   - 🧪 `testplan.md` § US5-AJ-10
   - ⚙ `prototype/match.html` § `#chat-panel`、`#guess-form`
   - 📎 `spec.md` § FR-027
-- [ ] T129b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/Countdown.jsx` 只寫讓 US5-AJ-10 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T129a)
+- [ ] T129b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/Countdown.jsx` 只寫讓 US5-AJ-10 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T129a)
   - 🧪 `testplan.md` § US5-AJ-10
   - ⚙ `prototype/match.html` § `#chat-panel`、`#guess-form`
   - 📎 `spec.md` § FR-027
@@ -284,7 +284,7 @@
   - 🧪 `testplan.md` § US5-AJ-11
   - ⚙ `prototype/match.html` § `#chat-panel`
   - 📎 `spec.md` § FR-026、邊界情況
-- [ ] T130b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-11 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T130a)
+- [ ] T130b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-11 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T130a)
   - 🧪 `testplan.md` § US5-AJ-11
   - ⚙ `prototype/match.html` § `#chat-panel`
   - 📎 `spec.md` § FR-026、邊界情況
@@ -292,7 +292,7 @@
   - 🧪 `testplan.md` § US5-AJ-12
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-026、邊界情況
-- [ ] T131b [US5] 🟢 /tdd 綠燈:在 `frontend/src/game/gameClient.js` 只寫讓 US5-AJ-12 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T131a)
+- [ ] T131b [US5] 🟢 /tdd 綠燈:在 `frontend/src/game/gameClient.js` 只寫讓 US5-AJ-12 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T131a)
   - 🧪 `testplan.md` § US5-AJ-12
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-026、邊界情況
@@ -300,7 +300,7 @@
   - 🧪 `testplan.md` § US5-AJ-13
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § NFR-007
-- [ ] T132b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-13 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T132a)
+- [ ] T132b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-13 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T132a)
   - 🧪 `testplan.md` § US5-AJ-13
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § NFR-007
@@ -308,7 +308,7 @@
   - 🧪 `testplan.md` § US5-AJ-14
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023
-- [ ] T133b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-14 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T133a)
+- [ ] T133b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-14 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T133a)
   - 🧪 `testplan.md` § US5-AJ-14
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023
@@ -316,7 +316,7 @@
   - 🧪 `testplan.md` § US5-AJ-15
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023、邊界情況
-- [ ] T134b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-15 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T134a)
+- [ ] T134b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-15 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T134a)
   - 🧪 `testplan.md` § US5-AJ-15
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023、邊界情況
@@ -324,11 +324,11 @@
   - 🧪 `testplan.md` § US5-AJ-16
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023
-- [ ] T135b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-16 通過的程式碼,執行全部測試確認都通過;看到要整理的地方記進重構清單(依賴 T135a)
+- [ ] T135b [US5] 🟢 /tdd 綠燈:在 `frontend/src/components/ChatPanel.jsx` 只寫讓 US5-AJ-16 通過的程式碼,執行 `frontend/e2e/chat.spec.js` 確認通過;看到要整理的地方記進重構清單(依賴 T135a)
   - 🧪 `testplan.md` § US5-AJ-16
   - ⚙ `prototype/room.html` § `#chat-panel`
   - 📎 `spec.md` § FR-023
-- [ ] T136 [US5] 🔵 /tdd 重構:在全部測試綠燈下整理 T120b~T135b 記下的重構清單(範圍限 `frontend/src/`),每改一小步執行全部測試,變紅就撤回那一步;不改 `frontend/e2e/` 的斷言(依賴 T135b)
+- [ ] T136 [US5] 🔵 /tdd 重構:在全部測試綠燈下整理 T120b~T135b 記下的重構清單(範圍限 `frontend/src/`),每改一小步執行這一節的測試檔,變紅就撤回那一步;重構前後執行全部測試;不改 `frontend/e2e/` 的斷言(依賴 T135b)
   - 🧪 `testplan.md` § US5-AJ-01~US5-AJ-16
   - 📎 `testplan.md` § 2.3
 

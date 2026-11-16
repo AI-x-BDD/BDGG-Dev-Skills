@@ -24,6 +24,8 @@
   重構任務      每個有 🟢 任務的節(### 標題,沒有 ### 時是整個 phase),最後一個 🟢 之後有一個 🔵;補任務時節尾可以再接
                 一組 🟢 與一個 🔵,每個 🔵 前面都要有還沒重構過的 🟢
   🧪 引用       🔴、🟢、🔵、📏 任務都有 🧪,引用的案例 ID(X~Y 展開成範圍)都在 testplan.md 裡
+  綠燈測試檔    每個 🟢 /tdd 綠燈任務的描述,以反引號寫出同一組 a(🔴)描述裡的測試檔路徑;紅燈的測試檔取反引號裡
+                第一個檔名含 test 或 .spec. 的路徑,沒有時取第一個路徑含 test 的
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 """
 
@@ -79,8 +81,9 @@ C_PAIR = "每個行為測試案例都有同一個三位數的紅燈 a 與綠燈 
 C_MEASURE = "每個量測案例都有量測任務"
 C_REFACTOR = "每個有綠燈任務的節,最後一個綠燈之後有重構任務,每個重構任務前面都有綠燈"
 C_FLASK = "步驟任務都有 🧪,引用的案例都在 testplan.md 裡"
+C_GREEN_FILE = "綠燈寫出測試檔"
 CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_ROW, C_SC]
-PLAN_CHECKS = [C_STEP, C_PAIR, C_MEASURE, C_REFACTOR, C_FLASK]
+PLAN_CHECKS = [C_STEP, C_PAIR, C_MEASURE, C_REFACTOR, C_FLASK, C_GREEN_FILE]
 
 
 def read_cases(text: str) -> dict[str, str]:
@@ -113,6 +116,16 @@ def expand_cases(text: str, known: dict[str, str]) -> tuple[list[str], list[str]
             case = f"{prefix}-{number:02d}"
             (found if case in known else missing).append(case)
     return found, missing
+
+
+def red_test_file(text: str) -> str | None:
+    """回傳紅燈任務描述裡的測試檔路徑:反引號裡第一個檔名含 test 或 .spec. 的路徑,沒有時取第一個路徑含 test 的。"""
+    paths = [token for token in re.findall(r"`([^`\s]+)`", text) if "/" in token]
+    for path in paths:
+        name = path.rsplit("/", 1)[-1].lower()
+        if "test" in name or ".spec." in name:
+            return path
+    return next((path for path in paths if "test" in path.lower()), None)
 
 
 def next_task_ids(previous: str | None) -> list[str]:
@@ -345,7 +358,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tasks", required=True, type=Path, help="要檢查的 tasks.md 的路徑")
     parser.add_argument("--package", required=True, type=Path, help="spec package 的路徑(spec.md 所在的資料夾)")
-    parser.add_argument("--testplan", type=Path, help="testplan.md 的路徑;給了才檢查步驟標記、紅綠成對、量測、重構與 🧪 引用,SC 改由 testplan 涵蓋")
+    parser.add_argument("--testplan", type=Path, help="testplan.md 的路徑;給了才檢查步驟標記、紅綠成對、量測、重構、🧪 引用與綠燈測試檔,SC 改由 testplan 涵蓋")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
@@ -557,6 +570,19 @@ def main() -> int:
                     bad(C_PAIR, info["line"], task_id, f"{task_id} 是{'紅燈' if suffix == 'a' else '綠燈'},編號要以 {suffix} 結尾")
                 if len(found) > 1:
                     bad(C_PAIR, info["flask"][0], info["flask"][1][:60], f"{task_id} 的 🧪 指到 {len(found)} 個案例;一組紅綠只對應一個案例")
+        greens_checked = 0
+        for task_id in order:
+            if tasks[task_id]["step"] != "green" or not task_id.endswith("b"):
+                continue
+            red_id = task_id[:-1] + "a"
+            if red_id not in tasks or tasks[red_id]["step"] != "red":
+                continue
+            greens_checked += 1
+            test_file = red_test_file(tasks[red_id]["text"])
+            if not test_file:
+                bad(C_GREEN_FILE, tasks[red_id]["line"], red_id, f"{red_id} 的描述沒有用反引號寫出測試檔路徑,{task_id} 無從對照;在紅燈描述寫「在 `<測試檔路徑>` 寫 …」")
+            elif f"`{test_file}`" not in tasks[task_id]["text"]:
+                bad(C_GREEN_FILE, tasks[task_id]["line"], task_id, f"{task_id} 的描述沒有寫出同一組紅燈 {red_id} 的測試檔 `{test_file}`;改成「執行 `{test_file}` 確認通過」")
         for case, kind in cases.items():
             if kind == "measure":
                 if not any(tasks[t]["step"] == "measure" and case in refs.get(t, []) for t in order):
@@ -604,6 +630,7 @@ def main() -> int:
         C_MEASURE: f"testplan.md 的 {measure} 個量測案例都有量測任務",
         C_REFACTOR: "每個有綠燈任務的節,最後一個綠燈之後都有重構任務,每個重構任務前面都有綠燈",
         C_FLASK: "每個步驟任務的 🧪 都指到 testplan.md 裡的案例",
+        C_GREEN_FILE: "每個綠燈任務都寫出同一組紅燈的測試檔",
     }
     if args.testplan:
         evidence[C_SC] = "給了 --testplan,SC 由 testplan.md 的案例涵蓋,不檢查 `## SC 量測` 表"
