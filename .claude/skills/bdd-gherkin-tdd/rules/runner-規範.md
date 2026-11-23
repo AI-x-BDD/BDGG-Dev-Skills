@@ -1,0 +1,303 @@
+# Rule 1 [must] - 沿用專案既有的語言與 runner
+- 專案已經有執行 `.feature` 的 BDD runner(cucumber-js、Cucumber-JVM、behave)時,用它與它的語言,在它既有的設定檔上加設定,不另開第二套 runner 或第二份設定檔
+- 這裡的 runner 指 BDD runner;專案只有 Jest、JUnit、pytest 這類單元測試 runner、沒有 BDD runner 時,算是「沒有既有 runner」
+- 為什麼:兩套 runner 各有自己的 step、hook 與 World,同一句 step 得寫兩份 glue;兩份設定檔各自決定要載入哪些檔、開不開 strict,CI 只跑其中一份,另一份的情境就沒人執行
+
+## good example
+- 專案已經用 cucumber-js 跑 `features/cart/`;**新的優惠券情境沿用 cucumber-js 與既有的 `cucumber.js`**
+```
+專案現況   package.json 有 @cucumber/cucumber,cucumber.js 設定 paths: ['features/**/*.feature']
+這次要做   features/coupon/coupon.feature
+runner     沿用 cucumber-js(TypeScript),不改設定檔;paths 已經涵蓋 features/coupon/
+```
+
+## bad example
+- 同一個專案,但因為**優惠券服務是用 Python 寫的,就另裝 behave**;`購物車有商品` 這句 step 得在 TypeScript 與 Python 各寫一份,CI 也只跑了 cucumber-js
+```
+專案現況   package.json 有 @cucumber/cucumber,cucumber.js 設定 paths: ['features/**/*.feature']
+這次要做   features/coupon/coupon.feature
+runner     新裝 behave,新增 features/environment.py 與 features/steps/coupon_steps.py
+```
+
+## good example
+- 邊界:要加 junit 報告,**改在既有的 `cucumber.js` 的 `format` 裡加一項**,整個專案仍然只有一份設定
+```js
+// cucumber.js
+module.exports = {
+  default: {
+    paths: ['features/**/*.feature'],
+    requireModule: ['ts-node/register'],
+    require: ['features/**/*.ts'],
+    format: ['progress-bar', 'junit:reports/cucumber.xml'],
+    strict: true,
+  },
+};
+```
+
+## bad example
+- 邊界:runner 一樣是 cucumber-js,看起來有沿用;但**另開了一份 `cucumber.yaml` 放新設定**,cucumber-js 只會讀其中一份,另一份寫的 `paths` 與 `format` 形同不存在,而且看設定檔的人分不出是哪一份生效
+```yaml
+# cucumber.yaml(cucumber.js 仍然在)
+default:
+  paths: ['features/coupon/**/*.feature']
+  format: ['junit:reports/cucumber.xml']
+```
+
+# Rule 2 [must] - 沒有既有 runner 時,依使用者確認的語言選 runner
+- 專案沒有 BDD runner 時,依使用者在 Gherkin 審查時確認的語言,照下表選
+
+| 語言 | runner |
+|---|---|
+| JavaScript / TypeScript | cucumber-js |
+| Java | Cucumber-JVM |
+| Python | behave |
+
+- 不改選表外的 BDD 工具,也不在使用者確認語言之前就先裝
+- 為什麼:這支 Skill 的 World、hook、strict、formatter 規則都是照這三個 runner 寫的,換成表外的工具,後面每一步都對不上;語言是使用者在 review 時拍板的,自己改選等於推翻他的決定
+
+## good example
+- 專案沒有 BDD runner,使用者在 review 時確認用 Python;**照表選 behave**
+```
+專案現況   src/ 是 Python,pyproject.toml 有 pytest,沒有任何 BDD runner
+review     使用者:Feature File 通過,語言用 Python
+runner     behave
+```
+
+## bad example
+- 同一個專案、同一個回答,但**因為比較熟就選了 cucumber-js**;glue 得另外起一個 Node 專案去呼叫 Python 的產品碼
+```
+專案現況   src/ 是 Python,pyproject.toml 有 pytest,沒有任何 BDD runner
+review     使用者:Feature File 通過,語言用 Python
+runner     cucumber-js
+```
+
+## good example
+- 邊界:專案已經有 pytest,看起來可以「沿用」;但 **pytest 不是 BDD runner,仍然算沒有既有 runner**,照表選 behave
+```
+專案現況   pyproject.toml 有 pytest,tests/ 有 120 個單元測試,沒有 BDD runner
+review     使用者:語言用 Python
+runner     behave(pytest 的單元測試照舊)
+```
+
+## bad example
+- 邊界:同一個專案,因為已經有 pytest 就**選了 pytest-bdd**,理由是「沿用既有的 runner」;但它不在表上,使用者 review 的是 behave 這個選項
+```
+專案現況   pyproject.toml 有 pytest,tests/ 有 120 個單元測試,沒有 BDD runner
+review     使用者:語言用 Python
+runner     pytest-bdd
+```
+
+# Rule 3 [must] - 開 strict
+- runner 設定成 strict:undefined 與 pending 的 step 視為失敗,讓整次執行的結束碼不是 0
+- runner 有 strict 選項時,strict 寫在本機與 CI 都會讀到的設定檔裡,不只寫在某一個人的指令或 npm script
+- runner 沒有 strict 選項、預設就把 undefined 與 pending 當失敗時(behave 1.3.x),不寫任何 strict 設定;改成對一個只有 undefined step 的 feature 執行 dry-run,確認結束碼不是 0,把指令與結束碼記進驗收紀錄
+- 為什麼:沒開 strict,沒寫完的 step 只會被標成 undefined 或 pending,整次執行仍然回報成功;CI 一片綠,其實有情境一句都沒驗。runner 沒有選項時,不實測就沒有人知道這個版本的預設是不是真的會失敗
+
+## good example
+- **strict 寫在 `cucumber.js`**;有一句 step 還是 pending 時,執行的結束碼是 1
+```
+// cucumber.js
+  strict: true,
+
+$ npx cucumber-js
+1 scenario (1 pending)
+$ echo $?
+1
+```
+
+## bad example
+- 同一個專案,但 **strict 沒有開**;同一個 pending 的情境,結束碼是 0,CI 判定通過
+```
+// cucumber.js
+  strict: false,
+
+$ npx cucumber-js
+1 scenario (1 pending)
+$ echo $?
+0
+```
+
+## good example
+- 邊界:本機用 npm script、CI 用 `npx`,**兩邊都讀同一份 `cucumber.js`,strict 只寫在那裡**
+```
+// cucumber.js
+  strict: true,
+
+// package.json
+"scripts": { "bdd": "cucumber-js" }
+
+# .gitlab-ci.yml
+    - npx cucumber-js
+```
+
+## bad example
+- 邊界:本機跑 `npm run bdd` 確實是 strict;但 **strict 只寫在 npm script 的參數裡**,CI 直接呼叫 `npx cucumber-js`,沒有讀到它
+```
+// cucumber.js
+  (沒有 strict)
+
+// package.json
+"scripts": { "bdd": "cucumber-js --strict" }
+
+# .gitlab-ci.yml
+    - npx cucumber-js
+```
+
+## good example
+- 邊界:behave 1.3.3 沒有 strict 選項;**不寫設定,改成實測一個 undefined step 的 dry-run**,結束碼是 1,指令與結果記進驗收紀錄
+```
+# features/probe.feature:只有一句沒有定義的 step
+$ uv run behave --dry-run features/probe.feature
+0 steps passed, 0 failed, 0 skipped, 1 undefined
+$ echo $?
+1
+
+驗收紀錄:behave 1.3.3 沒有 strict 選項,預設把 undefined 當失敗(上面的指令,結束碼 1)
+```
+
+## bad example
+- 邊界:同一個 behave 專案,為了「開 strict」**在設定檔寫 `strict = true`、在 CI 指令加 `--strict`**;前者被默默忽略、沒有任何警告,後者讓 behave 直接拒絕執行,而且兩者都沒有人實測過 undefined 時的結束碼
+```
+# pyproject.toml
+[tool.behave]
+strict = true          ← behave 不認得,沒有警告,也沒有作用
+
+# .gitlab-ci.yml
+    - uv run behave --strict
+behave: error: unrecognized arguments: --strict
+```
+
+# Rule 4 [must] - Python 專案在 environment.py 第一行關掉 bytecode 快取
+- runner 是 behave(或其他用 Python 執行產品碼的 runner)時,`features/environment.py` 的第一個敘述就是 `sys.dont_write_bytecode = True`,並在設定 runner 時清掉專案裡既有的 `__pycache__`
+- 為什麼:產品碼在同一秒內被改成同樣長度的內容時,Python 會沿用舊的 `.pyc`;執行到的是改之前的產品碼,紅燈、綠燈與突變的結果全都是假的,而且沒有任何錯誤訊息
+
+## good example
+- **`environment.py` 第一行就關掉 bytecode**;同一秒內把運費 200 改成 201,這次執行到的是改過的產品碼,情境正確地失敗
+```
+# features/environment.py
+import sys
+sys.dont_write_bytecode = True
+
+from shop.checkout import CheckoutService   # 產品碼在關掉之後才 import
+
+$ uv run behave          # 運費 200 → 1 scenario passed
+（同一秒內把 200 改成 201)
+$ uv run behave          # 結束碼 1:運費預期 200,實際 201
+```
+
+## bad example
+- 同一個專案,但**沒有關掉 bytecode**;同一秒內改成 201 之後,執行到的還是舊的 `.pyc`,情境照樣通過
+```
+# features/environment.py
+from shop.checkout import CheckoutService
+
+$ uv run behave          # 運費 200 → 1 scenario passed
+（同一秒內把 200 改成 201)
+$ uv run behave          # 結束碼 0:舊的 .pyc 還在,執行的仍是 200
+```
+
+## good example
+- 邊界:`sys.dont_write_bytecode = True` 是**第一個敘述,產品碼的 import 都在它之後**,所以產品碼的 `.pyc` 從來不會寫出來
+```
+# features/environment.py
+import sys
+sys.dont_write_bytecode = True
+from shop.checkout import CheckoutService
+```
+
+## bad example
+- 邊界:同一行有寫,看起來照做了;但**它排在產品碼的 import 之後**,產品碼的 `.pyc` 在這一行執行前就已經寫出來
+```
+# features/environment.py
+from shop.checkout import CheckoutService
+import sys
+sys.dont_write_bytecode = True
+```
+
+# Rule 5 [should] - 報告用 runner 內建的 formatter,含 junit
+- 報告用 runner 內建的 formatter 產生,至少有一個 junit 格式,路徑與 GitLab CI 的 `artifacts:reports:junit` 一致
+- 不自己寫 hook 或腳本去收集結果、轉格式
+- 專案不用 GitLab CI、也沒有其他系統要讀 junit 時,可以不加 junit,但要向使用者說明
+- 為什麼:自造的報告要自己維護,runner 升級改了結果的結構就悄悄壞掉;GitLab 只認 junit,少了它或路徑對不上,MR 頁面看不到哪個情境失敗
+
+## good example
+- **用內建的 `junit` formatter**,輸出路徑與 `.gitlab-ci.yml` 的 `reports:junit` 相同
+```
+// cucumber.js
+  format: ['progress-bar', 'html:reports/cucumber.html', 'junit:reports/cucumber.xml'],
+
+# .gitlab-ci.yml
+bdd:
+  script:
+    - npx cucumber-js --dry-run
+    - npx cucumber-js
+  artifacts:
+    when: always
+    reports:
+      junit: reports/cucumber.xml
+```
+
+## bad example
+- 同一個專案,但**自己在 `After` hook 收集結果,再用腳本轉成 XML**;cucumber-js 升級後 `result` 的欄位改了,報告開始少情境,沒有人發現
+```
+// features/support/report-hook.ts
+After(function (this: ShopWorld, { pickle, result }) {
+  results.push({ name: pickle.name, status: result?.status });
+});
+
+# .gitlab-ci.yml
+    - npx cucumber-js
+    - node scripts/to-junit.js results.json > reports/cucumber.xml
+```
+
+## good example
+- 邊界:除了 junit 之外**再加內建的 `json` formatter 給本機看**也可以,junit 那一項與 CI 的路徑仍然一致
+```
+// cucumber.js
+  format: ['progress-bar', 'json:reports/cucumber.json', 'junit:reports/cucumber.xml'],
+
+# .gitlab-ci.yml
+    reports:
+      junit: reports/cucumber.xml
+```
+
+## bad example
+- 邊界:formatter 是內建的 junit,看起來都對;但**輸出路徑與 CI 讀的路徑差一個目錄**,GitLab 找不到檔,MR 頁面一樣沒有測試報告
+```
+// cucumber.js
+  format: ['progress-bar', 'junit:cucumber.xml'],
+
+# .gitlab-ci.yml
+    reports:
+      junit: reports/cucumber.xml
+```
+
+## good example
+- 邊界:behave 的 `[tool.behave]` 用**內建的 `junit` 設定**;要多一個 formatter 時,`outfiles` 裡終端機那一項寫 `"-"`
+```
+# pyproject.toml
+[tool.behave]
+junit = true
+junit_directory = "reports"
+format = ["progress", "plain"]
+outfiles = ["-", "reports/plain.txt"]
+
+$ uv run behave
+1 scenario passed, 0 failed, 0 skipped
+$ ls reports
+TESTS-f.xml  plain.txt
+```
+
+## bad example
+- 邊界:同樣兩個 formatter,但**終端機那一項寫成空字串**,behave 把它當成目錄,整次執行失敗、什麼報告都沒有;只設 `format` 不設 `outfiles` 也不行,根目錄會多出 `progress.output`
+```
+# pyproject.toml
+[tool.behave]
+format = ["progress", "plain"]
+outfiles = ["", "reports/plain.txt"]
+
+$ uv run behave
+IsADirectoryError: [Errno 21] Is a directory: '.'
+$ echo $?
+1
+```
