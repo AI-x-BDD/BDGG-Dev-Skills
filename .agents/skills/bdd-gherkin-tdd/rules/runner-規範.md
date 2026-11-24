@@ -215,7 +215,7 @@ sys.dont_write_bytecode = True
 ```
 
 # Rule 5 [should] - 報告用 runner 內建的 formatter,含 junit
-- 報告用 runner 內建的 formatter 產生,至少有一個 junit 格式,路徑與 GitLab CI 的 `artifacts:reports:junit` 一致
+- 報告用 runner 內建的 formatter 產生(behave 的 HTML 報告例外,見〈behave 的 HTML 報告預設用 behave-modern-html-report〉),至少有一個 junit 格式,路徑與 GitLab CI 的 `artifacts:reports:junit` 一致
 - 不自己寫 hook 或腳本去收集結果、轉格式
 - 專案不用 GitLab CI、也沒有其他系統要讀 junit 時,可以不加 junit,但要向使用者說明
 - 為什麼:自造的報告要自己維護,runner 升級改了結果的結構就悄悄壞掉;GitLab 只認 junit,少了它或路徑對不上,MR 頁面看不到哪個情境失敗
@@ -299,5 +299,71 @@ outfiles = ["", "reports/plain.txt"]
 $ uv run behave
 IsADirectoryError: [Errno 21] Is a directory: '.'
 $ echo $?
+1
+```
+
+# Rule 6 [should] - behave 的 HTML 報告預設用 behave-modern-html-report
+- runner 是 behave、需要人看的 HTML 報告時,用 `behave-modern-html-report`(formatter 名稱 `modern-html`),依賴版本鎖在 `>=2.4.1,<2.5`
+- 不改選別的 HTML 報告套件(allure-behave、behave-html-formatter、pytest-html 等);使用者明確指定別的才換
+- 為什麼:沒有指定時,每次由模型自己挑,不同專案的報告格式與開啟方式都不一樣;這個套件輸出單一 HTML 檔,不必另外安裝 CLI 或起服務
+
+## good example
+- **`format` 同時有終端機與 `modern-html`**,formatter 在 `[behave.formatters]` 註冊,junit 仍在
+```
+# behave.ini
+[behave]
+format = progress2
+    modern-html
+outfiles = -
+    reports/index.html
+junit = true
+junit_directory = reports
+
+[behave.formatters]
+modern-html = behave_modern_html_report.formatter:ModernHTMLFormatter
+
+# pyproject.toml
+dependencies = ["behave-modern-html-report>=2.4.1,<2.5"]
+```
+
+## bad example
+- **沒問使用者就改裝 allure-behave**;要另外裝 allure CLI 才看得到報告,和其他專案的報告不一致
+```
+# pyproject.toml
+dependencies = ["allure-behave"]
+
+$ behave -f allure_behave.formatter:AllureFormatter -o allure-results
+$ allure serve allure-results    # 要另裝 allure CLI
+```
+
+# Rule 7 [must] - 報告若會離開本機,要清掉環境欄位
+- 報告會進 CI artifact 或推上 remote 時,用 formatter 的子類別在收集完的當下,清掉主機名稱、工作目錄、使用者、git remote 網址與 CI 環境變數
+- 只設 `bmr.show_environment_vars=false` 或 `bmr.hidden_views=environment` 不算,它們只藏畫面,資料仍寫在 HTML 內嵌的 JSON 裡
+- 參考實作:`ch5-l2-ecommerce-bdd/src/bdd_report/__init__.py`
+- 為什麼:GitLab CI 的 origin 網址帶有 job token,寫進報告再當 artifact 上傳,等於把 token 發給每一個看得到 artifact 的人,而且畫面上看不出來
+
+## good example
+- **formatter 換成清掉環境欄位的子類別**;用帶假 token 的 remote 跑過,HTML 裡找不到那個 token
+```
+# pyproject.toml
+[tool.behave.formatters]
+modern-html = "bdd_report:SafeModernHTMLFormatter"
+
+$ git remote set-url origin https://oauth2:FAKE-TOKEN-123@git.example/x.git
+$ uv run behave
+$ grep -c FAKE-TOKEN-123 reports/behave.html
+0
+```
+
+## bad example
+- **只設 `bmr.show_environment_vars=false`**;畫面上看不到環境欄位,但假 token 照樣在 HTML 內嵌的 JSON 裡
+```
+# behave.ini
+[behave.userdata]
+bmr.show_environment_vars = false
+
+$ git remote set-url origin https://oauth2:FAKE-TOKEN-123@git.example/x.git
+$ uv run behave
+$ grep -c FAKE-TOKEN-123 reports/index.html
 1
 ```
