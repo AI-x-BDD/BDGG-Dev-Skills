@@ -82,6 +82,7 @@
 | Background 與 Scenario Outline | 執行順序是 Feature 的 Background → Rule 的 Background → Example 自己的 Given → When → Then;兩層 Background 的步驟都算 Given(不記動作紀錄、要等引起的訊息到齊,檢查範圍仍從第一個 When 起算)。Scenario Outline 先把步驟與 Data Table 裡的 `<欄名>` 換成 `Examples` 表那一列的值,再比對句型;`資料情境` 欄只當這一列的名稱,不代入任何步驟;每個 `Examples` 區塊上的 tag 只套用到那個區塊的列 |
 | 前一個動作 | 一句 Then 的前一個動作,是這個 Example 裡排在它前面、離它最近的那個 When 的動作紀錄。「在 N 秒內看到」從前一個動作的動作時間起算;When 與 Then 交錯時,每段 Then 只對它緊接的那個 When 負責 |
 | 身分 | 玩家最後一次成功進入房間時的身分,取自該分頁 `#room-tag` 的文字(含「房主」或「挑戰者」);聊天訊息的「發話者」一律用身分,不用玩家代稱。同一位玩家離開後重新進房,身分可能不同 |
+| 身分的代碼 | 房主的代碼是 `host`、挑戰者的代碼是 `challenger`;`chatted` 的 `by`、快照 `chat` 每則的 `by` 都用它。快照房間的 `host`、`challenger` 欄是連線 `id`(整數),不是代碼,不能互換 |
 | 前置失敗 | Given 的檢查沒過時,以「前置狀態建立失敗」讓情境失敗,和 Then 的失敗分開回報 |
 | 人工執行 | Example 標 `@人工` 表示除了自動化之外,還要請使用者人工驗一次;自動化照常執行這些案例,不因 `@人工` 而跳過。每列的人工做法寫在測試撰寫語意的最後;時間以碼錶從做動作那一刻量到畫面出現。判定者是使用者;樣本是桌機瀏覽器分頁加一支手機,結果不拿來調整規則 |
 | 護欄 | 這些情境在後端情境都通過後才執行(整合時機)。只在桌機啟動本機的伺服器(自動化時每個情境一個子行程、`PORT=0`;人工執行用 port 3000);不寫任何檔、不連外部服務;情境結束即停掉伺服器 |
@@ -108,8 +109,8 @@
 |---|---|---|---|---|
 | 裝置 | 桌機 | 桌機版 `BrowserContext`(viewport 1280×800)上的分頁,載入 `http://localhost:{port}/` | — | — |
 | 裝置 | 手機 | 自動化時用 Playwright 的行動裝置模擬(Pixel 7:viewport 412×915、行動版 userAgent、`isMobile`、`hasTouch`)的分頁,載入 `http://localhost:{port}/`;人工執行時用手機瀏覽器連 `http://192.168.1.50:3000` | — | — |
-| 身分 | 房主 | `.who` 文字為「房主」(用在聊天訊息的發話者);用在房間時,`#room-tag` 文字含「房主」,玩家卡為 `#players .player.host` | — | 該房的 `host` |
-| 身分 | 挑戰者 | `.who` 文字為「挑戰者」(用在聊天訊息的發話者);用在房間時,`#room-tag` 文字含「挑戰者」,玩家卡為 `#players .player.challenger` | — | 該房的 `challenger` |
+| 身分 | 房主 | `.who` 文字為「房主」(用在聊天訊息的發話者);用在房間時,`#room-tag` 文字含「房主」,玩家卡為 `#players .player.host` | — | 用在房間時:該房的 `host` 欄(連線 `id`);用在聊天發話者時:`by` 等於「身分的代碼」`host` |
+| 身分 | 挑戰者 | `.who` 文字為「挑戰者」(用在聊天訊息的發話者);用在房間時,`#room-tag` 文字含「挑戰者」,玩家卡為 `#players .player.challenger` | — | 用在房間時:該房的 `challenger` 欄(連線 `id`);用在聊天發話者時:`by` 等於「身分的代碼」`challenger` |
 | 畫面 | 聊天區等待對手 | `#chat-status [data-state=locked]` 的 `hidden` 為 `false` | 只有 `#view-room` 顯示,而且 `#chat` 顯示;`#chat-status` 只顯示 `locked`,文字包含「等對手加入後才能聊天」;`#chat-input`、`#chat-send` 都是 `disabled`;`#chat-log` 沒有任何 `.msg` | 玩家所在的房有房主、沒有挑戰者,`chat` 為空 |
 | 畫面 | 聊天區可以輸入 | `#chat-status [data-state=normal]` 的 `hidden` 為 `false` | `#chat` 顯示,而且 `#view-room` 或 `#view-game` 其中一個顯示;`#chat-status` 只顯示 `normal`;`#chat-input` 可輸入、`#chat-send` 可以按 | 玩家所在的房有房主與挑戰者兩位玩家 |
 | 畫面 | 訊息不可空白 | `#chat-status [data-state=empty]` 的 `hidden` 為 `false` | `#chat` 顯示;`#chat-status` 只顯示 `empty`,文字包含「訊息不可空白」 | 快照與前一個動作的動作前快照完全相同 |
