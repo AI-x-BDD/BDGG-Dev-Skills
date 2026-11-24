@@ -339,19 +339,48 @@ $ allure serve allure-results    # 要另裝 allure CLI
 # Rule 7 [must] - 報告若會離開本機,要清掉環境欄位
 - 報告會進 CI artifact 或推上 remote 時,用 formatter 的子類別在收集完的當下,清掉主機名稱、工作目錄、使用者、git remote 網址與 CI 環境變數
 - 只設 `bmr.show_environment_vars=false` 或 `bmr.hidden_views=environment` 不算,它們只藏畫面,資料仍寫在 HTML 內嵌的 JSON 裡
-- 參考實作:`ch5-l2-ecommerce-bdd/src/bdd_report/__init__.py`
+- 實作直接照下面 good example 的 `src/bdd_report/__init__.py` 建立(專案要能 import `bdd_report`,例如 `PYTHONPATH=src` 或把 `src` 放進套件路徑),不依賴 skill 以外的檔案;它依據 `behave-modern-html-report` 2.4.x 的 `Collector` 在 formatter 建構時一次抓完 `execution.environment`,所以建構完立刻清掉
+- 清掉的欄位:`hostname`、`cwd`、`command`、`user`、`git_branch`、`git_commit`、`git_remote`、`env_vars`、`extra`;`env_vars` 整個清空,不靠套件的 `***` 遮罩,因為它只遮鍵名看起來敏感的變數,`CI_REPOSITORY_URL` 這類值裡帶 token 的變數不會被遮
+- 驗證:交付前一定用假 token 的 remote 與 CI 變數實跑一次,再 grep HTML 原始內容,結果要是 0
 - 為什麼:GitLab CI 的 origin 網址帶有 job token,寫進報告再當 artifact 上傳,等於把 token 發給每一個看得到 artifact 的人,而且畫面上看不出來
 
 ## good example
-- **formatter 換成清掉環境欄位的子類別**;用帶假 token 的 remote 跑過,HTML 裡找不到那個 token
+- **formatter 換成清掉環境欄位的子類別**;用帶假 token 的 remote 與 CI 變數跑過,HTML 裡找不到那兩個假值
 ```
-# pyproject.toml
-[tool.behave.formatters]
-modern-html = "bdd_report:SafeModernHTMLFormatter"
+# src/bdd_report/__init__.py
+from behave_modern_html_report.formatter import ModernHTMLFormatter
+
+
+class SafeModernHTMLFormatter(ModernHTMLFormatter):
+    """收集環境資料的當下就清掉,HTML 內嵌的 JSON 裡不會有這些欄位。"""
+
+    def __init__(self, stream_opener, config):
+        super().__init__(stream_opener, config)
+        env = self._collector.execution.environment
+        env.hostname = ""
+        env.cwd = ""
+        env.command = ""
+        env.user = ""
+        env.git_branch = ""
+        env.git_commit = ""
+        env.git_remote = ""
+        env.env_vars = {}
+        env.extra = {}
+
+# behave.ini
+[behave]
+format = progress2
+    modern-html
+outfiles = -
+    reports/index.html
+
+[behave.formatters]
+modern-html = bdd_report:SafeModernHTMLFormatter
 
 $ git remote set-url origin https://oauth2:FAKE-TOKEN-123@git.example/x.git
-$ uv run behave
-$ grep -c FAKE-TOKEN-123 reports/behave.html
+$ export CI_REPOSITORY_URL=https://gitlab-ci-token:FAKE-CI-SECRET-456@git.example/x.git
+$ PYTHONPATH=src uv run behave
+$ grep -c -e FAKE-TOKEN-123 -e FAKE-CI-SECRET-456 reports/index.html
 0
 ```
 
