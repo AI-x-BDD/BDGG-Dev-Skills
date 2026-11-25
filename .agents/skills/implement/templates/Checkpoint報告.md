@@ -1,25 +1,24 @@
-# Checkpoint:Phase {{phase 序號}} {{phase 名稱}}
+# Checkpoint:{{停下的原因:「Phase 序號 phase 標題 的 Checkpoint」或「時段序號 結束:新登記的待決問題、停下的任務或未驗證的項目」}}
 
-## 任務與 commit
+## 上次停下之後做完的 phase
 
-- 任務:{{這個 phase 勾成 [X] 的任務數}} / {{這個 phase 扣掉 ⏸ 延後任務的任務數}} 已勾選,延後 {{這個 phase 的 ⏸ 延後任務數,check_phase.py 的 paused_tasks,沒有寫 0}};停下的任務:{{停下的任務編號與原因,沒有寫「無」}}
-- commit:`{{commit SHA 前 7 碼}}` {{commit 訊息的第一行}}(Refs: {{這個 commit 的任務編號,用、分隔}})
+| Phase | 任務 | commit | 完成條件 |
+|---|---|---|---|
+| {{phase 序號}} {{phase 標題}} | {{這個 phase 勾成 [X] 的任務數}} / {{扣掉 ⏸ 延後任務的任務數}},延後 {{check_phase.py 的 paused_tasks 數,沒有寫 0}} | `{{commit SHA 前 7 碼}}` {{commit 訊息的第一行}}(Refs: {{這個 commit 的任務編號,用、分隔}}) | {{Feature File phase 寫「Runner 通過數 / 預期數;此刻應綠範圍每一條的計數」;有 Checkpoint 的寫「見下一節」;沒做完寫停在哪裡}} |
+
+停下的任務:{{停下的任務編號與原因,沒有寫「無」}}
 
 ## Checkpoint 指令
 
 | 指令 | 結果 |
 |---|---|
-| {{Checkpoint 寫的指令,用反引號包住;這個 phase 沒有 Checkpoint 時寫「(這個 phase 沒有 Checkpoint)」}} | {{exit code 與摘要,例如通過幾個、失敗幾個;沒有 Checkpoint 時寫改跑了哪些能證明任務做完的指令與結果}} |
-
-## 介面覆蓋表
-
-{{check_phase.py 的結果:幾列全勾;等後面 phase 的列寫成「`元素`(等 T 編號,Phase N)」,用、分隔;沒有寫「沒有等後面 phase 的列」;只缺 ⏸ 延後任務的列(paused_rows)另寫「`元素`(⏸ T 編號)」,沒有就不寫}}
+| {{Checkpoint 要的指令,用反引號包住;這次是時段結束停下、沒有 Checkpoint 時寫「(這次沒有 Checkpoint)」}} | {{exit code 與 runner 印出的計數;沒有 Checkpoint 時寫「—」}} |
 
 ## 未驗證
 
 - {{未驗證的項目}}:{{驗不了的原因}};怎麼驗:{{使用者要做的操作步驟與預期看到的結果}}
 
-## 這個 phase 登記的待決問題
+## 這次登記的待決問題
 
 - {{一題一行,寫成「Q 編號(受影響的任務編號):問題:可選的做法」;沒有寫「無」}}
 
@@ -27,4 +26,4 @@
 
 1. 未驗證的項目照上面的步驟確認過了沒有
 2. {{每一題待決問題怎麼決定;沒有題目時寫「沒有要決定的待決問題」}}
-3. 可不可以往下做:{{下一個 phase 的序號與名稱;範圍已經做完時寫「範圍已做完,交出完成報告」}}
+3. 可不可以往下做:{{下一個時段的序號與它的 phase;範圍已經做完時寫「範圍已做完,交出完成報告」}}

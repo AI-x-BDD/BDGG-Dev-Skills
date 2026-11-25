@@ -2,15 +2,23 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""列出一份 tasks.md 在指定範圍內的任務與還沒決定的待決問題。
+"""列出一份 tasks.md 在指定範圍內要做的 phase、車道、時段、此刻應綠範圍與還沒決定的待決問題。
 
-範圍對齊:範圍碰到的 phase 一律整個納入,終點延到那個 phase 的 Checkpoint;因此多出來的任務列在 extended
-前置未完成:範圍第一個 phase 之前還沒勾選的任務列在 pending_before
-每個任務:step 是步驟標記(🔴 red、🟢 green、🔵 refactor、📏 measure,不標是 null),cases 是 🧪 指到的 Feature 的 @案例ID(`@US1-BE-08`;X~Y 展開),
-         lane 是誰做:端點節(### E<序號> …)寫 `subagent E<序號>`,使用者故事的跨端點驗收節寫 `main-after-endpoints`,其餘寫 `main`
-同檔任務:這次要做的任務(範圍內與 pending_before)有兩個以上還沒勾選、描述裡寫了同一個檔案路徑的,列在 shared_files
-待決問題:範圍內任務的 📎 引用 plan.md § Q,而 plan.md 待決問題表的「決定」欄是 — 或空白的,列在 open_questions
-結果以 JSON 寫到 stdout;範圍寫錯或檔案讀不到時 exit code 是 2。
+phase 種類:`## Phase N:` 標題是反引號包住的 `.feature` 路徑時是 feature(Feature File phase),`NFR 重構` 是 nfr-refactor,
+           `Setup` 是 setup,`全域測試區` 是 global;舊格式的 Foundational、Polish 照舊認得,其餘是 other
+phase 欄位:Feature File phase 底下的 `- **Endpoint**:`、`- **依賴**:`、`- **Story**:`、`- **Runner**:`,以及不縮排的 `- 📎`
+車道 lane:Endpoint 是 `E<序號> …` 的寫 `subagent E<序號>`,`跨端點` 寫 `main-after-endpoints`,其他 phase 寫 `main`
+前置:Setup 在所有 phase 之前;feature 要等同一個 Endpoint 編號較小的 phase 與「依賴」寫的 Feature File 的 phase;
+      跨端點要等所有 Endpoint 的 phase;NFR 重構要等所有 Feature File phase;全域測試區要等以上全部;
+      other、Foundational、Polish 照舊等編號較小的全部 phase;以上都遞迴展開
+範圍對齊:範圍碰到的 phase 一律整個納入,因此多出來的任務列在 extended;範圍的前置裡還沒做完(任務沒有都勾)的 phase
+          列在 extended_phases 並寫出原因,它們沒勾的任務照執行順序列在 pending_before
+時段 waves:範圍與前置要做的 phase,從目前的勾選狀態起,前置都做完的同一批算一個時段;ready 是第一個時段
+此刻應綠範圍 green_scope:〈端點〉表這個 Endpoint 的「先前功能的回歸」指令,加上本功能同一個 Endpoint 編號較小、任務都勾的
+          phase 的 Feature File 與這個 phase 的 Feature File;commands 是依序執行、完整可貼上的指令
+同檔任務:這次要做的任務還沒勾、描述裡寫了同一個檔案路徑的,列在 shared_files,寫出用到它的車道;以 / 結尾的是範圍,不算檔
+待決問題:這次要做的 phase 與任務的 📎 引用 plan.md § Q,而 plan.md 待決問題表的「決定」欄是 — 或空白的,列在 open_questions
+結果以 JSON 寫到 stdout;範圍寫錯、檔案讀不到、依賴指到沒有 phase 的 Feature File 或依賴有循環時 exit code 是 2。
 """
 
 import argparse
@@ -20,20 +28,19 @@ import sys
 from pathlib import Path
 
 PHASE = re.compile(r"^## Phase (\d+):\s*(.+?)\s*$")
-STORY = re.compile(r"User Story (\d+)")
-SECTION = re.compile(r"^### (.+?)\s*$")
-SUBSECTION = re.compile(r"^#### (.+?)\s*$")
-TASK = re.compile(r"^- \[([ xX])\] T(\d{3}[a-z]?)\b\s*(?:\[P\]\s*)?(?:\[(?:US(\d+)|G)\]\s*)?(.*)$")
-STEPS = {"🔴": "red", "🟢": "green", "🔵": "refactor", "📏": "measure"}
-CASES_LINE = re.compile(r"^\s+- 🧪 (.*)$")
-CASE_ID = re.compile(r"((?:US\d+-[A-Z]+|G)-)(\d{2})(?:\s*[~～–]\s*@?(?:(?:US\d+-[A-Z]+|G)-)?(\d{2}))?")
-ENDPOINT_SECTION = re.compile(r"^E(\d+)\b")
-CLIP = re.compile(r"^\s+- 📎 (.*)$")
+FIELD = re.compile(r"^- \*\*(Endpoint|依賴|Story|Runner)\*\*\s*[::]\s*(.*)$")
+TASK = re.compile(r"^- \[([ xX])\] T(\d{3}[a-z]?)\b\s*(?:\[P\]\s*)?(?:\[(?:US\d+|G)\]\s*)?(.*)$")
+STEPS = [("🔵 NFR 重構", "nfr-refactor"), ("🔴", "red"), ("🟢", "green"), ("🔵", "refactor"), ("📏", "measure")]
+STEP_MARK = re.compile(r"^(?:🔴|🟢|🔵|📏)[^::]*[::]\s*")
+CLIP = re.compile(r"^(\s*)- 📎 (.*)$")
 CHECKPOINT = re.compile(r"^\*\*Checkpoint\*\*:\s*(.*)$")
+ENDPOINT_HEADING = re.compile(r"^## 端點\s*$")
+ENDPOINT_ID = re.compile(r"^(E\d+)\b")
+STORY_ID = re.compile(r"US\d+")
 CODE = re.compile(r"`([^`]+)`")
 PATH_LIKE = re.compile(r"^[\w.@{}*,\-]+(/[\w.@{}*,\-]+)*/?$")
 FILE_SUFFIX = re.compile(
-    r"\.(ts|tsx|js|jsx|mjs|cjs|json|jsonc|ya?ml|toml|md|html?|css|scss|conf|ini|env|sh|py|sql|dbml|lock|txt|svg|png|ico|xml)$"
+    r"\.(ts|tsx|js|jsx|mjs|cjs|json|jsonc|ya?ml|toml|md|html?|css|scss|conf|ini|env|sh|py|sql|dbml|lock|txt|svg|png|ico|xml|feature)$"
 )
 FILE_NAME = re.compile(r"(^|/)(Dockerfile[\w.-]*|Makefile|\.gitignore|\.dockerignore|\.env[\w.-]*|\.\w+rc(\.\w+)?)$")
 PLAN_REF = re.compile(r"`(?:[^`]*/)?plan\.md`\s*§\s*([^;;]*)")
@@ -43,45 +50,60 @@ OPEN_HEADING = re.compile(r"^## 待決問題\s*$")
 QUESTION_ROW = re.compile(r"^\|\s*Q(\d+)\s*\|(.*)\|\s*$")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")  # Markdown 表格裡跳脫的 \| 是內容,不是欄分隔
 UNDECIDED = {"", "—", "-", "–"}
+CROSS = "跨端點"
+SCOPE_HELP = ("可以寫 `Phase 2`、`US1`、`T030`、`T001a`、`Setup`、`NFR 重構`、`跨端點`、`全域測試區`、"
+              "Feature File 路徑(例如 `features/backend/傳送訊息.feature`),多個用逗號分開;省略代表全部。")
+
+
+def fail(message: str) -> None:
+    print(f"錯誤: {message}", file=sys.stderr)
+    sys.exit(2)
 
 
 def read_text(path: Path, what: str) -> str:
     if not path.is_file():
-        print(f"錯誤: 找不到 {path}。{what}", file=sys.stderr)
-        sys.exit(2)
+        fail(f"找不到 {path}。{what}")
     try:
         return path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
-        print(f"錯誤: {path} 不是 UTF-8 編碼。請把它轉存成 UTF-8 再執行。", file=sys.stderr)
-        sys.exit(2)
+        fail(f"{path} 不是 UTF-8 編碼。請把它轉存成 UTF-8 再執行。")
+    return ""
 
 
-def phase_kind(title: str) -> str:
+def phase_kind(title: str) -> tuple[str, str | None]:
+    """回傳 phase 種類與 Feature File 路徑(只有 feature 有)。"""
+    bare = title.strip().strip("`").strip()
+    if bare.endswith(".feature"):
+        return "feature", bare
     lowered = title.lower()
     if lowered.startswith("setup"):
-        return "setup"
+        return "setup", None
     if lowered.startswith("foundational"):
-        return "foundational"
-    if STORY.search(title):
-        return "story"
+        return "foundational", None
     if lowered.startswith("polish"):
-        return "polish"
+        return "polish", None
+    if title.startswith("NFR 重構"):
+        return "nfr-refactor", None
     if title.startswith("全域測試區"):
-        return "global"
-    return "other"
+        return "global", None
+    return "other", None
 
 
-def file_paths(description: str) -> list[str]:
-    """取出描述裡反引號包起來、長得像檔案路徑的字串(有 /、常見副檔名或 Dockerfile 這類固定檔名,沒有空白;`@scope/name` 是套件名稱,`match.start` 這類訊息名稱不算)。"""
-    found: list[str] = []
+def file_paths(description: str) -> tuple[list[str], list[str]]:
+    """取出描述裡反引號包起來、長得像路徑的字串;以 / 結尾的是範圍(目錄),其餘是檔。`@scope/name` 是套件名稱,`match.start` 這類訊息名稱不算。"""
+    files: list[str] = []
+    scopes: list[str] = []
     for token in CODE.findall(description):
         token = token.strip()
         if token.startswith("@") or not PATH_LIKE.match(token):
             continue
-        if "/" in token or FILE_SUFFIX.search(token) or FILE_NAME.search(token):
-            if token not in found:
-                found.append(token)
-    return found
+        if token.endswith("/"):
+            if token not in scopes:
+                scopes.append(token)
+        elif "/" in token or FILE_SUFFIX.search(token) or FILE_NAME.search(token):
+            if token not in files:
+                files.append(token)
+    return files, scopes
 
 
 def question_ids(clip: str) -> set[int]:
@@ -94,58 +116,72 @@ def question_ids(clip: str) -> set[int]:
     return ids
 
 
-def case_ids(text: str) -> list[str]:
-    """取出 🧪 行裡的 Feature 的 @案例ID;`@US5-BE-01~@US5-BE-18` 這種範圍展開成每一個。"""
-    found: list[str] = []
-    for prefix, start, end in CASE_ID.findall(text):
-        for n in range(int(start), int(end or start) + 1):
-            case = f"{prefix}{n:02d}"
-            if case not in found:
-                found.append(case)
-    return found
+def endpoint_key(text: str | None) -> str | None:
+    if not text:
+        return None
+    match = ENDPOINT_ID.match(text.strip())
+    if match:
+        return match.group(1)
+    return CROSS if text.strip().startswith(CROSS) else None
 
 
-def lane_of(kind: str, section: str | None) -> str:
-    if kind == "story" and section:
-        endpoint = ENDPOINT_SECTION.match(section)
-        if endpoint:
-            return f"subagent E{endpoint.group(1)}"
-        if section.startswith("跨端點驗收"):
-            return "main-after-endpoints"
-    return "main"
+def parse_endpoints(text: str) -> dict[str, dict]:
+    """讀 `## 端點` 表:第一欄是 Endpoint,第三欄是本功能的指令,第四欄是先前功能的回歸(寫「無」開頭或沒有反引號指令的當成沒有)。"""
+    table: dict[str, dict] = {}
+    inside = False
+    for line in text.splitlines():
+        if ENDPOINT_HEADING.match(line):
+            inside = True
+            continue
+        if inside and line.startswith("## "):
+            break
+        if not inside or not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in CELL_SPLIT.split(line.strip().strip("|"))]
+        key = endpoint_key(cells[0]) if cells else None
+        if key is None or len(cells) < 4:
+            continue
+        feature = CODE.findall(cells[2])
+        regression = [] if cells[3].startswith("無") else CODE.findall(cells[3])
+        table[key] = {"endpoint": cells[0], "folder": (CODE.findall(cells[1]) or [cells[1]])[0],
+                      "feature_command": feature[0] if feature else None,
+                      "regression_command": regression[0] if regression else None}
+    return table
 
 
 def parse_tasks(text: str) -> list[dict]:
     phases: list[dict] = []
     current_task: dict | None = None
-    section = subsection = None
     for line in text.splitlines():
         heading = PHASE.match(line)
         if heading:
             title = heading.group(2)
-            story = STORY.search(title)
-            phases.append({
-                "number": int(heading.group(1)),
-                "title": title,
-                "kind": phase_kind(title),
-                "story": f"US{story.group(1)}" if story else None,
-                "checkpoint": None,
-                "tasks": [],
-            })
-            section = subsection = current_task = None
+            kind, feature = phase_kind(title)
+            phases.append({"number": int(heading.group(1)), "title": title, "kind": kind, "feature_file": feature,
+                           "endpoint": None, "depends_text": None, "stories": [], "runner": None,
+                           "checkpoint": None, "questions": set(), "tasks": []})
+            current_task = None
             continue
         if line.startswith("## "):
-            phases.append({"number": None, "title": line[3:].strip(), "kind": "outside", "story": None, "checkpoint": None, "tasks": []})
-            section = subsection = current_task = None
+            phases.append({"number": None, "kind": "outside", "tasks": []})
+            current_task = None
             continue
-        if not phases:
+        if not phases or phases[-1]["kind"] == "outside":
             continue
         phase = phases[-1]
-        if SECTION.match(line):
-            section, subsection, current_task = SECTION.match(line).group(1), None, None
-            continue
-        if SUBSECTION.match(line):
-            subsection, current_task = SUBSECTION.match(line).group(1), None
+        field = FIELD.match(line)
+        if field:
+            name, value = field.groups()
+            if name == "Endpoint":
+                phase["endpoint"] = value.strip()
+            elif name == "依賴":
+                phase["depends_text"] = value
+            elif name == "Story":
+                phase["stories"] = list(dict.fromkeys(STORY_ID.findall(value)))
+            elif name == "Runner":
+                codes = CODE.findall(value)
+                phase["runner"] = codes[0] if codes else value.strip()
+            current_task = None
             continue
         checkpoint = CHECKPOINT.match(line)
         if checkpoint:
@@ -154,30 +190,41 @@ def parse_tasks(text: str) -> list[dict]:
             continue
         task = TASK.match(line)
         if task:
-            mark, number, story, description = task.groups()
-            step = next((name for icon, name in STEPS.items() if description.startswith(icon)), None)
+            mark, number, description = task.groups()
+            step = next((name for icon, name in STEPS if description.startswith(icon)), None)
+            files, scopes = file_paths(description)
+            checked = mark in "xX"
             current_task = {
                 "id": f"T{number}",
                 "step": step,
-                "cases": [],
-                "lane": lane_of(phase["kind"], section),
-                "story": f"US{story}" if story else None,
-                "section": section,
-                "subsection": subsection,
-                "checked": mark in "xX",
-                "files": file_paths(description),
+                "checked": checked,
+                "paused": not checked and STEP_MARK.sub("", description).startswith("⏸"),
+                "files": files,
+                "scopes": scopes,
                 "questions": [],
             }
             phase["tasks"].append(current_task)
             continue
-        cases = CASES_LINE.match(line)
-        if cases and current_task:
-            current_task["cases"] = case_ids(cases.group(1))
-            continue
         clip = CLIP.match(line)
-        if clip and current_task:
-            current_task["questions"] = sorted(set(current_task["questions"]) | question_ids(clip.group(1)))
-    return [p for p in phases if p["kind"] != "outside"]
+        if clip:
+            ids = question_ids(clip.group(2))
+            if clip.group(1) and current_task:
+                current_task["questions"] = sorted(set(current_task["questions"]) | ids)
+            else:
+                phase["questions"] |= ids
+    result = [p for p in phases if p["kind"] != "outside"]
+    for phase in result:
+        phase["endpoint_key"] = endpoint_key(phase["endpoint"])
+        phase["depends_files"] = [c for c in CODE.findall(phase["depends_text"] or "") if c.endswith(".feature")]
+        key = phase["endpoint_key"]
+        if phase["kind"] == "feature" and key and key.startswith("E"):
+            phase["lane"] = f"subagent {key}"
+        elif phase["kind"] == "feature" and key == CROSS:
+            phase["lane"] = "main-after-endpoints"
+        else:
+            phase["lane"] = "main"
+        phase["done"] = bool(phase["tasks"]) and all(t["checked"] for t in phase["tasks"])
+    return result
 
 
 def parse_questions(text: str) -> dict[int, dict]:
@@ -202,6 +249,61 @@ def parse_questions(text: str) -> dict[int, dict]:
     return questions
 
 
+def direct_prerequisites(phases: list[dict]) -> dict[int, dict[int, str]]:
+    """每個 phase 直接要等的 phase(索引)與原因。"""
+    by_feature = {p["feature_file"]: i for i, p in enumerate(phases) if p["feature_file"]}
+    result: dict[int, dict[int, str]] = {}
+    for i, p in enumerate(phases):
+        need: dict[int, str] = {}
+        num = p["number"]
+        for j, q in enumerate(phases):
+            if j == i:
+                continue
+            if q["kind"] == "setup":
+                if p["kind"] != "setup" or q["number"] < num:
+                    need[j] = "Setup 在所有 phase 之前"
+            elif p["kind"] == "feature" and p["endpoint_key"] != CROSS:
+                if q["kind"] == "feature" and q["endpoint_key"] == p["endpoint_key"] and q["number"] < num:
+                    need[j] = f"同一個 Endpoint({p['endpoint_key']})依編號串行,在 Phase {num} 之前"
+            elif p["kind"] == "feature":
+                if q["kind"] == "feature" and (q["endpoint_key"] != CROSS or q["number"] < num):
+                    need[j] = f"跨端點的 Phase {num} 要等所有 Endpoint 的 phase 做完"
+            elif p["kind"] == "nfr-refactor":
+                if q["kind"] == "feature" or (q["kind"] == "nfr-refactor" and q["number"] < num):
+                    need[j] = f"NFR 重構的 Phase {num} 要等所有 Feature File phase 做完"
+            elif p["kind"] == "global":
+                if q["kind"] in ("feature", "nfr-refactor") or (q["kind"] == "global" and q["number"] < num):
+                    need[j] = f"全域測試區的 Phase {num} 要等所有 Feature File 與 NFR 重構 phase 做完"
+            elif q["number"] < num:
+                need[j] = f"Phase {num} 照編號排在 Phase {q['number']} 之後"
+        for path in p["depends_files"]:
+            j = by_feature.get(path)
+            if j is None:
+                fail(f"Phase {num} 的「依賴」寫了 `{path}`,但 tasks.md 沒有標題是這個路徑的 phase。"
+                     "依賴要寫成另一個 Feature File phase 的標題路徑(例如 `features/backend/傳送訊息.feature`)。")
+            need[j] = f"Phase {num} 依賴 `{path}`"
+        result[i] = need
+    return result
+
+
+def closure(start: list[int], prereq: dict[int, dict[int, str]]) -> set[int]:
+    seen: set[int] = set()
+    stack = list(start)
+    while stack:
+        i = stack.pop()
+        for j in prereq[i]:
+            if j not in seen:
+                seen.add(j)
+                stack.append(j)
+    return seen
+
+
+def check_cycles(phases: list[dict], prereq: dict[int, dict[int, str]]) -> None:
+    for i in range(len(phases)):
+        if i in closure([i], prereq):
+            fail(f"Phase {phases[i]['number']} 的前置繞回它自己;檢查「依賴」是否互相指到,或指到同一個 Endpoint 編號較大的 phase。")
+
+
 def task_id_of(compact: str) -> str:
     """把 --scope 裡的 `t1`、`t030`、`t001a` 寫成 tasks.md 的任務編號 T001、T030、T001a。"""
     digits = compact[1:].rstrip("abcdefghijklmnopqrstuvwxyz")
@@ -219,13 +321,20 @@ def select_phases(phases: list[dict], scope: str | None) -> list[int]:
         return list(range(len(phases)))
     chosen: set[int] = set()
     for raw in scope.split(","):
-        token = raw.strip()
+        token = raw.strip().strip("`")
         compact = token.replace(" ", "").lower()
         hit: list[int] = []
-        if re.fullmatch(r"phase\d+", compact):
+        if token.endswith(".feature"):
+            hit = [i for i, p in enumerate(phases) if p["feature_file"]
+                   and (p["feature_file"] == token or p["feature_file"].endswith("/" + token.lstrip("/")))]
+        elif re.fullmatch(r"phase\d+", compact):
             hit = [i for i, p in enumerate(phases) if p["number"] == int(compact[5:])]
         elif re.fullmatch(r"us\d+", compact):
-            hit = [i for i, p in enumerate(phases) if p["story"] == f"US{int(compact[2:])}"]
+            hit = [i for i, p in enumerate(phases) if f"US{int(compact[2:])}" in p["stories"]]
+        elif compact in ("nfr重構", "nfr"):
+            hit = [i for i, p in enumerate(phases) if p["kind"] == "nfr-refactor"]
+        elif compact == CROSS:
+            hit = [i for i, p in enumerate(phases) if p["endpoint_key"] == CROSS]
         elif compact in ("setup", "foundational", "polish", "global", "全域測試區", "全域"):
             kind = "global" if compact in ("全域測試區", "全域") else compact
             hit = [i for i, p in enumerate(phases) if p["kind"] == kind]
@@ -233,35 +342,121 @@ def select_phases(phases: list[dict], scope: str | None) -> list[int]:
             wanted = task_id_of(compact)
             hit = [i for i, p in enumerate(phases) if any(t["id"] == wanted for t in p["tasks"])]
         else:
-            print(f"錯誤: --scope 裡的「{token}」看不懂。可以寫 `Phase 2`、`US1`、`T030`、`T001a`、`Setup`、`Foundational`、`全域測試區`、`Polish`,多個用逗號分開;省略代表全部。", file=sys.stderr)
-            sys.exit(2)
+            fail(f"--scope 裡的「{token}」看不懂。{SCOPE_HELP}")
         if not hit:
-            known = ", ".join(f"Phase {p['number']}" + (f"({p['story']})" if p["story"] else "") for p in phases)
-            print(f"錯誤: --scope 的「{token}」在 tasks.md 裡找不到。這份 tasks.md 有:{known};任務編號從 T001 到 {([t["id"] for p in phases for t in p["tasks"]] or ["T000"])[-1]}。", file=sys.stderr)
-            sys.exit(2)
+            known = ", ".join(f"Phase {p['number']}" + (f"({'、'.join(p['stories'])})" if p["stories"] else "") for p in phases)
+            last = ([t["id"] for p in phases for t in p["tasks"]] or ["T000"])[-1]
+            fail(f"--scope 的「{token}」在 tasks.md 裡找不到。這份 tasks.md 有:{known};任務編號從 T001 到 {last}。")
         chosen.update(hit)
     return sorted(chosen)
 
 
+def waves_of(todo: set[int], phases: list[dict], prereq: dict[int, dict[int, str]]) -> list[list[int]]:
+    """從目前的勾選狀態起,把要做的 phase 分成時段:前置都做完的同一批算一個時段。"""
+    finished = {i for i, p in enumerate(phases) if p["done"] and i not in todo}
+    remaining = set(todo)
+    waves: list[list[int]] = []
+    while remaining:
+        ready = sorted((i for i in remaining if all(j in finished for j in prereq[i])), key=lambda i: phases[i]["number"])
+        if not ready:
+            blocked = "、".join(f"Phase {phases[i]['number']}" for i in sorted(remaining))
+            fail(f"{blocked} 的前置永遠湊不齊;檢查「依賴」與同一個 Endpoint 的順序。")
+        waves.append(ready)
+        finished.update(ready)
+        remaining.difference_update(ready)
+    return waves
+
+
+def file_token(base: str, runner: str) -> tuple[int, int, str] | None:
+    """runner 是把 base 裡的資料夾路徑接長成檔案路徑時,回傳 base 裡那個路徑的起訖位置與 runner 裡的檔案路徑;對不上回傳 None。"""
+    prefix = 0
+    while prefix < min(len(base), len(runner)) and base[prefix] == runner[prefix]:
+        prefix += 1
+    suffix = 0
+    while suffix < min(len(base), len(runner)) - prefix and base[-1 - suffix] == runner[-1 - suffix]:
+        suffix += 1
+    if len(base) - suffix != prefix:  # base 不是只在一個位置被接長,不是同一種寫法
+        return None
+    start = max(base.rfind(" ", 0, prefix), base.rfind("\t", 0, prefix)) + 1
+    token = runner[start:len(runner) - suffix]
+    if not token or " " in token:
+        return None
+    return start, len(base) - suffix, token
+
+
+def green_scope(index: int, phases: list[dict], endpoints: dict[str, dict]) -> dict | None:
+    """此刻應綠範圍:回歸指令,加上同 Endpoint 編號較小、任務都勾的 phase 與這個 phase 的檔,組成依序執行的指令。"""
+    p = phases[index]
+    if p["kind"] != "feature":
+        return None
+    row = endpoints.get(p["endpoint_key"] or "")
+    if not row:
+        print(f"提醒: Phase {p['number']} 的 Endpoint「{p['endpoint']}」在〈端點〉表裡找不到,此刻應綠範圍沒有回歸指令。", file=sys.stderr)
+    members = [q for q in phases if q["kind"] == "feature" and q["endpoint_key"] == p["endpoint_key"]
+               and q["number"] < p["number"] and q["done"]] + [p]
+    commands: list[str] = []
+    if row and row["regression_command"]:
+        commands.append(row["regression_command"])
+    base = row["feature_command"] if row else None
+    pieces = [file_token(base, q["runner"]) if base and q["runner"] else None for q in members]
+    if base and all(pieces):
+        start, end = pieces[0][0], pieces[0][1]
+        commands.append(base[:start] + " ".join(piece[2] for piece in pieces) + base[end:])
+        method = "本功能的指令換成這幾個檔"
+    else:
+        commands += [q["runner"] for q in members if q["runner"]]
+        method = "逐檔執行 Runner"
+    return {"regression": row["regression_command"] if row else None, "feature_files": [q["feature_file"] for q in members],
+            "commands": commands, "method": method}
+
+
+def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], endpoints: dict[str, dict], chosen: set[int]) -> dict:
+    p = phases[i]
+    by_feature = {q["feature_file"]: q["number"] for q in phases if q["feature_file"]}
+    return {
+        "number": p["number"],
+        "title": p["title"],
+        "kind": p["kind"],
+        "in_scope": i in chosen,
+        "feature_file": p["feature_file"],
+        "endpoint": p["endpoint"],
+        "lane": p["lane"],
+        "depends_on": [{"feature_file": f, "phase": by_feature.get(f)} for f in p["depends_files"]],
+        "waits_for": sorted(phases[j]["number"] for j in prereq[i]),
+        "stories": p["stories"],
+        "runner": p["runner"],
+        "checkpoint": p["checkpoint"],
+        "done": p["done"],
+        "green_scope": green_scope(i, phases, endpoints),
+        "questions": [f"Q{q}" for q in sorted(p["questions"])],
+        "tasks": [{k: t[k] for k in ("id", "step", "checked", "paused", "files", "scopes", "questions")} for t in p["tasks"]],
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--tasks", required=True, type=Path, help="tasks.md 的路徑")
+    parser.add_argument("--tasks", required=True, type=Path, help="tasks skill 產出的 tasks.md 的路徑")
     parser.add_argument("--plan", required=True, type=Path, help="plan.md 的路徑(讀它的「## 待決問題」表)")
-    parser.add_argument("--scope", help="這次要做的範圍:`Phase 2`、`US1`、`T030`、`Setup`、`Foundational`、`全域測試區`、`Polish`,多個用逗號分開;省略代表 tasks.md 的全部 phase")
+    parser.add_argument("--scope", help="這次要做的範圍:" + SCOPE_HELP)
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
 
-    phases = parse_tasks(read_text(args.tasks, "--tasks 要給 tasks.md 的路徑。"))
+    text = read_text(args.tasks, "--tasks 要給 tasks.md 的路徑。")
+    phases = parse_tasks(text)
     if not phases:
-        print(f"錯誤: {args.tasks} 裡沒有任何 `## Phase N:` 標題。--tasks 要給 tasks skill 產出的 tasks.md。", file=sys.stderr)
-        return 2
+        fail(f"{args.tasks} 裡沒有任何 `## Phase N:` 標題。--tasks 要給 tasks skill 產出的 tasks.md。")
+    endpoints = parse_endpoints(text)
     questions = parse_questions(read_text(args.plan, "--plan 要給 plan.md 的路徑。"))
     if not questions:
         print(f"提醒: {args.plan} 沒有「## 待決問題」表或表是空的,open_questions 會是空的。", file=sys.stderr)
 
+    prereq = direct_prerequisites(phases)
+    check_cycles(phases, prereq)
     chosen = select_phases(phases, args.scope)
+    chosen_set = set(chosen)
+
     explicit: set[str] = set()
     if args.scope:
         for raw in args.scope.split(","):
@@ -273,54 +468,90 @@ def main() -> int:
             else:
                 for i in select_phases(phases, raw):
                     explicit.update(t["id"] for t in phases[i]["tasks"])
-    in_scope = [phases[i] for i in chosen]
-    scope_ids = [t["id"] for p in in_scope for t in p["tasks"]]
-    extended = [i for i in scope_ids if args.scope and i not in explicit]
-    pending_before = [t["id"] for p in phases[: chosen[0]] for t in p["tasks"] if not t["checked"]]
+    scope_ids = [t["id"] for i in chosen for t in phases[i]["tasks"]]
+    extended = [t for t in scope_ids if args.scope and t not in explicit]
 
-    by_file: dict[str, list[str]] = {}
-    for phase in phases[: chosen[0]] + in_scope:
-        for task in phase["tasks"]:
+    before = {j for j in closure(chosen, prereq) if j not in chosen_set and not phases[j]["done"]}
+    todo = before | {i for i in chosen if not phases[i]["done"]}
+    waves = waves_of(todo, phases, prereq)
+    order = [i for wave in waves for i in wave]
+    involved = sorted(chosen_set | before, key=lambda k: phases[k]["number"])
+
+    extended_phases = []
+    for j in sorted(before, key=order.index):
+        reasons = [prereq[i][j] for i in involved if j in prereq[i]]
+        extended_phases.append({"phase": phases[j]["number"], "title": phases[j]["title"], "stories": phases[j]["stories"],
+                                "reasons": list(dict.fromkeys(reasons)),
+                                "unchecked": [t["id"] for t in phases[j]["tasks"] if not t["checked"]]})
+    pending_before = [t["id"] for j in sorted(before, key=order.index) for t in phases[j]["tasks"] if not t["checked"]]
+
+    by_file: dict[str, dict] = {}
+    for i in involved:
+        for task in phases[i]["tasks"]:
             if not task["checked"]:
                 for path in task["files"]:
-                    by_file.setdefault(path, []).append(task["id"])
-    shared_files = [{"file": path, "tasks": ids} for path, ids in by_file.items() if len(ids) > 1]
+                    entry = by_file.setdefault(path, {"tasks": [], "lanes": []})
+                    entry["tasks"].append(task["id"])
+                    if phases[i]["lane"] not in entry["lanes"]:
+                        entry["lanes"].append(phases[i]["lane"])
+    shared_files = [{"file": path, "tasks": e["tasks"], "lanes": e["lanes"], "cross_lane": len(e["lanes"]) > 1}
+                    for path, e in by_file.items() if len(e["tasks"]) > 1]
 
     referenced: dict[int, list[str]] = {}
-    for phase in in_scope:
-        for task in phase["tasks"]:
+    for i in involved:
+        for q in phases[i]["questions"]:
+            referenced.setdefault(q, []).extend(t["id"] for t in phases[i]["tasks"])
+        for task in phases[i]["tasks"]:
             for q in task["questions"]:
                 referenced.setdefault(q, []).append(task["id"])
     open_questions = [
-        {"id": f"Q{q}", "step": questions[q]["step"], "question": questions[q]["question"], "blocks": questions[q]["blocks"], "tasks": ids}
+        {"id": f"Q{q}", "step": questions[q]["step"], "question": questions[q]["question"], "blocks": questions[q]["blocks"],
+         "tasks": list(dict.fromkeys(ids))}
         for q, ids in sorted(referenced.items())
         if q in questions and not questions[q]["decided"]
     ]
     missing = [f"Q{q}" for q in sorted(referenced) if q not in questions]
     if missing:
-        print(f"提醒: 範圍內的任務引用了 {'、'.join(missing)},但 plan.md 的待決問題表裡沒有這幾題。", file=sys.stderr)
+        print(f"提醒: 這次要做的 phase 引用了 {'、'.join(missing)},但 plan.md 的待決問題表裡沒有這幾題。", file=sys.stderr)
+
+    last = max(chosen, key=lambda i: (order.index(i) if i in order else -1, phases[i]["number"]))
+    end = phases[last]
+    lanes: dict[str, list[int]] = {}
+    for p in phases:
+        if p["lane"].startswith("subagent"):
+            lanes.setdefault(p["lane"], []).append(p["number"])
 
     result = {
         "tasks": str(args.tasks),
         "plan": str(args.plan),
         "scope": args.scope or "全部",
-        "phases": [{key: p[key] for key in ("number", "title", "kind", "story", "checkpoint", "tasks")} for p in in_scope],
-        "end_checkpoint": {"phase": in_scope[-1]["number"], "text": in_scope[-1]["checkpoint"]},
+        "endpoints": list(endpoints.values()),
+        "lanes": lanes,
+        "phases": [phase_view(i, phases, prereq, endpoints, chosen_set) for i in involved],
+        "waves": [[phases[i]["number"] for i in wave] for wave in waves],
+        "ready": [phases[i]["number"] for i in waves[0]] if waves else [],
+        "end": {"phase": end["number"], "kind": end["kind"], "checkpoint": end["checkpoint"],
+                "completion": "checkpoint" if end["checkpoint"] else ("format" if end["kind"] == "feature" else "none")},
         "extended": extended,
+        "extended_phases": extended_phases,
         "pending_before": pending_before,
         "shared_files": shared_files,
         "open_questions": open_questions,
         "summary": {
             "tasks": len(scope_ids),
-            "unchecked": sum(1 for p in in_scope for t in p["tasks"] if not t["checked"]),
+            "unchecked": sum(1 for i in chosen for t in phases[i]["tasks"] if not t["checked"]),
             "extended": len(extended),
+            "extended_phases": len(extended_phases),
             "pending_before": len(pending_before),
+            "waves": len(waves),
             "open_questions": len(open_questions),
         },
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     s = result["summary"]
-    print(f"範圍內 {s['tasks']} 個任務({s['unchecked']} 個未勾),對齊延入 {s['extended']} 個,前置未完成 {s['pending_before']} 個,待決問題 {s['open_questions']} 題", file=sys.stderr)
+    print(f"範圍內 {s['tasks']} 個任務({s['unchecked']} 個未勾),對齊延入 {s['extended']} 個,"
+          f"前置延入 {s['extended_phases']} 個 phase({s['pending_before']} 個未勾任務),{s['waves']} 個時段,待決問題 {s['open_questions']} 題",
+          file=sys.stderr)
     return 0
 
 

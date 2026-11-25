@@ -72,16 +72,6 @@ class TaskIdTest(unittest.TestCase):
         self.assertEqual(code, 0, result)
         self.assertEqual(result.get("task_count"), 3)
 
-    def test_phase_coverage_cell_keeps_suffix(self) -> None:
-        coverage = "\n### 介面覆蓋(Setup)\n\n| 元素 | 實作 | 測試 |\n|---|---|---|\n| `x` § y | T001a | T001b |\n"
-        self.write([("X", "T001a"), (" ", "T001b"), ("X", "T002")], coverage, tail="T003")
-        _, result = run(CHECK_PHASE, "--tasks", str(self.tasks), "--phase", "1")
-        rows = result.get("open_rows", [])
-        self.assertEqual(len(rows), 1, result)
-        self.assertEqual(rows[0]["implement"], ["T001a"])
-        self.assertEqual(rows[0]["unchecked"], ["T001b"])
-        self.assertEqual(rows[0]["unknown"], [])
-
     # check_tasks.py
     def test_ids_accept_subtasks(self) -> None:
         self.write([(" ", "T001a"), (" ", "T001b"), (" ", "T002"), (" ", "T003a")], tail="T004")
