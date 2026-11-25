@@ -10,7 +10,7 @@ Feature: 對戰中聊天
 
   Rule: 傳訊息不能改變補猜狀態
 
-    @US2-BE-02 @FR-004
+    @002-US2-BE-02 @002-FR-004
     Example: 房主猜中 4A 後挑戰者傳訊息
       Given "Alice" 已猜 "0123"
       When "Bob" 傳訊息 "等一下"
@@ -24,7 +24,7 @@ Feature: 對戰中聊天
       When "Bob" 猜 "<補猜>"
       Then "Alice、Bob" 看到對局結束,結果是 "<結果>"
 
-      @US2-BE-03 @FR-004
+      @002-US2-BE-03 @002-FR-004
       Examples:
         | 資料情境       | 補猜 | 結果   |
         | 補猜也猜中 4A | 4567 | 平手   |
@@ -32,7 +32,7 @@ Feature: 對戰中聊天
 
   Rule: 對局中的訊息必須在 1 秒內送到對方
 
-    @US2-BE-05 @NFR-001
+    @002-US2-BE-05 @002-NFR-001
     Example: 輪到房主時挑戰者催一句
       When "Bob" 傳訊息 "快一點"
       Then "Alice" 在 1 秒內收到 "挑戰者" 的聊天訊息 "快一點"

@@ -23,6 +23,11 @@
 加 --json 時 stdout 改為一份 JSON(findings、parse_failed、summary)。
 exit code:有必修問題 1;只有建議 0;參數或讀檔錯誤 2。
 
+案例 ID 的 tag 可以帶三位數的 plan 前綴(`@004-US1-BE-01`,specs/truth/features 底下的寫法),也可以不帶(`@US1-BE-01`);
+取出的 ID 連同前綴一起和 dsl.md「用到它的案例」欄比對,所以那一欄也要寫 `004-US1-BE-01`。
+給 --plan 時,測試計畫裡的案例 ID 不帶前綴,tag 上是 `@<前綴>-<案例 ID>` 也算標到;前綴取自 --plan-prefix,
+沒給時取測試計畫所在資料夾名稱開頭的三位數(`specs/plans/004-…/testplan.md` → 004)。不在測試計畫裡的 tag 仍照約定的 case_tag 認(別次迭代的案例)。
+
 約定 JSON(--conventions)可覆寫的鍵與預設值見 DEFAULTS;只需寫出要改的鍵。
 """
 
@@ -44,7 +49,7 @@ DEFAULTS = {
     "int_type": "整數",                      # 參數說明以這個字開頭的視為整數參數
     "enum_marker": "列舉",                   # 參數說明寫「列舉(X)」表示取值於列舉 X
     "sentence_hint": "步驟的原文",           # 參數說明含這段字時,視為可以不加引號的整句參數
-    "case_tag": r"^@(US\d+-[A-Z]+-\d+)$",    # 沒給 --plan 時認案例 ID tag 的 regex(第 1 群組是 ID)
+    "case_tag": r"^@((?:\d{3}-)?US\d+-[A-Z]+-\d+)$",  # 認案例 ID tag 的 regex(第 1 群組是 ID,含 plan 前綴);給 --plan 時用在不屬於測試計畫的 tag
     "plan_case_id": r"^\|\s*([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)\s*\|",  # 從測試計畫表格第一欄抽案例 ID
 }
 SEVERITY = {"解析": "必修", "D1": "必修", "D2": "必修", "D3": "必修", "D4": "必修", "B3": "必修", "B7": "建議", "A7": "建議", "B6": "建議", "C3": "建議"}
@@ -220,7 +225,24 @@ def expand_folders(given):
     return out
 
 
-def check_folder(folder, conv, plan_ids, add, names_seen=None):
+def case_ids_of(tags, plan_ids, plan_prefix, case_rx, plan_of):
+    """一個 Example 的 tag → 案例 ID(照 tag 上的寫法,含 plan 前綴);屬於測試計畫的 ID 另外記進 plan_of。"""
+    out = []
+    for t in tags:
+        name = t[1:]
+        head = f"{plan_prefix}-" if plan_prefix else None
+        if plan_ids is not None and name in plan_ids:
+            plan_of[name] = name
+            out.append(name)
+        elif plan_ids is not None and head and name.startswith(head) and name[len(head):] in plan_ids:
+            plan_of[name] = name[len(head):]
+            out.append(name)
+        elif (m := case_rx.match(t)):
+            out.append(m.group(1))
+    return out
+
+
+def check_folder(folder, conv, plan_ids, add, names_seen=None, plan_prefix=None):
     dsl = folder / "dsl.md"
     feats = sorted(folder.glob("*.feature"))
     if not dsl.is_file() or not feats:
@@ -239,6 +261,7 @@ def check_folder(folder, conv, plan_ids, add, names_seen=None):
     used_kinds = {id(p): set() for p in patterns}
     parse_failed, steps = [], 0
     case_rx = re.compile(conv["case_tag"])
+    plan_of = {}
     for f in feats:
         try:
             pickles, lines, doc = load_pickles(f)
@@ -252,10 +275,7 @@ def check_folder(folder, conv, plan_ids, add, names_seen=None):
                 add("B3", f"{f}:{line_no}", f"Examples 表格子「{v}」含有引號 {bad}")
         for pk in pickles:
             tags = [t["name"] for t in pk["tags"]]
-            if plan_ids is not None:
-                case_ids = [t[1:] for t in tags if t[1:] in plan_ids]
-            else:
-                case_ids = [m.group(1) for t in tags if (m := case_rx.match(t))]
+            case_ids = case_ids_of(tags, plan_ids, plan_prefix, case_rx, plan_of)
             first_line = lines.get(pk["astNodeIds"][0], 1)
             if not case_ids:
                 add("A7", f"{f}:{first_line}", f"Example「{pk['name']}」沒有案例 ID 的 tag(tag:{tags or '無'})")
@@ -317,7 +337,7 @@ def check_folder(folder, conv, plan_ids, add, names_seen=None):
         if used_cases[id(p)] != p["cases"]:
             add("D3", f"{dsl}:{p['line']}", f"`{p['key']}` 的「用到它的案例」寫 {sorted(p['cases'])},實際是 {sorted(used_cases[id(p)])}")
     tagged = set().union(*used_cases.values()) if used_cases else set()
-    return parse_failed, steps, len(patterns), tagged
+    return parse_failed, steps, len(patterns), {plan_of[c] for c in tagged if c in plan_of}
 
 
 def check_same_word(names_seen, add):
@@ -344,6 +364,7 @@ def main():
     ap.add_argument("--features", action="append", required=True,
                     help="放 *.feature 與 dsl.md 的資料夾,可重複給多次;給上層資料夾(例如 features/)時展開成底下每一個同時有這兩種檔的子資料夾。共用同一份測試計畫的資料夾要在同一次執行一起給,D4 才不會誤報")
     ap.add_argument("--plan", help="測試計畫(例如 testplan.md)的路徑;給了才檢查 D4,並以它的案例 ID 認 tag")
+    ap.add_argument("--plan-prefix", help="tag 上案例 ID 帶的 plan 前綴(三位數,例如 004);沒給時取測試計畫所在資料夾名稱開頭的三位數,資料夾名稱不是這種開頭就當作 tag 不帶前綴")
     ap.add_argument("--conventions", help="覆寫預設約定的 JSON 檔路徑(專案憲法有不同約定時用);只寫要改的鍵")
     ap.add_argument("--json", action="store_true", help="把結果以一份 JSON 寫到 stdout")
     args = ap.parse_args()
@@ -354,7 +375,11 @@ def main():
 
     try:
         conv = load_conventions(args.conventions)
-        plan_ids = None
+        plan_ids, plan_prefix = None, args.plan_prefix
+        if plan_prefix and not re.fullmatch(r"\d{3}", plan_prefix):
+            raise InputError(f"--plan-prefix 收到 {plan_prefix!r};要給三位數的 plan 編號,例如 004")
+        if plan_prefix and not args.plan:
+            raise InputError("--plan-prefix 要和 --plan 一起給;沒有測試計畫時,帶前綴的案例 ID 由約定的 case_tag 直接認")
         if args.plan:
             try:
                 plan_text = Path(args.plan).read_text(encoding="utf-8")
@@ -364,9 +389,11 @@ def main():
             plan_ids = {m.group(1) for line in plan_text.split("\n") if (m := rx.match(line))}
             if not plan_ids:
                 raise InputError(f"在 {args.plan} 抽不到任何案例 ID;預設認的是表格第一欄的 ID,可用 --conventions 的 plan_case_id 覆寫")
+            if plan_prefix is None and (m := re.match(r"(\d{3})-", Path(args.plan).resolve().parent.name)):
+                plan_prefix = m.group(1)
         parse_failed, steps, npat, tagged, names_seen = [], 0, 0, set(), []
         for folder in expand_folders(args.features):
-            pf, s, n, t = check_folder(folder, conv, plan_ids, add, names_seen)
+            pf, s, n, t = check_folder(folder, conv, plan_ids, add, names_seen, plan_prefix)
             parse_failed += pf; steps += s; npat += n; tagged |= t
         check_same_word(names_seen, add)
     except InputError as e:

@@ -6,6 +6,9 @@
 
 dsl-refine 寫完 dsl.md 之後用它自檢機械性的問題(句型引號、句型重疊、「用到它的案例」欄對不上等)。
 它只呼叫 gherkin-and-dsl 的腳本,不做那支 Skill 的評審與試寫;建議項也不列。
+端點資料夾是 Truth 的 specs/truth/features/<端點>/:一份 dsl.md 對這個端點全部的 Feature File(含別次迭代的),所以整個資料夾一起檢查。
+案例 ID 的 tag 帶 plan 前綴(`@004-US1-BE-01`),dsl.md「用到它的案例」欄也要寫帶前綴的 `004-US1-BE-01`;`@004-旅程1`、`@004-FR-001` 不是案例 ID。
+專案憲法對引號、dsl.md 欄位或 tag 有不同約定時,用 --conventions 把約定 JSON 轉給 gherkin-and-dsl 的腳本。
 結果以 JSON 寫到 stdout,有必修項時 exit code 是 1;gherkin-and-dsl 的腳本找不到或執行失敗時 exit code 是 2。
 """
 
@@ -25,13 +28,18 @@ def main() -> int:
         required=True,
         action="append",
         type=Path,
-        help="放 *.feature 與 dsl.md 的端點資料夾;每個端點給一次,例如 --features features/backend --features features/frontend",
+        help="放 *.feature 與 dsl.md 的端點資料夾;每個端點給一次,例如 --features specs/truth/features/backend --features specs/truth/features/frontend",
     )
     parser.add_argument(
         "--checker",
         type=Path,
         default=DEFAULT_SCRIPT,
         help=f"gherkin-and-dsl 的 check_gherkin_dsl.py 路徑,預設是同一層資料夾的 {DEFAULT_SCRIPT}",
+    )
+    parser.add_argument(
+        "--conventions",
+        type=Path,
+        help="覆寫 gherkin-and-dsl 預設約定的 JSON 檔路徑(專案憲法有不同約定時用),原樣轉給它的 --conventions;沒給就用它的預設約定",
     )
     args = parser.parse_args()
 
@@ -42,7 +50,13 @@ def main() -> int:
         print(f"錯誤: 找不到 {args.checker}。請確認 gherkin-and-dsl 裝在 dsl-refine 的同一層資料夾,或用 --checker 指定它的 scripts/check_gherkin_dsl.py。", file=sys.stderr)
         return 2
 
+    if args.conventions and not args.conventions.is_file():
+        print(f"錯誤: 找不到約定 JSON {args.conventions}。--conventions 要給一個 JSON 檔,只寫要覆寫的鍵;專案沒有不同的約定就不要給。", file=sys.stderr)
+        return 2
+
     command = ["uv", "run", str(args.checker), "--json"]
+    if args.conventions:
+        command += ["--conventions", str(args.conventions)]
     for folder in args.features:
         command += ["--features", str(folder)]
     try:

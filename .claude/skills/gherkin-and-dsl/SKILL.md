@@ -6,7 +6,7 @@ description: Feature File 與 dsl.md 寫好、要開始寫 Step Definition 之�
 # SOP
 
 ## Phase 1: 取得腳本檢查結果
-1. Read **要評審的對象與追溯來源**:使用者沒有指定時,用專案裡每一個同時有 `*.feature` 與 `dsl.md` 的資料夾;有測試計畫(例如 testplan.md)與專案憲法時一起讀,憲法對引號、dsl.md 欄位或 tag 有約定時記下來。
+1. Read **要評審的對象與追溯來源**:使用者沒有指定時,用專案裡每一個同時有 `*.feature` 與 `dsl.md` 的資料夾(分成 Plan 與 Truth 的專案是 `specs/truth/features/` 底下的端點資料夾);有測試計畫(例如 testplan.md)與專案憲法時一起讀,憲法對引號、dsl.md 欄位或 tag 有約定時記下來。
 2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/check_gherkin_dsl.py --features <資料夾>`(共用同一份測試計畫的資料夾一次全部給;有測試計畫時加 `--plan <測試計畫的路徑>`,憲法有約定時加 `--conventions <約定 JSON 的路徑>`)**取得腳本檢查結果**;若有 Feature File 解析失敗 → 跳至 Phase 4 Step 1。
 
 ## Phase 2: 列出規準判斷的問題
@@ -20,7 +20,7 @@ description: Feature File 與 dsl.md 寫好、要開始寫 Step Definition 之�
 3. Think 依 `rules/假設問題-規範.md` **把每一個被迫的假設判成問題**。
 
 ## Phase 4: 交出評審報告
-1. Write 依骨架 `templates/評審報告.md` 與範例 `templates/評審報告.example.md` 在評審的資料夾**寫出評審報告**:只新增 `gherkin-and-dsl-評審.md`,Feature File 與 dsl.md 一律不改。
+1. Write 依骨架 `templates/評審報告.md` 與範例 `templates/評審報告.example.md` 在評審的資料夾**寫出評審報告**:只新增 `gherkin-and-dsl-評審.md`,Feature File 與 dsl.md 一律不改;評審對象在 `specs/truth/` 底下時,報告改放這次 Plan 的 `features/`(`specs/plans/<NNN>-<簡稱>/features/`),不放進 Truth。
 2. Report **交出判定與下一步**:報告的路徑、必修與建議各幾項、能不能開始寫 Step Definition;解析失敗時,改交出失敗的檔與錯誤訊息。
 
 <details open>

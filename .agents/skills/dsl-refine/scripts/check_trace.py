@@ -4,18 +4,28 @@
 #   "gherkin-official>=43,<44",
 # ]
 # ///
-"""檢查 dsl-refine 展開出來的端點 Feature File 與 acceptance 的追溯關係,以及每個 Example 是不是單一 When。
+"""檢查 dsl-refine 這次迭代在 specs/truth/features/<端點>/ 改出來的 Feature File:和 acceptance 的追溯、單一 When、和 truth-changes.md 對不對得上。
 
-三項檢查,結果只由檔案內容決定,以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1:
-  1. 旅程覆蓋:acceptance 的每個 @旅程N,每個「適用」的端點至少有一個 Example 標到。
-     端點在自己 dsl.md「展開說明」表用一列 `@旅程N | 本端點沒有對應 | 原因` 宣告某旅程不適用本端點;
+Truth 的端點資料夾裡有別次迭代的 Feature File 與標籤;這支腳本只看這次迭代的:
+  - 這次迭代的 Example = 標籤裡有 `@<NNN>-…` 的 Example,<NNN> 是 Plan 資料夾名稱開頭的三位數(`004-chat-after-start` → 004)
+  - 這次迭代改到的 Rule = Plan 的 truth-changes.md 登記為 ADD 或 MODIFY 的 `Rule「…」`,以及登記為 `(整個檔)` ADD 的檔裡的每一條 Rule
+別次迭代的 Example 沒有對到這次的旅程、歷史檔裡有多個 When,都不報。
+
+四項檢查,結果只由檔案內容決定,以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1:
+  1. 旅程覆蓋:acceptance 的每個 @旅程N,每個「適用」的端點至少有一個 Example 標 `@<NNN>-旅程N`。
+     端點在自己 dsl.md「展開說明」表用一列 `@<NNN>-旅程N | 本端點沒有對應 | 原因` 宣告某旅程不適用本端點;
      宣告的旅程不要求覆蓋,但該端點不能有 Example 標到它,也必須寫原因,宣告的旅程要存在於 acceptance
-  2. 旅程 tag 對得上:端點每個 Example 都有 @旅程N,而且 N 在 acceptance 裡存在
-  3. 單一 When:端點每個 Example 的步驟裡,動作步驟恰好 1 個。And、But 沿用它前一個步驟的類型,
+  2. 旅程 tag 對得上:這次迭代的每個 Example 都有 `@<NNN>-旅程N`,而且 N 在 acceptance 裡存在;
+     登記為 ADD 的 Rule(或整個檔 ADD)底下的每個 Example 都要是這次迭代的 Example
+  3. 單一 When:這次迭代改到的 Rule 底下,每個 Example 的動作步驟恰好 1 個。And、But 沿用它前一個步驟的類型,
      所以接在 When 後面的 And 也算動作步驟;Background 的步驟不算
+  4. 清單對得上 Feature File:登記為 ADD、MODIFY 的 Rule 在那個檔裡找得到(標題是改完之後的);登記為 DELETE 的 Rule 已經不在;
+     這次迭代的每個 Example 都在登記為 ADD 或 MODIFY 的 Rule 底下
 Scenario Outline 先看它自己的步驟序列,Examples 區塊的 tag 與 Outline 的 tag 一起算。
+acceptance 是 Plan 自己的檔,旅程 tag 不帶前綴(`@旅程1`);寫成 `@<NNN>-旅程1` 也認。
 
 限制:只檢查旅程層級的追溯,不檢查 acceptance 每個 Then 有沒有被展開;每個 Rule 是不是只有一個驗證面向也判斷不了,要人工看。
+清單和 git diff 一不一致、CH 有沒有登記,由 check_truth_changes.py 檢查,這支不重複。
 """
 
 import argparse
@@ -27,8 +37,11 @@ from pathlib import Path
 from gherkin.errors import CompositeParserException, ParserError
 from gherkin.parser import Parser
 
-JOURNEY = re.compile(r"^@旅程(\d+)$")
+JOURNEY = re.compile(r"^@(?:(\d{3})-)?旅程(\d+)$")
+PLAN_DIR = re.compile(r"^(\d{3})-")
 NO_COUNTERPART = "本端點沒有對應"
+WHOLE_FILE = "(整個檔)"
+LIST_COLUMNS = 5
 
 
 def fail(message: str) -> int:
@@ -57,19 +70,23 @@ def parse(path: Path) -> dict | None:
         return None
 
 
-def scenarios(feature: dict) -> list[dict]:
-    """Feature 底下所有 Scenario 與 Scenario Outline,包含 Rule 裡的。"""
-    found = []
+def scenarios(feature: dict) -> list[tuple[str | None, dict]]:
+    """Feature 底下所有 Scenario 與 Scenario Outline,連同它所在 Rule 的標題(不在 Rule 裡的是 None)。"""
+    found: list[tuple[str | None, dict]] = []
     for child in feature.get("children", []):
         if "scenario" in child:
-            found.append(child["scenario"])
+            found.append((None, child["scenario"]))
         elif "rule" in child:
-            found.extend(c["scenario"] for c in child["rule"]["children"] if "scenario" in c)
+            found.extend((child["rule"]["name"], c["scenario"]) for c in child["rule"]["children"] if "scenario" in c)
     return found
 
 
-def declared_no_counterpart(folder: Path) -> dict[int, str] | None:
-    """端點 dsl.md「展開說明」表裡 `@旅程N | 本端點沒有對應 | 原因` 的宣告,回傳 {N: 原因};沒有 dsl.md 就是沒有宣告。"""
+def rule_titles(feature: dict) -> set[str]:
+    return {child["rule"]["name"] for child in feature.get("children", []) if "rule" in child}
+
+
+def declared_no_counterpart(folder: Path, prefix: str) -> dict[int, str] | None:
+    """端點 dsl.md「展開說明」表裡 `@<NNN>-旅程N | 本端點沒有對應 | 原因` 的宣告,回傳 {N: 原因};只認這次迭代前綴的列,沒有 dsl.md 就是沒有宣告。"""
     path = folder / "dsl.md"
     if not path.is_file():
         return {}
@@ -82,13 +99,13 @@ def declared_no_counterpart(folder: Path) -> dict[int, str] | None:
         if len(cells) < 3 or not line.lstrip().startswith("|"):
             continue
         match = JOURNEY.match(cells[0].strip("`"))
-        if match and cells[1].strip("`") == NO_COUNTERPART:
-            declared[int(match.group(1))] = cells[2]
+        if match and match.group(1) == prefix and cells[1].strip("`") == NO_COUNTERPART:
+            declared[int(match.group(2))] = cells[2]
     return declared
 
 
-def journeys_of(tags: list[dict]) -> set[int]:
-    return {int(m.group(1)) for t in tags if (m := JOURNEY.match(t["name"]))}
+def journeys_of(tags: list[dict], prefixes: tuple[str | None, ...]) -> set[int]:
+    return {int(m.group(2)) for t in tags if (m := JOURNEY.match(t["name"])) and m.group(1) in prefixes}
 
 
 def count_whens(steps: list[dict]) -> int:
@@ -104,6 +121,43 @@ def count_whens(steps: list[dict]) -> int:
     return total
 
 
+def rule_of(element: str) -> str | None:
+    """清單「元素」欄的 `Rule「改完之後的標題」(原「舊標題」)` → 改完之後的標題;不是 Rule 的元素回傳 None。標題裡可以有「」。"""
+    if not element.startswith("Rule「"):
+        return None
+    body = element[len("Rule「"):]
+    if "」(原「" in body and body.endswith("」)"):
+        return body[: body.rindex("」(原「")]
+    return body[:-1] if body.endswith("」") else None
+
+
+def read_changes(path: Path) -> dict[str, dict] | None:
+    """truth-changes.md 裡登記在 Feature File 上的列 → {`features/<端點>/<檔名>`: {"whole": 動作或 None, "rules": {Rule 標題: 動作}}}。"""
+    text = read_text(path)
+    if text is None:
+        return None
+    changes: dict[str, dict] = {}
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip().startswith("|"):
+            continue
+        row = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+        if len(row) != LIST_COLUMNS or all(set(c) <= set("-: ") for c in row):
+            continue
+        name, element, action = row[0].strip("`"), row[1], row[2]
+        if not name.endswith(".feature"):
+            continue
+        entry = changes.setdefault(name, {"whole": None, "rules": {}})
+        if element == WHOLE_FILE:
+            entry["whole"] = action
+            continue
+        title = rule_of(element)
+        if title is None:
+            print(f"錯誤: {path} 第 {number} 行的元素「{element}」看不懂。Feature File 的元素寫 `Rule「<改完之後的標題>」`(改了標題時後面接 `(原「<舊標題>」)`)或 `{WHOLE_FILE}`。", file=sys.stderr)
+            return None
+        entry["rules"][title] = action
+    return changes
+
+
 def check(rule: str, violations: list[dict], evidence: str) -> dict:
     return {
         "rule": rule,
@@ -115,98 +169,151 @@ def check(rule: str, violations: list[dict], evidence: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--acceptance", required=True, type=Path, help="acceptance 的 Feature File 路徑(features/acceptance/ 底下的 .feature 檔)")
+    parser.add_argument("--plan", required=True, type=Path, help="這次迭代的 Plan 資料夾,例如 specs/plans/004-chat-after-start;plan 前綴取自資料夾名稱開頭的三位數,變更清單讀它底下的 truth-changes.md")
+    parser.add_argument("--acceptance", action="append", type=Path, help="acceptance 的 Feature File 路徑,可重複給;沒給時用 <Plan 資料夾>/features/acceptance/ 底下每一個 .feature 檔")
     parser.add_argument(
         "--endpoints",
         required=True,
         action="append",
         type=Path,
-        help="一個端點的資料夾,放該端點的 *.feature 與 dsl.md;每個端點給一次,例如 --endpoints features/backend --endpoints features/frontend",
+        help="一個端點在 Truth 的資料夾,放該端點的 *.feature 與 dsl.md;每個端點給一次,例如 --endpoints specs/truth/features/backend --endpoints specs/truth/features/frontend",
     )
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
 
-    acceptance = parse(args.acceptance)
-    if acceptance is None:
-        return 2
-    required = set()
-    for example in scenarios(acceptance):
-        required |= journeys_of(example["tags"])
+    if not args.plan.is_dir():
+        return fail(f"{args.plan} 不是資料夾。--plan 要給這次迭代的 Plan 資料夾(specs/plans/<NNN>-<簡稱>)。")
+    named = PLAN_DIR.match(args.plan.resolve().name)
+    if not named:
+        return fail(f"Plan 資料夾的名稱是 {args.plan.resolve().name},開頭不是三位數的編號。--plan 要給 specs/plans/<NNN>-<簡稱> 這一層,例如 specs/plans/004-chat-after-start。")
+    prefix = named.group(1)
+    mine = f"@{prefix}-"
+
+    acceptance_files = args.acceptance or sorted((args.plan / "features" / "acceptance").glob("*.feature"))
+    if not acceptance_files:
+        return fail(f"{args.plan / 'features' / 'acceptance'} 底下沒有 .feature 檔。請先用 spec-by-example 寫出這次迭代的 acceptance,或用 --acceptance 指定它的路徑。")
+    required: set[int] = set()
+    for path in acceptance_files:
+        acceptance = parse(path)
+        if acceptance is None:
+            return 2
+        for _, example in scenarios(acceptance):
+            required |= journeys_of(example["tags"], (None, prefix))
     if not required:
-        return fail(f"{args.acceptance} 裡沒有任何 @旅程N tag。這不是 spec-by-example 交出的總驗收 Feature File,請確認路徑。")
+        names = "、".join(str(p) for p in acceptance_files)
+        return fail(f"{names} 裡沒有任何 @旅程N tag。這不是 spec-by-example 交出的總驗收 Feature File,請確認路徑。")
+
+    changes = read_changes(args.plan / "truth-changes.md")
+    if changes is None:
+        return 2
 
     coverage_violations: list[dict] = []
     tag_violations: list[dict] = []
     when_violations: list[dict] = []
+    list_violations: list[dict] = []
     per_endpoint: dict[str, dict] = {}
 
     for folder in args.endpoints:
         if not folder.is_dir():
-            return fail(f"{folder} 不是資料夾。--endpoints 要給放端點 Feature File 的資料夾。")
+            return fail(f"{folder} 不是資料夾。--endpoints 要給放端點 Feature File 的資料夾(specs/truth/features/<端點>)。")
         files = sorted(folder.glob("*.feature"))
         if not files:
             return fail(f"{folder} 底下沒有 .feature 檔。請確認這個端點的 Feature File 已經寫出來。")
-        declared = declared_no_counterpart(folder)
+        declared = declared_no_counterpart(folder, prefix)
         if declared is None:
             return 2
         for n, reason in sorted(declared.items()):
             if n not in required:
-                coverage_violations.append({"endpoint": folder.name, "journey": n, "reason": f"端點 {folder.name} 的 dsl.md 宣告 @旅程{n} 沒有對應,acceptance 沒有這條旅程"})
+                coverage_violations.append({"endpoint": folder.name, "journey": n, "reason": f"端點 {folder.name} 的 dsl.md 宣告 @{prefix}-旅程{n} 沒有對應,acceptance 沒有這條旅程"})
             elif not reason:
-                coverage_violations.append({"endpoint": folder.name, "journey": n, "reason": f"端點 {folder.name} 的 dsl.md 宣告 @旅程{n} 沒有對應,但沒有寫原因"})
+                coverage_violations.append({"endpoint": folder.name, "journey": n, "reason": f"端點 {folder.name} 的 dsl.md 宣告 @{prefix}-旅程{n} 沒有對應,但沒有寫原因"})
         applicable = required - set(declared)
         covered: set[int] = set()
         example_count = 0
+        checked_rules = 0
+        seen_files: set[str] = set()
         for path in files:
             feature = parse(path)
             if feature is None:
                 return 2
-            for example in scenarios(feature):
-                example_count += 1
+            listed_name = f"features/{folder.name}/{path.name}"
+            seen_files.add(listed_name)
+            entry = changes.get(listed_name, {"whole": None, "rules": {}})
+            whole_added = entry["whole"] == "ADD"
+            titles = rule_titles(feature)
+            for title, action in entry["rules"].items():
+                where = {"file": f"{folder.name}/{path.name}", "rule": title}
+                if action in ("ADD", "MODIFY") and title not in titles:
+                    list_violations.append({**where, "reason": f"truth-changes.md 登記 {where['file']} 的 Rule「{title}」是 {action},檔案裡卻沒有這個標題的 Rule。元素欄要寫改完之後的標題,和檔案裡的一字不差"})
+                elif action == "DELETE" and title in titles:
+                    list_violations.append({**where, "reason": f"truth-changes.md 登記 {where['file']} 的 Rule「{title}」是 DELETE,檔案裡卻還有這條 Rule。把它連同底下的 Example 刪掉,或改掉清單"})
+            checked_rules += len(titles) if whole_added else sum(1 for t, a in entry["rules"].items() if a in ("ADD", "MODIFY") and t in titles)
+            for title, example in scenarios(feature):
+                action = entry["rules"].get(title) if title is not None else None
+                added = whole_added or action == "ADD"
+                in_scope = added or action == "MODIFY"
+                where = {"file": f"{folder.name}/{path.name}", "line": example["location"]["line"], "example": example["name"]}
                 blocks = example.get("examples", [])
                 tag_sets = [example["tags"] + block["tags"] for block in blocks] or [example["tags"]]
+                this_iteration = False
                 for tags in tag_sets:
-                    found = journeys_of(tags)
+                    if not any(t["name"].startswith(mine) for t in tags):
+                        if added:
+                            tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」在這次新增的 Rule 底下,卻沒有這次迭代的標籤。標上 @{prefix}-旅程N、@{prefix}-<案例 ID> 與 @{prefix}-FR-…(Truth 裡的標籤一律帶 plan 前綴)"})
+                        continue
+                    this_iteration = True
+                    found = journeys_of(tags, (prefix,))
                     covered |= found & required
-                    where = {"file": f"{folder.name}/{path.name}", "line": example["location"]["line"], "example": example["name"]}
                     if not found:
-                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」沒有 @旅程N。它不屬於任何旅程,請刪掉(acceptance 沒定義)或標上旅程"})
+                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」有這次迭代的標籤,卻沒有 @{prefix}-旅程N。它不屬於任何旅程,請刪掉(acceptance 沒定義)或標上旅程"})
                     for n in sorted(found & set(declared) & required):
-                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」標了 @旅程{n},但 {folder.name}/dsl.md 宣告這條旅程本端點沒有對應。二擇一:刪掉這個 Example,或改掉宣告"})
+                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」標了 @{prefix}-旅程{n},但 {folder.name}/dsl.md 宣告這條旅程本端點沒有對應。二擇一:刪掉這個 Example,或改掉宣告"})
                     for n in sorted(found - required):
-                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」標了 @旅程{n},acceptance 沒有這條旅程"})
-                whens = count_whens(example["steps"])
-                if whens != 1:
-                    when_violations.append(
-                        {
-                            "file": f"{folder.name}/{path.name}",
-                            "line": example["location"]["line"],
-                            "example": example["name"],
-                            "whens": whens,
-                            "reason": f"{folder.name}/{path.name} 第 {example['location']['line']} 行「{example['name']}」有 {whens} 個動作步驟(When,或接在 When 後面的 And、But),要恰好 1 個:多的改成 Given `已…`",
-                        }
-                    )
+                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」標了 @{prefix}-旅程{n},acceptance 沒有這條旅程"})
+                if this_iteration:
+                    example_count += 1
+                    if not in_scope:
+                        place = f"Rule「{title}」" if title is not None else "Feature 底下(不在任何 Rule 裡)"
+                        list_violations.append({**where, "rule": title, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」有這次迭代的標籤,它所在的 {place} 卻沒有在 truth-changes.md 登記為 ADD 或 MODIFY。補登記這條 Rule(整個檔是這次新增的就登記 {WHOLE_FILE})"})
+                if in_scope:
+                    whens = count_whens(example["steps"])
+                    if whens != 1:
+                        when_violations.append(
+                            {
+                                **where,
+                                "whens": whens,
+                                "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」有 {whens} 個動作步驟(When,或接在 When 後面的 And、But),要恰好 1 個:多的改成 Given `已…`",
+                            }
+                        )
+        for listed_name, entry in sorted(changes.items()):
+            if listed_name.startswith(f"features/{folder.name}/") and listed_name not in seen_files:
+                kept = [t for t, a in entry["rules"].items() if a in ("ADD", "MODIFY")]
+                if entry["whole"] == "ADD" or kept:
+                    list_violations.append({"file": listed_name.removeprefix("features/"), "rule": None, "reason": f"truth-changes.md 登記了 {listed_name} 的新增或修改,{folder} 底下卻沒有這個檔"})
         for n in sorted(applicable - covered):
-            coverage_violations.append({"endpoint": folder.name, "journey": n, "reason": f"端點 {folder.name} 沒有任何 Example 標 @旅程{n}"})
-        per_endpoint[folder.name] = {"files": len(files), "examples": example_count, "journeys_covered": sorted(covered), "journeys_no_counterpart": sorted(declared)}
+            coverage_violations.append({"endpoint": folder.name, "journey": n, "reason": f"端點 {folder.name} 沒有任何 Example 標 @{prefix}-旅程{n}。補上展開的 Example,或在 {folder.name}/dsl.md「展開說明」加一列 `@{prefix}-旅程{n} | {NO_COUNTERPART} | 原因`"})
+        per_endpoint[folder.name] = {"files": len(files), "examples_this_iteration": example_count, "rules_checked": checked_rules, "journeys_covered": sorted(covered), "journeys_no_counterpart": sorted(declared)}
 
     names = "、".join(f.name for f in args.endpoints)
     checks = [
-        check("旅程覆蓋:acceptance 的每個 @旅程N,每個適用的端點至少有一個 Example 標到(宣告本端點沒有對應的除外)", coverage_violations, f"旅程 {sorted(required)} 在 {names} 都有 Example 標到,或宣告了本端點沒有對應"),
-        check("旅程 tag 對得上:每個端點 Example 都有 @旅程N,而且 N 在 acceptance 裡存在", tag_violations, "每個端點 Example 都標了存在於 acceptance 的 @旅程N"),
-        check("單一 When:每個 Example 恰好一個動作步驟", when_violations, "每個 Example 都恰好一個 When"),
+        check(f"旅程覆蓋:acceptance 的每個 @旅程N,每個適用的端點至少有一個 Example 標 @{prefix}-旅程N(宣告本端點沒有對應的除外)", coverage_violations, f"旅程 {sorted(required)} 在 {names} 都有 Example 標到,或宣告了本端點沒有對應"),
+        check(f"旅程 tag 對得上:這次迭代的每個 Example 都有 @{prefix}-旅程N,而且 N 在 acceptance 裡存在;新增的 Rule 底下的 Example 都有這次迭代的標籤", tag_violations, f"這次迭代的每個 Example 都標了存在於 acceptance 的 @{prefix}-旅程N"),
+        check("單一 When:這次迭代改到的 Rule 底下,每個 Example 恰好一個動作步驟", when_violations, "登記為 ADD、MODIFY 的 Rule 底下,每個 Example 都恰好一個 When"),
+        check("清單對得上 Feature File:登記為 ADD、MODIFY 的 Rule 找得到、DELETE 的已經不在,這次迭代的 Example 都在登記過的 Rule 底下", list_violations, "truth-changes.md 登記的 Rule 都和 Feature File 對得上"),
     ]
     failed = sum(len(c["violations"]) for c in checks)
     result = {
-        "acceptance": str(args.acceptance),
+        "plan": args.plan.as_posix(),
+        "prefix": prefix,
+        "acceptance": [p.as_posix() for p in acceptance_files],
         "journeys": sorted(required),
         "passed": failed == 0,
         "checks": checks,
         "stats": {"endpoints": per_endpoint},
     }
-    print(f"檢查了 {len(args.endpoints)} 個端點、{sum(e['examples'] for e in per_endpoint.values())} 個 Example,{failed} 個不符項", file=sys.stderr)
+    print(f"檢查了 {len(args.endpoints)} 個端點、這次迭代(前綴 {prefix})的 {sum(e['examples_this_iteration'] for e in per_endpoint.values())} 個 Example,{failed} 個不符項", file=sys.stderr)
     json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
     print()
     return 0 if failed == 0 else 1

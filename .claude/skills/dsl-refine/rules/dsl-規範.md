@@ -62,25 +62,26 @@
 | E2 | 伺服器例外 | `GET /__debug/errors` 回傳的例外數為 0 |
 
 介面來源
-| `chat` 訊息(`{ t: "chat", text }`) | 正式 | `contracts/game.asyncapi.yaml` 的 `receiveChat` |
+| `chat` 訊息(`{ t: "chat", text }`) | 正式 | `specs/truth/contracts/game.asyncapi.yaml` 的 `receiveChat` |
 ```
 
 ## good example
 - 邊界:四個錯誤碼一起用在「原因」列舉;**一列涵蓋它們,依據都是同一處契約**
 ```
-| 錯誤碼 `NOT_IN_ROOM`、`CHALLENGER_NOT_JOINED`、`EMPTY_CHAT`、`CHAT_TOO_LONG` | 正式 | `contracts/game.asyncapi.yaml` 的 `receiveChat` 的 `x-error-codes` |
+| 錯誤碼 `NOT_IN_ROOM`、`CHALLENGER_NOT_JOINED`、`EMPTY_CHAT`、`CHAT_TOO_LONG` | 正式 | `specs/truth/contracts/game.asyncapi.yaml` 的 `receiveChat` 的 `x-error-codes` |
 ```
 
 ## bad example
 - 邊界:列舉值只列了其中三個錯誤碼的語意,卻在介面來源**只列了兩個**;`CHAT_TOO_LONG` 被用到卻不在表裡
 ```
-| 錯誤碼 `NOT_IN_ROOM`、`EMPTY_CHAT` | 正式 | `contracts/game.asyncapi.yaml` |
+| 錯誤碼 `NOT_IN_ROOM`、`EMPTY_CHAT` | 正式 | `specs/truth/contracts/game.asyncapi.yaml` |
 ```
 
 # Rule 3 [must] - 換了說法的 acceptance 步驟都列進展開說明
-- 凡 acceptance 的步驟在這個端點換成了不同的句型,在「展開說明」表有一列:左欄 acceptance 原文,中欄本端點的寫法,右欄為什麼這樣換
+- 凡 acceptance 的步驟在這個端點換成了不同的句型,在「展開說明」這次迭代的那張表有一列:左欄 acceptance 原文,中欄本端點的寫法,右欄為什麼這樣換
 - 同一個動作依角色分成 Given(前置)或 When(被測)時,也要列
 - 字面就對得上、而且只會當成同一種步驟用的,不列
+- 「展開說明」依迭代分小節,標題是 `### <NNN> <功能名稱>`;這次的列寫在這次的小節,別次迭代的小節是那一次 acceptance 的換法紀錄,不改
 - 為什麼:acceptance 到端點 Feature 之間的換法只有一份記錄;沒列,下游無法核對展開有沒有走樣,PM 也看不出自己簽的步驟被換成了什麼
 
 ## good example
@@ -138,7 +139,8 @@
 ```
 
 # Rule 5 [must] - 句型只列有被 Feature 用到的
-- 每個句型至少被一個 Feature File 的步驟用到;「用到它的案例」欄要對得上實際使用的案例
+- 每個句型至少被這個端點資料夾裡一個 Feature File 的步驟用到(不論是哪一次迭代寫的);「用到它的案例」欄要對得上實際使用的案例,案例 ID 照標籤的寫法帶 plan 前綴(`002-US1-BE-02`)
+- 這次修改或刪除 Rule 之後不再有步驟用到的句型與列舉值,連同只為它們存在的共用定義與說明,一樣從 dsl.md 刪掉
 - 越界 Example 移去 `examples/反例/` 之後,只被它們用的句型,連同只為它們存在的共用定義與說明,一起從 dsl.md 刪掉
 - 為什麼:沒人用的句型照樣要被評審、被實作,還會讓人以為有 Feature 在驗它;留著孤兒說明,dsl.md 前後不一致(`gherkin-and-dsl` 的 `check_gherkin_dsl.py` 以 D1、D3 抓句型,但抓不到共用定義裡的孤兒說明)
 
@@ -159,13 +161,13 @@
 ## good example
 - 邊界:`"{玩家}" 已傳訊息` 只出現在 Given(前置),沒有任何 Example 把它當 When 用;**Given 也算被用到,所以留著,「用到它的案例」欄寫出實際用到的案例**
 ```
-| `"{玩家}" 已傳訊息 "{內容}"` | ... | ... | US1-BE-02、US2-BE-04、US2-BE-08 |
+| `"{玩家}" 已傳訊息 "{內容}"` | ... | ... | 002-US1-BE-02、002-US2-BE-04、002-US2-BE-08 |
 ```
 
 ## bad example
 - 邊界:同一個句型,**「用到它的案例」欄抄了所有案例**;實際上只有三個用到,欄位對不上 Feature,`check_gherkin_dsl.py` 的 D3 會報
 ```
-| `"{玩家}" 已傳訊息 "{內容}"` | ... | ... | US1-BE-01、US1-BE-02、US1-BE-03、US1-BE-08、US1-BE-09、US1-BE-11、US1-BE-12、US2-BE-01、US2-BE-02、US2-BE-04、US2-BE-06、US2-BE-07、US2-BE-08 |
+| `"{玩家}" 已傳訊息 "{內容}"` | ... | ... | 002-US1-BE-01、002-US1-BE-02、002-US1-BE-03、002-US1-BE-08、002-US1-BE-09、002-US1-BE-11、002-US1-BE-12、002-US2-BE-01、002-US2-BE-02、002-US2-BE-04、002-US2-BE-06、002-US2-BE-07、002-US2-BE-08 |
 ```
 
 # Rule 6 [must] - Given 沿用 When 的操作時,列出它更新的跨動作狀態
@@ -195,4 +197,46 @@
 - 邊界:同一個房間 Given,**只寫讓每位玩家進房**;乙只靠這個 Given 進房,`已關閉瀏覽器分頁` 要等「乙所在的房已不在快照裡」,乙沒有所在房號,無從判定
 ```
 先依列的順序讓每位玩家進房:填入並送出(`#room-no`, `#join-form`, 房號),等到 `#view-room` 顯示。
+```
+
+# Rule 7 [must] - 每個端點只有一份 dsl.md,就地合併成現況
+- 這次的句型、列舉值、共用定義、情境結束檢查與介面來源,併進這個端點既有的 `specs/truth/features/<端點>/dsl.md` 對應的章節;不替這次迭代另寫一份 dsl.md,端點還沒有 dsl.md 時才新建
+- 既有的句型已經能表達這次的步驟就沿用它,只在「用到它的案例」欄加上這次的案例 ID;這次改掉定義的句型、列舉值或共用定義,就地改成改完之後的樣子
+- 內容只寫現況,不寫「002 是…、004 改成…」這種疊加的敘述;依迭代分開的只有「展開說明」的小節
+- 為什麼:Step Definition 是照這一份 dsl.md 寫的,一個句型只能有一個定義;每次迭代各寫一份,同一個句型就會有兩個定義,寫測試的人不知道該照哪一份,`check_gherkin_dsl.py` 也只認資料夾裡的那一份
+
+## good example
+- 004 讓開局前的訊息被拒絕,原因是「對局還沒開始」;**在既有的列舉值表加一列,既有的句型 `前一個動作被拒絕,原因是 "{原因}"` 沿用,只在案例欄加上這次的案例**
+```
+## 列舉值
+| 原因 | 不在房間裡 | `code` 為 `NOT_IN_ROOM`;`message` 是非空字串 | — |
+| 原因 | 對局還沒開始 | `code` 為 `GAME_NOT_STARTED`;`message` 是非空字串 | — |
+
+## Then 句型
+| `前一個動作被拒絕,原因是 "{原因}"` | ... | ... | ... | ... | 002-US1-BE-03、002-US1-BE-08、002-US1-BE-09、002-US2-BE-06、002-US2-BE-07、004-US1-BE-01 |
+```
+
+## bad example
+- 同一個變更,但**替 004 另寫一份 dsl,把句型再定義一次**;同一個句型在兩份檔各有一個定義,腳本只讀 `dsl.md`,另一份裡的列舉值「對局還沒開始」等於沒有定義
+```
+specs/truth/features/backend/dsl.md        ← 沒有動
+specs/truth/features/backend/dsl-004.md    ← 新檔
+
+## 列舉值
+| 原因 | 對局還沒開始 | `code` 為 `GAME_NOT_STARTED`;`message` 是非空字串 | — |
+
+## Then 句型
+| `前一個動作被拒絕,原因是 "{原因}"` | ... | ... | ... | ... | 004-US1-BE-01 |
+```
+
+## good example
+- 邊界:004 改了共用定義「聊天訊息」的條件(開局後才廣播);**就地改成現在的定義,只寫現況**
+```
+| 聊天訊息 | 玩家送出 `{ t: "chat", text: 展開後的內容 }`;對局開始後,伺服器通過檢查才廣播 `{ t: "chatted", by, text }` 給房內每一位玩家(包含發話者) |
+```
+
+## bad example
+- 邊界:同一個定義,為了「保留脈絡」**把兩次迭代的說法疊在一起**;讀的人要自己推算現在哪一句才算數,沿革本來就在 git 與各次的 Plan 裡
+```
+| 聊天訊息 | 玩家送出 `{ t: "chat", text: 展開後的內容 }`;002:房間有挑戰者就廣播 `{ t: "chatted", by, text }`;004 改成:對局開始後才廣播 |
 ```

@@ -14,7 +14,7 @@ Feature: 訊息內容限制
       When "Bob" 傳訊息 "<內容>"
       Then "Alice、Bob" 收到 "挑戰者" 的聊天訊息 "<內容>"
 
-      @US1-BE-10 @FR-002
+      @002-US1-BE-10 @002-FR-002
       Examples:
         | 資料情境                         | 內容    |
         | 1 個字                           | 好      |
