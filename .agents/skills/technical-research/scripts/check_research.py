@@ -5,7 +5,8 @@
 """檢查一份 research.md 的結構是否符合本 skill 的骨架 templates/research.template.md。
 
 檢查項目:研究項標題標出對應且從 R1 連號、每個研究項依序有決策、理由、考慮過的替代方案三段、
-理由的每一條都以四類證據之一開頭、待驗證與修訂紀錄兩節都在且引用的研究項都存在。
+理由的每一條都以四類證據之一開頭、「對技術堆疊的變更」一節三項齊全且引用的研究項都存在、
+待驗證與修訂紀錄兩節都在且引用的研究項都存在。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 """
 
@@ -27,12 +28,18 @@ SEPARATOR = re.compile(r"^\|[\s:|-]+\|$")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")  # Markdown 表格裡跳脫的 \| 是內容,不是欄分隔
 REVISION_ITEM = re.compile(rf"^- R(\d+){COLON}")
 SECTIONS = ["待驗證", "修訂紀錄"]
+STACK_SECTION = "對技術堆疊的變更"
+STACK_ITEMS = ["新引入", "推翻既有決定", "不改變技術堆疊"]
+STACK_ITEM = re.compile(rf"^- ({'|'.join(STACK_ITEMS)}){COLON}(.*)$")
+OWN_REFERENCE = re.compile(r"(?<![\w-])R(\d+)")  # 不帶 plan 前綴的才是這份文件自己的研究項;`001-R1` 是別次迭代的
+TRAILING_OWN = re.compile(rf"{OPEN}R\d+(?:、R\d+)*{CLOSE}$")
 
 R_TITLE = "研究項標題標出對應且從 R1 連號"
 R_PARTS = "每個研究項依序有決策、理由、考慮過的替代方案三段"
 R_EVIDENCE = "理由的每一條都以四類證據之一開頭"
+R_STACK = "「對技術堆疊的變更」三項齊全且引用的研究項都存在"
 R_TAIL = "待驗證與修訂紀錄兩節都在且引用的研究項都存在"
-RULES = [R_TITLE, R_PARTS, R_EVIDENCE, R_TAIL]
+RULES = [R_TITLE, R_PARTS, R_EVIDENCE, R_STACK, R_TAIL]
 
 
 def read_lines(path: Path) -> list[str]:
@@ -48,7 +55,7 @@ def read_lines(path: Path) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--research", required=True, type=Path, help="要檢查的 research.md 檔案路徑,例如 specs/001-photo-album-organizer/research.md")
+    parser.add_argument("--research", required=True, type=Path, help="要檢查的 research.md 檔案路徑,例如 specs/plans/001-photo-album-organizer/research.md")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
@@ -105,6 +112,29 @@ def main() -> int:
                     bad(R_EVIDENCE, n, line.strip(), f"`{match.group(1)}` 後面的括號是空的;寫出{ {'實測': '量測環境', '估算': '依據', '查證': '來源'}[match.group(1)] }")
 
     defined = set(numbers)
+    stack = next(((number, body) for number, heading, body in blocks if heading[3:].strip() == STACK_SECTION), None)
+    if stack is None:
+        bad(R_STACK, 0, "", f"缺少 `## {STACK_SECTION}` 這一節;寫在最後一個研究項之後、`## 待驗證` 之前,列出 {'、'.join(STACK_ITEMS)} 三項")
+    else:
+        items = [(n, line.strip(), STACK_ITEM.match(line.strip())) for n, line in stack[1] if line.startswith("- ")]
+        names = [match.group(1) if match else "" for _, _, match in items]
+        if names != STACK_ITEMS:
+            bad(R_STACK, stack[0], f"## {STACK_SECTION}", f"這一節要依序各有一條 `- {'`、`- '.join(STACK_ITEMS)}`(後面接冒號);實際是 {'、'.join(name or '看不懂的一條' for name in names) or '都沒有'}")
+        for n, text, match in items:
+            if not match:
+                continue
+            name, body = match.group(1), match.group(2).strip()
+            if body == "無":
+                continue
+            if name == "不改變技術堆疊":
+                if not re.fullmatch(r"R\d+(?:、R\d+)*", body):
+                    bad(R_STACK, n, text, "「不改變技術堆疊」寫成 `R<序號>`,多個以「、」分隔;沒有就寫「無」")
+            elif any(not TRAILING_OWN.search(part.strip()) for part in re.split(r"[;;]", body)):
+                bad(R_STACK, n, text, f"「{name}」的每一項要以 `(R<序號>)` 結尾,指出是哪個研究項決定的,多項以「;」分隔;沒有就寫「無」")
+            for value in OWN_REFERENCE.findall(body):
+                if int(value) not in defined:
+                    bad(R_STACK, n, text, f"R{value} 不是這份文件裡的研究項(R1–R{max(defined, default=0)});別次迭代的研究項要帶 plan 前綴,例如 `001-R{value}`")
+
     tails = {heading[3:].strip(): (number, body) for number, heading, body in blocks if heading[3:].strip() in SECTIONS}
     for name in SECTIONS:
         if name not in tails:

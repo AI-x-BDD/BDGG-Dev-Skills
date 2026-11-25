@@ -252,6 +252,14 @@
 
 **考慮過的替代方案**: `node:22-bookworm-slim`(libheif 1.15 沒有 `heif-thumbnailer`,實測 apt 找不到)、照片以讀寫掛載並靠程式不去寫(SC-006 就要靠程式自律,而不是由核心保證)。
 
+## 對技術堆疊的變更
+
+這次迭代對 [specs/truth/techstack.md](../../truth/techstack.md) 的修改;逐項的清單登記在 [truth-changes.md](./truth-changes.md)。
+
+- 新引入:MySQL 8.4 容器,NAS 上第一個 MySQL,和應用程式同一個 compose stack(R4)
+- 推翻既有決定:無
+- 不改變技術堆疊:R8
+
 ## 待驗證
 
 | 來源 | 待驗證 | 驗證方式 / 時機 | 擋計畫? |
