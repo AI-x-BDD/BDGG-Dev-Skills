@@ -1,6 +1,6 @@
 ---
 name: bdd-gherkin-tdd
-description: 要根據一段需求先寫 Gherkin(Cucumber 的 .feature)、review 通過後再逐情境測試驅動實作時,用這支 Skill 依需求寫出通過結構檢查的 Feature File 交給使用者 review,通過後備好 Cucumber runner,對每個 Scenario 寫 Step Definition 從紅燈走到綠燈、再在綠燈下重構,交出每個情境的紅綠證據;使用者提到 BDD、行為驅動、Cucumber、Gherkin、feature file、.feature、Scenario、情境、Given When Then、step definition、behave、根據需求寫情境、先寫 Gherkin 時使用。(未驗證)
+description: 已由 bdd 取代,不要使用;Feature File 由 spec-by-example 與 dsl-refine 產生,要逐個 Scenario 走紅燈、綠燈與重構時改用 bdd。(未驗證)
 ---
 
 # SOP
