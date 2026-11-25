@@ -3,6 +3,7 @@
 apps/service-template 的 spec-tasks CI 已接受 `T[0-9]{3}[[:lower:]]?`;這裡確認 check_phase.py、check_tasks.py、
 plan_scope.py 和它一致。用法:python3 ci/test_task_ids.py(要裝 pyyaml);
 SKILLS_ROOT 環境變數可以指到別的 .agents/skills 目錄,拿修改前的腳本當對照組。
+check_tasks.py 要 gherkin-official;本機用 `uv run --with pyyaml --with 'pydbml>=1.1,<2' --with 'gherkin-official>=43.0.0,<44' python ci/test_task_ids.py`。
 """
 
 import json

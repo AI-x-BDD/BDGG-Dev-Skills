@@ -2,191 +2,205 @@
 
 **Input**: `specs/002-in-game-chat/` 的設計文件(本 spec package)
 
-**Prerequisites**: plan.md、spec.md、research.md、techstack.md、`features/` 的 Feature Files 與各端點的 dsl.md、contracts/game.asyncapi.yaml
+**Prerequisites**: plan.md、spec.md、research.md、techstack.md、`features/` 的 Feature Files 與各端點的 dsl.md、contracts/chat.asyncapi.yaml、prototype/room.html、prototype/game.html
 
-**Tests**: 依 `features/` 的 Feature Files 切分。每個 `@案例ID`(跨端點驗收是 acceptance 的 `@旅程N`)對應一組 `/bdd Red` 與 `/bdd Green` 任務,每個「使用者故事 × 端點」節最後一個 `/bdd Refactor` 任務;spec.md 的 SC、NFR 量測與帶 `@人工` 的案例對應 📏 任務。
+**Tests**: 以 `features/` 的 Feature File 為單位。每個 Feature File 自成一個 phase,固定三個任務:🔴 Red、🟢 Green、🔵 Refactor,範圍都是整個檔;檔裡的 Scenario 一個一個走,交給 `/bdd`。
 
-**Organization**: 依 `spec.md` 的使用者故事分 phase;每個故事底下依 `features/` 的端點資料夾分節(E1 後端、E2 前端),外加一節跨端點驗收(`features/acceptance/`),最後是介面覆蓋表與案例覆蓋表。全域測試區自成一個 phase,放在所有故事之後,只放 📏 量測;`## SC 量測` 表放在最後。
+**Organization**: Setup 之後,每個 Feature File 一個 phase。同一個 Endpoint 裡的先後:沒有「依賴」的檔排最前;有依賴的,照它依賴的 Feature File 在各自車道裡最晚排第幾個,越早湊齊的排越前;湊齊的時間相同時,再照使用者故事的優先順序。phase 編號只代表位置:同一個 Endpoint 的編號先後就是執行順序,不同 Endpoint 之間的編號先後不代表誰先做,執行順序看「依賴」。`features/acceptance/` 的檔排在所有端點檔之後;橫跨幾個故事的檔,Story 欄寫出全部故事。所有 Feature File 之後是 NFR 重構 phase,最後是只放 📏 量測的全域測試區。
 
-## Format: `[ID] [Story] [步驟] Description`,底下接 🧪、⚙ 與 📎
+## Format
 
-- **[Story]**:所屬的使用者故事(US1);全域測試區寫 `[G]`
-- **[步驟]**:這個任務是 `/implement` 交給誰做的哪一步
-  - 🔴 `/bdd Red`:替一個 `@案例ID` 寫 Step Definition,執行確認它是紅燈
-  - 🟢 `/bdd Green`:只寫讓同一個 `@案例ID` 通過的程式碼,執行同一個 Feature File 與標籤確認通過
-  - 🔵 `/bdd Refactor`:在這一節端點 runner 的全部 Scenario 綠燈下,整理這一節綠燈任務記下的重構清單,每改一小步執行這一節 runner 的全部 Scenario;不改行為、不改 Feature File 與斷言
-  - 📏 量測:照 spec.md 的 SC、NFR 與 plan.md 的條件量測或人工驗證,記下數字與門檻比較;是唯一不對應 `/bdd` 的開發任務
-  - 不標步驟的只限三類:工具鏈設定、原樣複製 spec package 的規格檔、CI 設定
-- **紅綠成對**:一個 `@案例ID` 對應同一個三位數的 `a`(🔴)與 `b`(🟢),`b` 依賴 `a`
-- **誰做、怎麼排**:同一個 phase 的端點節各交給一個 subagent 平行做;跨端點驗收節在端點節都完成、驗收過後由主 agent 做。每一節裡照任務編號一次做一個任務,做完才做下一個,不跳號
-- 每個任務都寫出確切的檔案路徑
-- **🧪**:這個任務對應的 Feature File 與 `@案例ID`,寫成 `features/<端點>/<檔名>.feature` § @案例ID;🔵 寫這一節所有案例的範圍;📏 對應 SC 或 NFR 時寫成 `spec.md` § SC-編號;不標步驟的任務不寫這一行
-- **⚙**:這個任務要做出來或測到的介面元素:至少照 dsl.md「介面來源」表正式欄的規格錨點寫,再加上這個任務實際做出或斷言的介面元素
-- **📎**:做這個任務時要對照的依據:`spec.md` § FR / NFR / SC / 邊界情況(取自 Feature File tag 行的 `@FR-`、`@NFR-`、`@SC-`)、`research.md` § R、`plan.md` § Q 或段落名、`techstack.md` § 段落名
+- **phase 標題**:Feature File 的路徑;底下寫這個 phase 共用的資訊,三個任務不再重複:
+  - **Endpoint**:這個檔屬於哪個端點(〈端點〉表的第一欄);`features/acceptance/` 的檔寫「跨端點」
+  - **依賴**:這個檔的 Scenario 用到的 Given、When、Then,需要另一個 Endpoint 在本功能新增的行為時,寫出定義那個行為的 Feature File 路徑;只看規格,不看目前的程式是否已經做到;同一個 Endpoint 的順序不寫;沒有就不寫這一行
+  - **Story**:這個檔的案例所屬的使用者故事與優先順序,橫跨幾個故事寫 `US1、US2`
+  - **Runner**:只執行這個檔的指令,照〈端點〉表「本功能」那一欄的寫法換成這個檔的路徑
+  - ⚙:這個檔要做出來或測到的介面元素,至少照 dsl.md「介面來源」表正式欄的規格錨點寫
+  - 📎:要對照的依據,取自 Feature File tag 行的 `@FR-`、`@NFR-`、`@SC-`,以及 `research.md` § R、`plan.md` § Q
+- **此刻應綠範圍**:〈端點〉表這個 Endpoint 的「先前功能的回歸」,加上本功能同一個 Endpoint 三個任務都已勾選的 phase 的 Feature File,加上這個 phase 的 Feature File;清單由 `/implement` 依勾選狀態算出
+- **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠;🔵 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
+- **任務**:`[ID] [步驟] Description`,編號從 T001 起連號
+  - 🔴 `/bdd Red`:寫出 Step Definition 檔;對檔裡每個還沒做的 Scenario 依序呼叫 `/bdd Red`,直到每個 Scenario 都有紅燈證據;已經被既有程式或同一個 Endpoint 前面的 phase 做到的 Scenario,列出 `@案例ID` 與做到它的位置,寫成對照組
+  - 🟢 `/bdd Green`:寫出要改的實作檔;對檔裡每個 Scenario 依序呼叫 `/bdd Green`,只寫剛好讓它通過的程式碼,直到 Runner 全綠
+  - 🔵 `/bdd Refactor`:呼叫一次 `/bdd Refactor`,在此刻應綠範圍全綠下整理重構清單,每改一小步執行此刻應綠範圍,變紅就撤回那一步;任務裡只寫重構的範圍
+  - 🔵 NFR 重構:所有 Feature File 都綠之後,為了補上某條 NFR 的缺口重構既有程式;📎 指到那條 NFR,寫出要改的檔,以及重構完由哪個 Scenario 證明缺口補上了
+  - 📏 量測:照 spec.md 的 SC、NFR 自動量測(腳本或瀏覽器自動化),記下數字與門檻比較;🧪 指到它量的 SC、NFR
+  - 需要人工判定的事不排任務,免得開發流程卡在等人:`@人工` 案例由「本功能」的指令排除,和只能人工量的 SC、NFR 一起由 `/implement` 的完成報告列為待人工驗證
+  - 不標步驟的只限 Setup 的三類:工具鏈設定、原樣複製 spec package 的規格檔、CI 設定
+- **怎麼排**:
+  - 同一個 Endpoint 的 phase 依編號串行,它們共用同一批實作檔
+  - 不同 Endpoint 的 phase 可以平行;寫了「依賴」的,等那個 Feature File 的 phase 做完才開始
+  - 跨端點的 phase 等所有 Endpoint 的 phase 都做完、驗收過才開始
+  - phase 裡照編號一次做一個任務,後一個依賴前一個
+
+## 端點
+
+| Endpoint | `features/` 資料夾 | 本功能(排除 `@人工`) | 先前功能的回歸(不排除 `@人工`) |
+|---|---|---|---|
+| E1 前端畫面與互動 | `frontend/` | `cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/002-in-game-chat/features/frontend` | `cd frontend && npx bddgen && npx playwright test specs/001-online-guess-number-pvp/features/frontend`(001 前端) |
+| E2 後端 WebSocket 訊息協定 | `backend/` | `cd backend && uv run behave --tags="not @人工" ../specs/002-in-game-chat/features/backend` | `cd backend && uv run behave ../specs/001-online-guess-number-pvp/features/backend`(001 後端) |
+| 跨端點 | `acceptance/` | `cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/002-in-game-chat/features/acceptance` | 無(`frontend/playwright.config.ts` 沒有收 001 的 acceptance) |
 
 ---
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-**Purpose**: 本例沿用 001 建好的工具鏈;這裡只示範不標步驟的任務
-
-- [ ] T001 把 spec package 的 `contracts/game.asyncapi.yaml` 原樣複製到 repo 的 `docs/contracts/game.asyncapi.yaml`,內容不改
-  - ⚙ `contracts/game.asyncapi.yaml` § 全檔
+- [ ] T001 把 spec package 的 `contracts/chat.asyncapi.yaml` 原樣複製到 repo 的 `docs/contracts/chat.asyncapi.yaml`,內容不改(打開確認過沒有相對路徑)
+  - ⚙ `contracts/chat.asyncapi.yaml` § 全檔
   - 📎 `plan.md` § Project Structure
 
 ---
 
-## Phase 2: User Story 1 - 兩人到齊後在房間內互傳文字訊息 (Priority: P1) 🎯 MVP
+## Phase 2: `features/backend/傳送訊息.feature`
 
-**Goal**: 房內兩位玩家到齊後,能互傳純文字訊息,雙方看到相同的順序與發話者
+- **Endpoint**:E2 後端 WebSocket 訊息協定
+- **Story**:US1(P1)🎯 MVP
+- **Runner**:`cd backend && uv run behave --tags="not @人工" ../specs/002-in-game-chat/features/backend/傳送訊息.feature`
+- ⚙ `contracts/chat.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
+- 📎 `spec.md` § FR-001、FR-003
 
-**Independent Test**: 照 `features/` 本故事的全部 Feature 案例:E1 後端以 `cd backend && uv run behave`、E2 前端以 `cd frontend && npx cucumber-js`、跨端點驗收以兩個真的瀏覽器接真的後端執行全綠
-
-### E1 後端
-
-- [ ] T002a [US1] 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py` 寫 US1-BE-01 的 Step Definition(Alice、Bob 都在房間,Alice 傳「你好」),執行 `cd backend && uv run behave --tags=@US1-BE-01 ../specs/002-in-game-chat/features/backend/傳送訊息.feature` 確認它是紅燈:因為「只回給對手、不回給送出者」這類實作而失敗
-  - 🧪 `features/backend/傳送訊息.feature` § @US1-BE-01
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-003
-- [ ] T002b [US1] 🟢 /bdd Green:在 `src/room.ts` 只寫讓 US1-BE-01 通過的程式碼,執行 `cd backend && uv run behave --tags=@US1-BE-01 ../specs/002-in-game-chat/features/backend/傳送訊息.feature` 確認通過;看到要整理的地方記進重構清單(依賴 T002a)
-  - 🧪 `features/backend/傳送訊息.feature` § @US1-BE-01
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-003
-- [ ] T003a [US1] 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py` 寫 US1-BE-02 的 Step Definition(兩人輪流各傳訊息),執行 `cd backend && uv run behave --tags=@US1-BE-02 ../specs/002-in-game-chat/features/backend/傳送訊息.feature` 確認它是紅燈:因為「每個連線各自維護一份聊天紀錄,雙方順序不同」這類實作而失敗
-  - 🧪 `features/backend/傳送訊息.feature` § @US1-BE-02
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-003
-- [ ] T003b [US1] 🟢 /bdd Green:在 `src/room.ts` 只寫讓 US1-BE-02 通過的程式碼,執行 `cd backend && uv run behave --tags=@US1-BE-02 ../specs/002-in-game-chat/features/backend/傳送訊息.feature` 確認通過;看到要整理的地方記進重構清單(依賴 T003a)
-  - 🧪 `features/backend/傳送訊息.feature` § @US1-BE-02
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-003
-- [ ] T004a [US1] 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py` 寫 US1-BE-03 的 Step Definition(房間只有房主一人,Alice 傳「有人嗎」),執行 `cd backend && uv run behave --tags=@US1-BE-03 ../specs/002-in-game-chat/features/backend/傳送訊息.feature` 確認它是紅燈:因為「房間沒有挑戰者時照樣接受並廣播」這類實作而失敗
-  - 🧪 `features/backend/傳送訊息.feature` § @US1-BE-03
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-001
-- [ ] T004b [US1] 🟢 /bdd Green:在 `src/room.ts` 只寫讓 US1-BE-03 通過的程式碼,執行 `cd backend && uv run behave --tags=@US1-BE-03 ../specs/002-in-game-chat/features/backend/傳送訊息.feature` 確認通過;看到要整理的地方記進重構清單(依賴 T004a)
-  - 🧪 `features/backend/傳送訊息.feature` § @US1-BE-03
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-001
-- [ ] T005 [US1] 🔵 /bdd Refactor:在後端 runner 的全部 Scenario 綠燈下整理 T002b~T004b 記下的重構清單(範圍限 `src/`、`backend/features/steps/`),每改一小步執行 `cd backend && uv run behave`,變紅就撤回那一步;不改 `specs/002-in-game-chat/features/backend/` 的 Feature File 與斷言(依賴 T004b)
-  - 🧪 `features/backend/傳送訊息.feature` § @US1-BE-01~@US1-BE-03
-  - 📎 `plan.md` § 端點盤點
-
-### E2 前端
-
-- [ ] T006a [US1] 🔴 /bdd Red:在 `frontend/features/step_definitions/chat.steps.js` 寫 US1-AJ-03 的 Step Definition(甲在桌機、乙在手機輪流說三句),執行 `cd frontend && npx cucumber-js --tags=@US1-AJ-03 ../specs/002-in-game-chat/features/frontend/傳送與顯示訊息.feature` 確認它是紅燈:因為「畫面依各自收到的時間排序,兩邊順序不同」這類實作而失敗
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-03
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-003
-- [ ] T006b [US1] 🟢 /bdd Green:在 `public/index.html` 只寫讓 US1-AJ-03 通過的程式碼,執行 `cd frontend && npx cucumber-js --tags=@US1-AJ-03 ../specs/002-in-game-chat/features/frontend/傳送與顯示訊息.feature` 確認通過;看到要整理的地方記進重構清單(依賴 T006a)
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-03
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-003
-- [ ] T007a [US1] 🔴 /bdd Red:在 `frontend/features/step_definitions/chat.steps.js` 寫 US1-AJ-04 的 Step Definition(送出只有空白的訊息),執行 `cd frontend && npx cucumber-js --tags=@US1-AJ-04 ../specs/002-in-game-chat/features/frontend/傳送與顯示訊息.feature` 確認它是紅燈:因為「只擋空字串、沒先去除前後空白」這類實作而失敗
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-04
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-002
-- [ ] T007b [US1] 🟢 /bdd Green:在 `public/index.html` 只寫讓 US1-AJ-04 通過的程式碼,執行 `cd frontend && npx cucumber-js --tags=@US1-AJ-04 ../specs/002-in-game-chat/features/frontend/傳送與顯示訊息.feature` 確認通過;看到要整理的地方記進重構清單(依賴 T007a)
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-04
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-002
-- [ ] T008a [US1] 🔴 /bdd Red:在 `frontend/features/step_definitions/chat.steps.js` 寫 US1-AJ-05 的 Step Definition(送出 201 個字的訊息),執行 `cd frontend && npx cucumber-js --tags=@US1-AJ-05 ../specs/002-in-game-chat/features/frontend/傳送與顯示訊息.feature` 確認它是紅燈:因為「只檢查位元組長度,中文與表情符號算錯」這類實作而失敗
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-05
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-002
-- [ ] T008b [US1] 🟢 /bdd Green:在 `public/index.html` 只寫讓 US1-AJ-05 通過的程式碼,執行 `cd frontend && npx cucumber-js --tags=@US1-AJ-05 ../specs/002-in-game-chat/features/frontend/傳送與顯示訊息.feature` 確認通過;看到要整理的地方記進重構清單(依賴 T008a)
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-05
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-002
-- [ ] T009a [US1] 🔴 /bdd Red:在 `frontend/features/step_definitions/chat.steps.js` 寫 US1-AJ-07 的 Step Definition(送出含粗體標籤與 script 標籤的訊息),執行 `cd frontend && npx cucumber-js --tags=@US1-AJ-07 ../specs/002-in-game-chat/features/frontend/傳送與顯示訊息.feature` 確認它是紅燈:因為「用 `innerHTML` 畫訊息內容」這類實作而失敗
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-07
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § NFR-003
-- [ ] T009b [US1] 🟢 /bdd Green:在 `public/index.html` 只寫讓 US1-AJ-07 通過的程式碼,執行 `cd frontend && npx cucumber-js --tags=@US1-AJ-07 ../specs/002-in-game-chat/features/frontend/傳送與顯示訊息.feature` 確認通過;看到要整理的地方記進重構清單(依賴 T009a)
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-07
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § NFR-003
-- [ ] T010a [US1] 🔴 /bdd Red:在 `frontend/features/step_definitions/chat.steps.js` 寫 US1-AJ-10 的 Step Definition(訊息被擋下後看輸入框),執行 `cd frontend && npx cucumber-js --tags=@US1-AJ-10 ../specs/002-in-game-chat/features/frontend/傳送與顯示訊息.feature` 確認它是紅燈:因為「擋下訊息時順手清空輸入框」這類實作而失敗
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-10
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-002
-- [ ] T010b [US1] 🟢 /bdd Green:在 `public/index.html` 只寫讓 US1-AJ-10 通過的程式碼,執行 `cd frontend && npx cucumber-js --tags=@US1-AJ-10 ../specs/002-in-game-chat/features/frontend/傳送與顯示訊息.feature` 確認通過;看到要整理的地方記進重構清單(依賴 T010a)
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-10
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-002
-- [ ] T011 [US1] 🔵 /bdd Refactor:在前端 runner 的全部 Scenario 綠燈下整理 T006b~T010b 記下的重構清單(範圍限 `public/`、`frontend/features/step_definitions/`),每改一小步執行 `cd frontend && npx cucumber-js`,變紅就撤回那一步;不改 `specs/002-in-game-chat/features/frontend/` 的 Feature File 與斷言(依賴 T010b)
-  - 🧪 `features/frontend/傳送與顯示訊息.feature` § @US1-AJ-03~@US1-AJ-10
-  - 📎 `plan.md` § 端點盤點
-
-### 跨端點驗收(`features/acceptance/`)
-
-> 端點節都完成、驗收過後由主 agent 開始;真的瀏覽器接真的後端;案例 ID 是 acceptance 的 `@旅程N`
-
-- [ ] T012a [US1] 🔴 /bdd Red:在 `frontend/e2e/steps/room_chat.steps.js` 寫 旅程1 的 Step Definition(房主開房等對手,到齊後互傳訊息,對戰中邊猜邊聊直到平手),執行 `cd frontend && npx cucumber-js --tags=@旅程1 ../specs/002-in-game-chat/features/acceptance/房內聊天.feature` 確認它是紅燈:因為「結果畫面仍然開放聊天」這類實作而失敗
-  - 🧪 `features/acceptance/房內聊天.feature` § @旅程1
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-001、FR-003、FR-004
-- [ ] T012b [US1] 🟢 /bdd Green:在 `src/room.ts`、`public/index.html` 只寫讓 旅程1 通過的程式碼,執行 `cd frontend && npx cucumber-js --tags=@旅程1 ../specs/002-in-game-chat/features/acceptance/房內聊天.feature` 確認通過;看到要整理的地方記進重構清單(依賴 T012a)
-  - 🧪 `features/acceptance/房內聊天.feature` § @旅程1
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-001、FR-003、FR-004
-- [ ] T013a [US1] 🔴 /bdd Red:在 `frontend/e2e/steps/room_chat.steps.js` 寫 旅程2 的 Step Definition(對戰中挑戰者關閉頁面,房主看到聊天關閉,重開同一房號後紀錄是空的),執行 `cd frontend && npx cucumber-js --tags=@旅程2 ../specs/002-in-game-chat/features/acceptance/房內聊天.feature` 確認它是紅燈:因為「房間關閉後沒有刪除聊天紀錄」這類實作而失敗
-  - 🧪 `features/acceptance/房內聊天.feature` § @旅程2
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-005
-- [ ] T013b [US1] 🟢 /bdd Green:在 `src/room.ts`、`public/index.html` 只寫讓 旅程2 通過的程式碼,執行 `cd frontend && npx cucumber-js --tags=@旅程2 ../specs/002-in-game-chat/features/acceptance/房內聊天.feature` 確認通過;看到要整理的地方記進重構清單(依賴 T013a)
-  - 🧪 `features/acceptance/房內聊天.feature` § @旅程2
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
-  - 📎 `spec.md` § FR-005
-- [ ] T014 [US1] 🔵 /bdd Refactor:在跨端點驗收 runner 的全部 Scenario 綠燈下整理 T012b~T013b 記下的重構清單(範圍限 `frontend/e2e/`),每改一小步執行 `cd frontend && npx cucumber-js`,變紅就撤回那一步;不改 `features/acceptance/` 的 Feature File 與斷言(依賴 T013b)
-  - 🧪 `features/acceptance/房內聊天.feature` § @旅程1~@旅程2
-  - 📎 `plan.md` § 端點盤點
-
-### 介面覆蓋(US1)
-
-| 介面元素 | 綠燈 | 紅燈 |
-|---|---|---|
-| `game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted` | T002b~T004b、T006b~T010b、T012b~T013b | T002a~T004a、T006a~T010a、T012a~T013a |
-
-### 案例覆蓋(US1)
-
-> `features/` 本故事的每個 `@案例ID` 與每個 `@旅程N` 都要有一組紅綠任務;每個有案例的節都要有一個重構任務
-
-| Feature 案例 | 紅燈 | 綠燈 | 重構 |
-|---|---|---|---|
-| US1-BE-01~US1-BE-03 | T002a~T004a | T002b~T004b | T005 |
-| US1-AJ-03~US1-AJ-10 | T006a~T010a | T006b~T010b | T011 |
-| 旅程1~旅程2 | T012a~T013a | T012b~T013b | T014 |
-
-**Checkpoint**: `cd backend && uv run behave && cd ../frontend && npx cucumber-js` 全綠;重構任務前後的結果相同
+- [ ] T002 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`、`backend/features/steps/聊天/收到訊息.py` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T003 🟢 /bdd Green:在 `src/room.ts` 讓這個檔全綠
+- [ ] T004 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
 
 ---
 
-## Phase 3: 全域測試區
+## Phase 3: `features/backend/訊息內容限制.feature`
 
-**Purpose**: 照 `spec.md` 的 SC 與 NFR 量測跨故事的成功標準;只放 📏 量測
+- **Endpoint**:E2 後端 WebSocket 訊息協定
+- **Story**:US1(P1)
+- **Runner**:`cd backend && uv run behave --tags="not @人工" ../specs/002-in-game-chat/features/backend/訊息內容限制.feature`
+- ⚙ `contracts/chat.asyncapi.yaml` § `operations.receiveChat`、`operations.sendError`、`components.schemas.Error`
+- 📎 `spec.md` § FR-002、NFR-003
 
-- [ ] T015 [G] 📏 量測(人工):照 SC-001 開兩個瀏覽器進同一個房號,等待階段與對戰階段各互傳至少 1 則訊息,記下每則在對方畫面出現的秒數與雙方畫面的內容、發話者、順序,和門檻(100% 一致、每則 ≤ 1 秒)比較,結果寫進 `specs/002-in-game-chat/measurements.md`;只連 `http://192.168.1.50:3000`、用自己開的房號、不碰別人的房間;判定者:使用者本人
-  - 🧪 `spec.md` § SC-001
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.sendChatted`
+- [ ] T005 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`、`backend/features/steps/聊天/_聊天_內容寫法.py` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T006 🟢 /bdd Green:在 `src/room.ts`、`src/server.ts` 讓這個檔全綠
+- [ ] T007 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
+
+---
+
+## Phase 4: `features/frontend/傳送與顯示訊息.feature`
+
+- **Endpoint**:E1 前端畫面與互動
+- **依賴**:`features/backend/傳送訊息.feature`(US1-AJ-03 的順序來自後端廣播)、`features/backend/訊息內容限制.feature`(US1-AJ-04、US1-AJ-05 的「訊息太長」等提示,是 acceptance dsl 的「前一個動作被拒絕」,由後端拒絕)
+- **Story**:US1(P1)
+- **Runner**:`cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/002-in-game-chat/features/frontend/傳送與顯示訊息`
+- ⚙ `contracts/chat.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`;`prototype/room.html` § `#chat`、`#chat-log`、`#chat-form`、`#chat-input`、`#chat-send`、`#chat-status`、`[data-state="normal"]`、`[data-state="empty"]`、`[data-state="toolong"]`;`prototype/game.html` § `#chat`、`#chat-log`、`#chat-form`、`#chat-input`、`#chat-send`、`#chat-status`、`[data-state="normal"]`、`[data-state="empty"]`、`[data-state="toolong"]`
+- 📎 `spec.md` § FR-002、FR-003、NFR-003
+
+- [ ] T008 🔴 /bdd Red:在 `frontend/src/steps/聊天/傳送訊息.ts`、`frontend/src/steps/聊天/聊天紀錄.ts`、`frontend/src/steps/聊天/文字檢查.ts` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T009 🟢 /bdd Green:在 `public/index.html` 讓這個檔全綠
+- [ ] T010 🔵 /bdd Refactor:範圍限 `public/`、`frontend/src/steps/`
+
+---
+
+## Phase 5: `features/frontend/對戰中聊天.feature`
+
+- **Endpoint**:E1 前端畫面與互動
+- **依賴**:`features/backend/對戰中聊天.feature`(對戰中送出的訊息要後端接受)
+- **Story**:US2(P1)
+- **Runner**:`cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/002-in-game-chat/features/frontend/對戰中聊天`
+- ⚙ `contracts/chat.asyncapi.yaml` § `operations.receiveChat`;`prototype/game.html` § `#chat-form`、`#chat-log`(對戰中送出與顯示)
+- 📎 `spec.md` § FR-004、NFR-001
+
+- [ ] T011 🔴 /bdd Red:在 `frontend/src/steps/對局/猜測.ts`、`frontend/src/steps/聊天/傳送訊息.ts` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T012 🟢 /bdd Green:在 `public/index.html` 讓這個檔全綠
+- [ ] T013 🔵 /bdd Refactor:範圍限 `public/`、`frontend/src/steps/`
+
+---
+
+## Phase 6: `features/backend/對戰中聊天.feature`
+
+- **Endpoint**:E2 後端 WebSocket 訊息協定
+- **Story**:US2(P1)
+- **Runner**:`cd backend && uv run behave --tags="not @人工" ../specs/002-in-game-chat/features/backend/對戰中聊天.feature`
+- ⚙ `contracts/chat.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`
+- 📎 `spec.md` § FR-004、SC-003
+
+- [ ] T014 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`、`backend/features/steps/聊天/對局不受影響.py` 寫這個檔的 Step Definition;US2-BE-01、US2-BE-02、US2-BE-04 都會被 T003 做到(`src/room.ts` 的聊天廣播不看輪次、不碰猜測紀錄),整個檔寫成對照組:每個 Scenario 先執行確認通過,再暫時放入第一種錯誤實作確認斷言失敗後撤回(US2-BE-01:只在輪到自己時接受聊天;US2-BE-02:收到聊天就換輪;US2-BE-04:把聊天寫進猜測紀錄)
+- [ ] T015 🟢 /bdd Green:這個檔由 T003 做到,確認 `src/room.ts` 不需要為它改程式碼;紅燈時若有 Scenario 其實沒有通過,才在 `src/room.ts` 只寫讓它通過的程式碼
+- [ ] T016 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
+
+---
+
+## Phase 7: `features/backend/房間關閉與聊天.feature`
+
+- **Endpoint**:E2 後端 WebSocket 訊息協定
+- **Story**:US2(P1)
+- **Runner**:`cd backend && uv run behave --tags="not @人工" ../specs/002-in-game-chat/features/backend/房間關閉與聊天.feature`
+- ⚙ `contracts/chat.asyncapi.yaml` § `operations.receiveChat`、`operations.sendError`
+- 📎 `spec.md` § FR-005、NFR-002
+
+- [ ] T017 🔴 /bdd Red:在 `backend/features/steps/房間/離開房間.py`、`backend/features/steps/房間/進入房間.py`、`backend/features/steps/聊天/情境結束檢查.py` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T018 🟢 /bdd Green:在 `src/room.ts` 讓這個檔全綠
+- [ ] T019 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
+
+---
+
+## Phase 8: `features/frontend/聊天區的開放與關閉.feature`
+
+- **Endpoint**:E1 前端畫面與互動
+- **依賴**:`features/backend/傳送訊息.feature`(US2-AJ-04 的前置「甲 已傳訊息」要後端轉送聊天)、`features/backend/房間關閉與聊天.feature`(US2-AJ-04 要同房號重開的新房聊天紀錄是空的,靠後端在房間關閉時刪除聊天紀錄,即 US2-BE-08)
+- **Story**:US1、US2(P1)
+- **Runner**:`cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/002-in-game-chat/features/frontend/聊天區的開放與關閉`
+- ⚙ `contracts/chat.asyncapi.yaml` § `operations.sendChatted`;`prototype/room.html` § `[data-state="locked"]`(聊天區等待對手)
+- 📎 `spec.md` § FR-001、FR-005、NFR-001、NFR-002
+
+- [ ] T020 🔴 /bdd Red:在 `frontend/src/steps/聊天/聊天區.ts`、`frontend/src/steps/房間/離開房間.ts`、`frontend/src/steps/房間/進入房間.ts` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T021 🟢 /bdd Green:在 `public/index.html` 讓這個檔全綠
+- [ ] T022 🔵 /bdd Refactor:範圍限 `public/`、`frontend/src/steps/`
+
+> US2-AJ-03 帶 `@人工`,不排任務;Runner 已排除它,由 `/implement` 的完成報告列為待人工驗證
+
+---
+
+## Phase 9: `features/acceptance/房內聊天.feature`
+
+- **Endpoint**:跨端點(真的瀏覽器接真的後端)
+- **Story**:US1、US2(P1)
+- **Runner**:`cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/002-in-game-chat/features/acceptance/房內聊天`
+- ⚙ `contracts/chat.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`
+- 📎 `spec.md` § 使用者故事 1 獨立測試、使用者故事 2 獨立測試
+
+- [ ] T023 🔴 /bdd Red:在 `frontend/src/steps/旅程/` 照 `features/acceptance/dsl.md` 的句型寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T024 🟢 /bdd Green:在 `src/room.ts`、`public/index.html` 讓這個檔全綠
+- [ ] T025 🔵 /bdd Refactor:範圍限 `frontend/src/steps/旅程/`
+
+**Checkpoint**: 〈端點〉表每一列的「本功能」與「先前功能的回歸」都全綠
+
+---
+
+## Phase 10: NFR 重構
+
+**Purpose**: 所有 Feature File 都綠之後,逐條看 `spec.md` 的 NFR,判斷既有程式有沒有 Feature File 與量測都擋不住的缺口;每條都寫出判斷與證據,有缺口的才排 🔵 NFR 重構任務
+
+| NFR | 判斷 | 任務 |
+|---|---|---|
+| NFR-001(1 秒內出現在對方畫面) | 沒有缺口:廣播走同一條 WebSocket、沒有輪詢;T027 量測 | — |
+| NFR-002(只存在記憶體,房間關閉即刪除) | 沒有缺口:`src/room.ts` 的 `Lobby.closeRoom` 關房時刪除,沒有寫檔或資料庫;US2-BE-08 已驗 | — |
+| NFR-003(純文字顯示) | 有缺口:T021 為了 US2-AJ-04 寫的 `renderChat`,以 `innerHTML` 拼接訊息重建整份聊天紀錄;US1-AJ-07 只驗送出當下經過 `addChat` 的畫面,沒有任何 Scenario 在含 HTML 的訊息之後觸發重建,T028(SC-002)也只量送出當下,Feature File 與量測都擋不住 | T026 |
+
+- [ ] T026 🔵 NFR 重構:在 `public/index.html` 讓 `renderChat` 逐則呼叫 `addChat`,訊息文字只經過 `addChat` 以 `textContent` 寫入,拿掉 `renderChat` 以 `innerHTML` 拼接訊息的寫法;每改一小步執行〈端點〉表每一列的「本功能」與「先前功能的回歸」,變紅就撤回那一步。重構完驗證:暫時把 `addChat` 的 `textContent` 改成 `innerHTML`,執行 `cd frontend && npx bddgen --tags "@US1-AJ-07" && npx playwright test specs/002-in-game-chat/features/frontend/傳送與顯示訊息` 確認失敗,撤回後再執行一次確認通過(依賴 T025)
+  - 📎 `spec.md` § NFR-003
+
+**Checkpoint**: 〈端點〉表每一列的「本功能」與「先前功能的回歸」都全綠;判斷表每一條 NFR 都寫了判斷與證據
+
+---
+
+## Phase 11: 全域測試區
+
+**Purpose**: 照 `spec.md` 的 SC 與 NFR 量測跨故事的成功標準;只放 📏 量測,量的是 NFR 重構之後的程式
+
+- **不排量測的 SC、NFR**:NFR-002(由 `features/backend/房間關閉與聊天.feature` 的 US2-BE-08 驗證)、NFR-003(由 `features/frontend/傳送與顯示訊息.feature` 的 US1-AJ-07 驗證,缺口由 T026 補上);只能人工量的:無
+
+- [ ] T027 📏 量測:撰寫 `scripts/measure_chat.ts`(session 暫存區用,量完不進 repo),以 Playwright 開兩個獨立 context 進同一房號,在等待階段與對戰階段各互傳至少 1 則訊息,記下每則從送出到對方畫面出現的毫秒數與雙方畫面的內容、發話者、順序,和門檻(雙方一致 100%、每則 ≤ 1000 ms)比較,結果寫進 `specs/002-in-game-chat/measurements.md`;只啟動本機 `bun run src/server.ts` 子行程(`PORT=0`、`GUESS_DEBUG=1`),不連 `http://192.168.1.50:3000` 或外部服務;判定者:Claude(使用者尚未複核)
+  - 🧪 `spec.md` § SC-001、NFR-001
   - 📎 `plan.md` § 量測護欄
-- [ ] T016 [G] 📏 量測:撰寫 `scripts/chat_cases.ts`,以空白、全空白、200 字、201 字、含 HTML 標籤的測試集各送一次,記下被接受與被拒絕的判定是否都符合預期、含 HTML 標籤的訊息是否顯示為原文,正確率和門檻(100%)比較,結果寫進 `specs/002-in-game-chat/measurements.md`;只對本機 `bun run src/server.ts` 送;判定者:腳本比對預期值
+- [ ] T028 📏 量測:撰寫 `scripts/chat_cases.ts`,以空白、全空白、200 字、201 字、含 HTML 標籤的測試集各送一次,記下被接受與被拒絕的判定是否都符合預期、含 HTML 標籤的訊息是否顯示為原文,正確率和門檻(100%)比較,結果寫進 `specs/002-in-game-chat/measurements.md`;只對本機 `bun run src/server.ts` 送;判定者:腳本比對預期值
   - 🧪 `spec.md` § SC-002
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`
   - 📎 `plan.md` § 量測護欄
-- [ ] T017 [G] 📏 量測:撰寫 `scripts/chat_isolation.ts`,同一組猜測序列穿插聊天與不聊天各跑一次,比對猜測紀錄與勝負結果,差異數和門檻(0)比較,結果寫進 `specs/002-in-game-chat/measurements.md`;只對本機 `bun run src/server.ts` 送;判定者:腳本比對兩次的紀錄
+- [ ] T029 📏 量測:撰寫 `scripts/chat_isolation.ts`,同一組猜測序列穿插聊天與不聊天各跑一次,比對猜測紀錄與勝負結果,差異數和門檻(0)比較,結果寫進 `specs/002-in-game-chat/measurements.md`;只對本機 `bun run src/server.ts` 送;判定者:腳本比對兩次的紀錄
   - 🧪 `spec.md` § SC-003
-  - ⚙ `contracts/game.asyncapi.yaml` § `operations.receiveChat`
   - 📎 `plan.md` § 量測護欄
 
-**Checkpoint**: 全部 Scenario 綠燈;`specs/002-in-game-chat/measurements.md` 每一項都寫了數字與是否過門檻,沒過的列為待決問題
-
----
-
-## SC 量測
-
-| SC | 量測任務 | 量測條件 |
-|---|---|---|
-| SC-001 | T015 | 兩個瀏覽器、同一組房號、等待與對戰階段各互傳至少 1 則;雙方內容、發話者與順序 100% 一致,每則 ≤ 1 秒 |
-| SC-002 | T016 | 空白、全空白、200 字、201 字、含 HTML 標籤的測試集;判定正確率 100%,含 HTML 標籤的訊息顯示為原文 |
-| SC-003 | T017 | 同一組猜測序列穿插聊天與不聊天各跑一次;猜測紀錄與勝負結果差異數為 0 |
+**Checkpoint**: `specs/002-in-game-chat/measurements.md` 每一項都寫了數字與是否過門檻,沒過的列為待決問題

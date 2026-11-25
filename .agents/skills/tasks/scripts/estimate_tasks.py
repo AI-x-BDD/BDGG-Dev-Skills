@@ -1,21 +1,23 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = []
+# dependencies = ["gherkin-official>=43.0.0,<44"]
 # ///
-"""估計一份 tasks.md 每個 phase 的工時,並和 spec.md 的時間預算比較。
+"""估計一份以 Feature File 為單位的 tasks.md 的工時:每個 phase、每個故事、每個 Endpoint 的加總與車道的關鍵路徑,並和 spec.md 的時間預算比較。
 
 計算方式:
-  任務數        每個 `## Phase` 標題底下的任務列(`- [ ] T001`、`- [x] T001a`…)數目;
-                描述開頭(在 [US1] 這類標籤與 🔴、🟢、🔵、📏 步驟標記之後)是 ⏸ 的未勾任務是延後的,不算
-  Checkpoint    phase 裡有 `**Checkpoint**` 行就算一次,一個 phase 最多一次;
-                phase 的任務全部延後時不會執行,Checkpoint 也不算
-  單價          前一次迭代完成報告裡「每任務 Z 分」的 Z
-  全部測試時間  --full-test-minutes 給的分鐘數(選用);沒給時只列任務數,寫「沒有全部測試的時間,無法估時」
-  估時          任務數 × 單價 + Checkpoint 次數 × 全部測試時間
-  時間預算      spec.md 表頭 `**時間預算**` 的小時數;寫「不設」或沒有這一行時不比較
-                預算是整次迭代(含規劃),所以比較的是「已用的規劃時間 + 估時」;
-                已用的規劃時間由 --elapsed-minutes 給,省略時當作 0
-沒有前一次的單價時只列任務數,並寫「沒有前一次的單價,無法估時」。
+  Scenario 數   Feature File phase 是標題那個檔以官方 Gherkin parser 編譯出的 Scenario 數,扣掉帶 @人工 的;
+                其他 phase(Setup、NFR 重構、全域測試區)的每個任務算 1
+  延後          描述開頭(步驟標記之後)是 ⏸ 的未勾任務是延後的;phase 的任務全部延後時整個 phase 不算
+  單價          前一次迭代完成報告裡「每 Scenario Z 分」的 Z
+  測試時間      Feature File phase 做完要跑一次完成條件,用 --endpoint-test-minutes 給的那個 Endpoint 的分鐘數;
+                寫了 **Checkpoint** 的 phase 另加一次 --full-test-minutes(〈端點〉表每一列都跑一次的分鐘數)
+  估時          Scenario 數 × 單價 + 測試時間
+  加總          依 phase 的 **Story**(跨故事的 phase 自成一列,例如 US1、US2)與 **Endpoint** 加總
+  關鍵路徑      同一個 Endpoint 的 phase 依編號串行;寫了「依賴」的等那個 Feature File 的 phase;
+                Setup 最先;跨端點、NFR 重構與全域測試區等前面所有 phase;最晚做完的時間就是關鍵路徑
+  時間預算      spec.md 表頭 `**時間預算**` 的小時數;寫「不設」或沒有這一行時不比較;
+                預算含規劃,比較的是「--elapsed-minutes + 關鍵路徑」
+沒有單價或缺某個 Endpoint 的測試時間時,只列 Scenario 數並寫出缺什麼。
 結果以 Markdown 寫到 stdout;參數或輸入檔有錯時 exit code 是 2。
 """
 
@@ -24,14 +26,20 @@ import re
 import sys
 from pathlib import Path
 
-PHASE_HEADING = re.compile(r"^## Phase \d+:\s*(.*)$")
+from gherkin.parser import Parser
+from gherkin.pickles.compiler import Compiler
+
+PHASE_HEADING = re.compile(r"^## Phase (\d+):\s*(.*)$")
+FEATURE_TITLE = re.compile(r"^`features/([^`]+\.feature)`$")
 TASK_LINE = re.compile(r"^- \[([ xX])\] T\d{3}[a-z]?\b\s*((?:\[[^\]]*\]\s*)*)(.*)$")
 STEP_MARK = re.compile(r"^(?:🔴|🟢|🔵|📏)[^::]*[::]\s*")
-PAUSED = "⏸"
+FIELD = re.compile(r"^- \*\*(Endpoint|依賴|Story)\*\*\s*[::]\s*(.*)$")
 CHECKPOINT = re.compile(r"^\*\*Checkpoint\*\*")
-UNIT_PRICE = re.compile(r"每任務\s*(\d+(?:\.\d+)?)\s*分")
+UNIT_PRICE = re.compile(r"每\s*Scenario\s*(\d+(?:\.\d+)?)\s*分")
 BUDGET = re.compile(r"^\*\*時間預算\*\*\s*[::]\s*(.*)$")
 HOURS = re.compile(r"(\d+(?:\.\d+)?)")
+PAUSED = "⏸"
+MANUAL = "@人工"
 
 
 def read_text(path: Path, flag: str) -> str:
@@ -45,29 +53,95 @@ def read_text(path: Path, flag: str) -> str:
         sys.exit(2)
 
 
+def endpoint_name(text: str) -> str:
+    """Endpoint 欄去掉括號說明後的名稱。"""
+    return re.split(r"[((]", text, maxsplit=1)[0].strip()
+
+
+def scenario_count(path: Path) -> int:
+    """回傳一個 Feature File 以官方 parser 編譯出的 Scenario 數,扣掉繼承後帶 @人工 的。"""
+    text = read_text(path, "--features")
+    try:
+        document = Parser().parse(text)
+        document["uri"] = str(path)
+        pickles = Compiler().compile(document)
+    except Exception as error:  # gherkin 的語法錯誤種類很多,一律當成解析不了
+        print(f"錯誤: {path} 無法用官方 Gherkin parser 解析:{error}。請先回 dsl-refine 修好這個檔再執行。", file=sys.stderr)
+        sys.exit(2)
+    return sum(1 for pickle in pickles if not any(tag["name"] == MANUAL for tag in pickle.get("tags", [])))
+
+
+def phase_kind(title: str) -> str:
+    """phase 的種類:feature(標題是 Feature File 路徑)、setup、nfr、global 或 other。"""
+    if FEATURE_TITLE.match(title):
+        return "feature"
+    if "Setup" in title:
+        return "setup"
+    if title.startswith("NFR 重構"):
+        return "nfr"
+    return "global" if title.startswith("全域測試區") else "other"
+
+
 def read_phases(text: str) -> list[dict]:
-    """回傳每個 phase 的標題、任務數(扣掉 ⏸ 延後)與 Checkpoint 次數(0 或 1);整個 phase 的任務都延後時 Checkpoint 是 0。"""
-    phases: list[dict] = []
+    """回傳每個 phase 的編號、標題、種類、Feature File、Endpoint、Story、依賴、任務數(扣掉 ⏸)、延後數與有沒有 Checkpoint。"""
+    phases: list[dict | None] = []
     for line in text.splitlines():
         heading = PHASE_HEADING.match(line)
         if heading:
-            phases.append({"title": line[3:].strip(), "tasks": 0, "paused": 0, "checkpoints": 0})
-        elif line.startswith("## "):
-            phases.append({"title": None, "tasks": 0, "paused": 0, "checkpoints": 0})
-        elif phases and phases[-1]["title"]:
-            task = TASK_LINE.match(line)
-            if task:
-                description = STEP_MARK.sub("", task.group(3), count=1).lstrip()
-                if task.group(1) == " " and description.startswith(PAUSED):
-                    phases[-1]["paused"] += 1
-                else:
-                    phases[-1]["tasks"] += 1
-            elif CHECKPOINT.match(line):
-                phases[-1]["checkpoints"] = 1
-    for phase in phases:
-        if phase["paused"] and not phase["tasks"]:
-            phase["checkpoints"] = 0
-    return [p for p in phases if p["title"]]
+            title = heading.group(2).strip()
+            feature = FEATURE_TITLE.match(title)
+            phases.append({"number": int(heading.group(1)), "title": title, "kind": phase_kind(title),
+                           "feature": feature.group(1) if feature else None, "endpoint": "", "story": "",
+                           "depends": [], "tasks": 0, "paused": 0, "checkpoint": False})
+            continue
+        if line.startswith("## "):
+            phases.append(None)
+            continue
+        phase = phases[-1] if phases else None
+        if phase is None:
+            continue
+        task = TASK_LINE.match(line)
+        field = FIELD.match(line)
+        if task:
+            description = STEP_MARK.sub("", task.group(3), count=1).lstrip()
+            if task.group(1) == " " and description.startswith(PAUSED):
+                phase["paused"] += 1
+            else:
+                phase["tasks"] += 1
+        elif field:
+            name, value = field.groups()
+            if name == "Endpoint":
+                phase["endpoint"] = endpoint_name(value)
+            elif name == "Story":
+                phase["story"] = "、".join(f"US{n}" for n in re.findall(r"US(\d+)", value))
+            else:
+                phase["depends"] = [m.removeprefix("features/") for m in re.findall(r"`([^`]+\.feature)`", value)]
+        elif CHECKPOINT.match(line):
+            phase["checkpoint"] = True
+    result = [p for p in phases if p]
+    for phase in result:
+        phase["skipped"] = phase["tasks"] == 0 and phase["paused"] > 0
+    return result
+
+
+def parse_endpoint_minutes(values: list[str]) -> dict[str, float]:
+    """把 --endpoint-test-minutes 的 `<Endpoint 名稱或 E 編號>=<分鐘>` 轉成字典;格式不對時結束並說明。"""
+    result: dict[str, float] = {}
+    for value in values:
+        name, _, minutes = value.partition("=")
+        try:
+            result[name.strip()] = float(minutes)
+        except ValueError:
+            print(f"錯誤: --endpoint-test-minutes 收到「{value}」;要寫成 `<Endpoint 名稱或 E 編號>=<分鐘>`,例如 `E2=1.5`、`跨端點=2`。", file=sys.stderr)
+            sys.exit(2)
+    return result
+
+
+def endpoint_minutes(endpoint: str, table: dict[str, float]) -> float | None:
+    """找出一個 Endpoint 的測試分鐘數:先比對完整名稱,再比對開頭的 E 編號。"""
+    if endpoint in table:
+        return table[endpoint]
+    return table.get(endpoint.split(" ", 1)[0])
 
 
 def read_budget_hours(text: str) -> tuple[str | None, float | None]:
@@ -83,6 +157,29 @@ def read_budget_hours(text: str) -> tuple[str | None, float | None]:
     return None, None
 
 
+def critical_path(phases: list[dict]) -> float:
+    """依車道、依賴與 phase 種類的先後算出每個 phase 最早做完的時間,回傳最晚的那一個。"""
+    finish: dict[int, float] = {}
+    by_feature = {p["feature"]: p["number"] for p in phases if p["feature"]}
+    lane_last: dict[str, int] = {}
+    setup_done = 0.0
+    for phase in phases:
+        start = setup_done
+        if phase["kind"] == "feature" and not phase["feature"].startswith("acceptance/"):
+            if phase["endpoint"] in lane_last:
+                start = max(start, finish[lane_last[phase["endpoint"]]])
+            for target in phase["depends"]:
+                if by_feature.get(target) in finish:
+                    start = max(start, finish[by_feature[target]])
+            lane_last[phase["endpoint"]] = phase["number"]
+        elif phase["kind"] != "setup":
+            start = max([start, *finish.values()])
+        finish[phase["number"]] = start + phase["minutes"]
+        if phase["kind"] == "setup":
+            setup_done = finish[phase["number"]]
+    return max(finish.values(), default=0.0)
+
+
 def fmt(minutes: float) -> str:
     return f"{minutes:.0f} 分(約 {minutes / 60:.1f} 小時)"
 
@@ -90,8 +187,10 @@ def fmt(minutes: float) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tasks", required=True, type=Path, help="要估時的 tasks.md 的路徑")
-    parser.add_argument("--full-test-minutes", type=float, help="全部測試跑一次要幾分鐘(選用);每個有 Checkpoint 的 phase 要跑一次,省略時只列任務數、不估時")
-    parser.add_argument("--previous-report", type=Path, help="前一次迭代的完成報告路徑;讀「每任務 Z 分」當單價,省略時只列任務數")
+    parser.add_argument("--features", required=True, type=Path, help="features/ 資料夾的路徑;用來數每個 Feature File phase 的 Scenario 數")
+    parser.add_argument("--previous-report", type=Path, help="前一次迭代的完成報告路徑;讀「每 Scenario Z 分」當單價,省略時只列 Scenario 數")
+    parser.add_argument("--endpoint-test-minutes", action="append", default=[], help="一個 Endpoint 的完成條件跑一次要幾分鐘,寫成 `<Endpoint 名稱或 E 編號>=<分鐘>`(例如 `E2=1.5`、`跨端點=2`);每個 Endpoint 給一次")
+    parser.add_argument("--full-test-minutes", type=float, default=0.0, help="〈端點〉表每一列都跑一次要幾分鐘;每個寫了 Checkpoint 的 phase 加一次,省略時是 0")
     parser.add_argument("--spec", type=Path, help="spec.md 的路徑;讀表頭的 **時間預算**,省略時不和預算比較")
     parser.add_argument("--elapsed-minutes", type=float, default=0.0, help="這次迭代已用掉的分鐘數(specify 到 tasks 的規劃時間);時間預算含規劃,比較時要加上,省略時是 0")
     args = parser.parse_args()
@@ -99,55 +198,74 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
 
+    if not args.features.is_dir():
+        print(f"錯誤: 找不到 {args.features}。--features 要給 features/ 資料夾的路徑。", file=sys.stderr)
+        return 2
     phases = read_phases(read_text(args.tasks, "--tasks"))
     if not phases:
         print(f"錯誤: {args.tasks} 裡沒有任何 `## Phase N:` 標題。--tasks 要給 /tasks 產出的 tasks.md。", file=sys.stderr)
         return 2
-    full_minutes = args.full_test_minutes
+    missing = [p["feature"] for p in phases if p["feature"] and not (args.features / p["feature"]).is_file()]
+    if missing:
+        print(f"錯誤: tasks.md 的 phase 指到 {args.features} 裡沒有的 Feature File:{'、'.join(missing)}。--features 要給這份 tasks.md 的 features/ 資料夾。", file=sys.stderr)
+        return 2
+    for phase in phases:
+        phase["scenarios"] = 0 if phase["skipped"] else scenario_count(args.features / phase["feature"]) if phase["feature"] else phase["tasks"]
+
     price: float | None = None
     if args.previous_report:
         match = UNIT_PRICE.search(read_text(args.previous_report, "--previous-report"))
         price = float(match.group(1)) if match else None
-    budget_raw, budget_hours = read_budget_hours(read_text(args.spec, "--spec")) if args.spec else (None, None)
-
-    can_estimate = price is not None and full_minutes is not None
-    out: list[str] = []
-    if can_estimate:
-        out += ["| Phase | 任務數 | Checkpoint | 估時 |", "|---|---|---|---|"]
-    else:
-        out += ["| Phase | 任務數 | Checkpoint |", "|---|---|---|"]
-    total_tasks = total_checkpoints = 0
-    total_minutes = 0.0
+    table = parse_endpoint_minutes(args.endpoint_test_minutes)
+    lacking = sorted({p["endpoint"] or "(沒有 Endpoint)" for p in phases if p["kind"] == "feature" and not p["skipped"] and endpoint_minutes(p["endpoint"], table) is None})
+    can_estimate = price is not None and not lacking
     for phase in phases:
-        total_tasks += phase["tasks"]
-        total_checkpoints += phase["checkpoints"]
-        row = f"| {phase['title']} | {phase['tasks']} | {phase['checkpoints']} |"
-        if can_estimate:
-            minutes = phase["tasks"] * price + phase["checkpoints"] * full_minutes
-            total_minutes += minutes
-            row += f" {fmt(minutes)} |"
-        out.append(row)
-    total = f"| **總計** | {total_tasks} | {total_checkpoints} |"
-    out.append(total + (f" {fmt(total_minutes)} |" if can_estimate else ""))
+        test = (endpoint_minutes(phase["endpoint"], table) or 0.0) if phase["kind"] == "feature" else 0.0
+        if phase["checkpoint"]:
+            test += args.full_test_minutes
+        phase["minutes"] = phase["scenarios"] * price + test if can_estimate and not phase["skipped"] else 0.0
+
+    tail = " 估時 |" if can_estimate else ""
+    out = ["| Phase | Endpoint | Story | 任務數 | Scenario 數 | Checkpoint |" + tail, "|---|---|---|---|---|---|" + ("---|" if can_estimate else "")]
+    for phase in phases:
+        note = "(全部延後,不算)" if phase["skipped"] else ""
+        row = f"| Phase {phase['number']}: {phase['title']}{note} | {phase['endpoint'] or '—'} | {phase['story'] or '—'} | {phase['tasks']} | {phase['scenarios']} | {'有' if phase['checkpoint'] else '—'} |"
+        out.append(row + (f" {fmt(phase['minutes'])} |" if can_estimate else ""))
+    active = [p for p in phases if not p["skipped"]]
+    total_scenarios = sum(p["scenarios"] for p in active)
+    total = sum(p["minutes"] for p in active)
+    out.append(f"| **總計** | | | {sum(p['tasks'] for p in phases)} | {total_scenarios} | {sum(1 for p in active if p['checkpoint'])} |" + (f" {fmt(total)} |" if can_estimate else ""))
     out.append("")
+
+    for label, key in (("Story", "story"), ("Endpoint", "endpoint")):
+        groups: dict[str, list[dict]] = {}
+        for phase in active:
+            groups.setdefault(phase[key] or "—(Setup、NFR 重構、全域測試區)", []).append(phase)
+        out += [f"| {label} | phase 數 | Scenario 數 |" + tail, "|---|---|---|" + ("---|" if can_estimate else "")]
+        for name, members in groups.items():
+            row = f"| {name} | {len(members)} | {sum(p['scenarios'] for p in members)} |"
+            out.append(row + (f" {fmt(sum(p['minutes'] for p in members))} |" if can_estimate else ""))
+        out.append("")
 
     if not args.previous_report:
         out.append("- 單價:沒有給 --previous-report")
     elif price is None:
-        out.append(f"- 單價:`{args.previous_report}` 裡沒有「每任務 Z 分」")
+        out.append(f"- 單價:`{args.previous_report}` 裡沒有「每 Scenario Z 分」")
     else:
-        out.append(f"- 單價:每任務 {price:g} 分(`{args.previous_report}`)")
-    if full_minutes is None:
-        out.append("- 全部測試的時間:沒有給 --full-test-minutes")
+        out.append(f"- 單價:每 Scenario {price:g} 分(`{args.previous_report}`);Setup、NFR 重構與全域測試區的每個任務算 1 個 Scenario")
+    if lacking:
+        out.append(f"- 測試時間:缺 {'、'.join(lacking)} 的 --endpoint-test-minutes")
     else:
-        out.append(f"- 全部測試的時間:{full_minutes:.1f} 分")
+        listed = "、".join(f"{k} {v:g} 分" for k, v in table.items()) or "沒有 Feature File phase"
+        out.append(f"- 測試時間:{listed};Checkpoint 每次 {args.full_test_minutes:g} 分")
+    path = critical_path(phases) if can_estimate else 0.0
     if can_estimate:
-        out.append(f"- 估時:{total_tasks} 個任務 × {price:g} 分 + {total_checkpoints} 次 Checkpoint × {full_minutes:.1f} 分 = {fmt(total_minutes)}")
-    elif price is None:
-        out.append("- 估時:沒有前一次的單價,無法估時")
+        out.append(f"- 估時:{total_scenarios} 個 Scenario × {price:g} 分 + 測試時間 = 合計 {fmt(total)};車道平行時的關鍵路徑 {fmt(path)}")
     else:
-        out.append("- 估時:沒有全部測試的時間,無法估時")
+        reasons = ("沒有前一次的單價," if price is None else "") + ("缺 Endpoint 的測試時間," if lacking else "")
+        out.append(f"- 估時:{reasons}無法估時")
 
+    budget_raw, budget_hours = read_budget_hours(read_text(args.spec, "--spec")) if args.spec else (None, None)
     if not args.spec:
         out.append("- 時間預算:沒有給 --spec")
     elif budget_raw is None:
@@ -157,10 +275,10 @@ def main() -> int:
     elif not can_estimate:
         out.append(f"- 時間預算:{budget_hours:g} 小時;無法估時,不比較")
     else:
-        projected = args.elapsed_minutes + total_minutes
+        projected = args.elapsed_minutes + path
         over = projected - budget_hours * 60
         verdict = f"超出 {fmt(over)}" if over > 0 else "沒有超出"
-        out.append(f"- 時間預算:{budget_hours:g} 小時(整次迭代);已用規劃 {args.elapsed_minutes:g} 分 + 估時 {total_minutes:.0f} 分 = {projected:.0f} 分;{verdict}")
+        out.append(f"- 時間預算:{budget_hours:g} 小時(整次迭代);已用規劃 {args.elapsed_minutes:g} 分 + 關鍵路徑 {path:.0f} 分 = {projected:.0f} 分;{verdict}")
 
     sys.stdout.write("\n".join(out) + "\n")
     return 0

@@ -8,9 +8,11 @@
 deploy/ 底下(含子資料夾)的 compose.yaml、*.conf 與 Dockerfile。
 
 輸出分成兩類:
-  required  每一個都要在 tasks.md 的介面覆蓋表上出現:AsyncAPI 的 operations、OpenAPI 的 path + method、
-            DBML 的 Table、原型的每一個 data-state、compose 的 services、反向代理的 location
-  anchors   可以拿來當 ⚙ 的錨點、不強制覆蓋:schema、channel、servers、DBML 欄位、原型的 #id 與 .class、
+  required  每一個都要出現在 tasks.md 某個 phase 或 Setup 任務的 ⚙(`§ 全檔` 不算),規則與 check_tasks.py 的介面覆蓋相同:
+            AsyncAPI 的 operations、OpenAPI 的 path + method、DBML 的 Table、compose 的 services、反向代理的 location,
+            加上 features/ 各 dsl.md「介面來源」表來源是「正式」的列點名、在規格檔裡找得到的元素
+            (整列反引號裡的字串依序試原樣、`operations.<字串>`、`[data-state="<字串>"]`)
+  anchors   可以拿來當 ⚙ 的錨點、不強制覆蓋:schema、channel、servers、DBML 欄位、沒被點名的原型 data-state、#id 與 .class、
             CSS 的 :root 與 @media、compose 服務底下的欄位、Dockerfile 指令
 結果以 JSON 寫到 stdout;spec package 裡找不到任何規格檔時 exit code 是 1。
 """
@@ -31,6 +33,8 @@ HTML_CLASS = re.compile(r'\bclass="([^"]+)"')
 CSS_AT_MEDIA = re.compile(r"(@media[^{]+?)\s*\{")
 NGINX_LOCATION = re.compile(r"^\s*location\s+([^{]+?)\s*\{", re.MULTILINE)
 DOCKER_INSTRUCTION = re.compile(r"^\s*([A-Z]+)\s", re.MULTILINE)
+TABLE_ROW = re.compile(r"^\|(.*)\|\s*$")
+BACKTICK = re.compile(r"`([^`]+)`")
 
 
 def read_text(path: Path) -> str:
@@ -110,7 +114,7 @@ def collect(package: Path) -> tuple[list[dict], list[dict]]:
         for path in sorted(folder.glob("*.html")):
             text = read_text(path)
             for state in DATA_STATE.findall(text):
-                add(required, path, f'[data-state="{state}"]', "prototype-state")
+                add(anchors, path, f'[data-state="{state}"]', "prototype-state")
             for element_id in HTML_ID.findall(text):
                 add(anchors, path, f"#{element_id}", "prototype-id")
             for classes in HTML_CLASS.findall(text):
@@ -139,9 +143,82 @@ def collect(package: Path) -> tuple[list[dict], list[dict]]:
     return required, anchors
 
 
+def table_cells(line: str) -> list[str] | None:
+    """把一列 Markdown 表格切成儲存格;反引號裡的 `|` 不切。分隔列與非表格列回傳 None。"""
+    match = TABLE_ROW.match(line.strip())
+    if not match:
+        return None
+    cells, current, in_code = [], "", False
+    for char in match.group(1):
+        if char == "`":
+            in_code = not in_code
+        if char == "|" and not in_code:
+            cells.append(current.strip())
+            current = ""
+        else:
+            current += char
+    cells.append(current.strip())
+    if all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells):
+        return None
+    return cells
+
+
+def named_anchor(anchor: str) -> bool:
+    """dsl.md 點名時能比對的錨點:有 #、.、[、空白、: 或 @ 的才算,單純的 HTML 標籤名與 Dockerfile 指令不算。"""
+    return any(mark in anchor for mark in "#.[ :@")
+
+
+def resolve_spec_path(token: str, known: dict[str, set[str]], package_name: str, previous: str | None) -> str | None:
+    """把 dsl.md 依據欄的路徑(`specs/<功能>/prototype/room.html`,或接在後面只寫檔名的 `game.html`)對到 spec package 裡的規格檔;
+    指到別的 spec package 的檔回傳 None。"""
+    token = token.strip()
+    marker = f"{package_name}/"
+    if marker in token:
+        token = token.split(marker, 1)[1]
+    elif token.startswith("specs/"):
+        return None
+    if token in known:
+        return token
+    if previous and "/" in previous and "/" not in token:
+        sibling = previous.rsplit("/", 1)[0] + "/" + token
+        if sibling in known:
+            return sibling
+    return None
+
+
+def dsl_named(features: Path, package_name: str, known: dict[str, set[str]]) -> set[tuple[str, str]]:
+    """回傳 features/ 各 dsl.md「介面來源」表裡,來源是「正式」的列點名、在 spec package 的規格檔裡找得到的 (檔案, 錨點)。"""
+    named: set[tuple[str, str]] = set()
+    for dsl in sorted(features.rglob("dsl.md")):
+        in_table = False
+        for line in read_text(dsl).splitlines():
+            if line.startswith("## "):
+                in_table = line.strip() == "## 介面來源"
+                continue
+            cells = table_cells(line) if in_table else None
+            if not cells or len(cells) < 3 or cells[1] != "正式":
+                continue
+            files: list[str] = []
+            previous: str | None = None
+            for token in BACKTICK.findall(cells[2]):
+                resolved = resolve_spec_path(token, known, package_name, previous)
+                if resolved:
+                    files.append(resolved)
+                    previous = resolved
+            tokens = BACKTICK.findall(" | ".join(cells))
+            for file in files:
+                for token in tokens:
+                    for candidate in (token, f"operations.{token}", f'[data-state="{token}"]'):
+                        if candidate in known[file] and named_anchor(candidate):
+                            named.add((file, candidate))
+                            break
+    return named
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--package", required=True, type=Path, help="spec package 的路徑(spec.md 所在的資料夾)")
+    parser.add_argument("--features", type=Path, help="features/ 資料夾的路徑(讀各端點 dsl.md 的「介面來源」表);省略時用 <spec package>/features")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
@@ -152,6 +229,18 @@ def main() -> int:
         return 2
 
     required, anchors = collect(args.package)
+    features = args.features or args.package / "features"
+    if args.features and not features.is_dir():
+        print(f"錯誤: 找不到 {features}。--features 要給 features/ 資料夾的路徑。", file=sys.stderr)
+        return 2
+    if features.is_dir():
+        known: dict[str, set[str]] = {}
+        for item in required + anchors:
+            known.setdefault(item["file"], set()).add(item["anchor"])
+        named = dsl_named(features, args.package.resolve().name, known)
+        for item in [a for a in anchors if (a["file"], a["anchor"]) in named]:
+            anchors.remove(item)
+            required.append({**item, "kind": item["kind"] + "(dsl.md 點名)"})
     if not required and not anchors:
         print(
             f"錯誤: {args.package} 底下找不到任何規格檔。請確認 contracts/、prototype*/、deploy/ 是否在這個資料夾裡。",
