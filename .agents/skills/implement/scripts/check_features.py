@@ -275,6 +275,11 @@ def main() -> int:
     files: list[dict] = []
     uncovered: list[dict] = []
     manual: list[dict] = []
+    missing = [f for f in unknown if not args.scope or f in wanted]
+    for f in missing:
+        numbers = "、".join(f"Phase {p['number']}" for p in by_feature[f])
+        uncovered.append({"feature": f, "phase": by_feature[f][0]["number"],
+                          "problems": [f"{numbers} 的 Feature File 不存在(檔被刪或路徑寫錯)"]})
     for key in in_scope:
         items = pickles[key]
         manual_items = [pk for pk in items if any(t["name"] == MANUAL for t in pk["tags"])]
@@ -342,7 +347,7 @@ def main() -> int:
         "uncovered": uncovered,
         "manual": manual,
         "manual_lines": manual_lines,
-        "summary": {"files": len(files), "ok": len(files) - len(uncovered), "uncovered": len(uncovered),
+        "summary": {"files": len(files) + len(missing), "ok": sum(1 for f in files if f["ok"]), "uncovered": len(uncovered),
                     "expected_scenarios": sum(f["expected"] for f in files), "manual": len(manual)},
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
