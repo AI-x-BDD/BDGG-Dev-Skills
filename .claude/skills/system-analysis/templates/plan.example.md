@@ -1,25 +1,30 @@
 # 系統分析規劃: 照片相簿整理應用程式
 
-**Feature**: [spec.md](./spec.md) | **Research**: [research.md](./research.md) | **Techstack**: [techstack.md](./techstack.md) | **Date**: 2026-10-18
+**Feature**: [spec.md](./spec.md) | **Research**: [research.md](./research.md) | **Techstack**: [techstack.md](../../truth/techstack.md) | **Date**: 2026-10-18
 
 ## Project Structure
 
 ### Documentation (this feature)
 
 ```text
-specs/001-photo-album-organizer/
+specs/plans/001-photo-album-organizer/
 ├── spec.md              # 輸入(specify 產出)
+├── truth-changes.md     # 輸入(specify 建立;改 Truth 的 Skill 各自登記)
+├── features/acceptance/ # 輸入(spec-by-example 產出)
 ├── research.md          # 輸入(technical-research 產出)
-├── techstack.md         # 輸入(technical-research 產出)
 ├── plan.md              # 本文件
-├── prototype/           # S2 產出(E1 前端,ui-plan)
-├── deploy/              # S5、S8 產出(E4 檔案系統、E6 部署與網路,deploy-plan)
-└── contracts/
-    ├── payment.openapi.yaml   # S1 產出(E7 第三方金流,api-plan)
-    ├── album.openapi.yaml     # S3 產出(E2 後端 REST API,api-plan)
-    ├── album.dbml             # S4 產出(E3 資料庫,data-plan)
-    ├── imaging.openapi.yaml   # S6 產出(E5 影像處理工具,api-plan)
-    └── metadata.openapi.yaml  # S7 產出(E8 拍攝資訊讀取工具,api-plan)
+├── ui/                  # S2 產出(E1 前端,ui-plan)
+└── deploy/              # S5、S8 產出(E4 檔案系統、E6 部署與網路,deploy-plan)
+
+specs/truth/
+├── techstack.md         # 輸入(technical-research 維護)
+├── contracts/
+│   ├── payment.openapi.yaml   # S1 ADD(E7 第三方金流,api-plan)
+│   ├── album.openapi.yaml     # S3 ADD(E2 後端 REST API,api-plan)
+│   ├── imaging.openapi.yaml   # S6 ADD(E5 影像處理工具,api-plan)
+│   └── metadata.openapi.yaml  # S7 ADD(E8 拍攝資訊讀取工具,api-plan)
+└── data/
+    └── album.dbml             # S4 ADD(E3 資料庫,data-plan)
 ```
 
 ### Source Code (repository root)
@@ -59,22 +64,22 @@ deploy/                      # E6 部署與網路
 
 ## 分析流程規劃
 
-> 本段排定分析的順序與每一步指派的 planner;分析由 Phase 3 照波段交給 sub agent 執行,產出寫在 Documentation 樹列的路徑。
+> 本段排定分析的順序與每一步指派的 planner;分析由 Phase 3 照波段交給 sub agent 執行,產出寫在 Documentation 樹列的路徑:這次迭代才有的產出在 Plan 資料夾,系統現況的規格檔在 `specs/truth/` 就地新增或修改。
 
 ### 端點盤點
 
 這次需求涉及 8 個端點。每個端點視為一個獨立系統,分析的對象是它對外的介面:
 
-| # | 端點 | 介面 | 需求出處 |
-|---|---|---|---|
-| E1 | 前端(瀏覽器) | 畫面與互動:頁面、狀態、鍵盤操作、詞彙 | FR-012、FR-013、FR-014、SC-001、SC-003 |
-| E2 | 後端(Fastify) | REST API:資源、操作、錯誤碼、長時間工作的進度與取消 | FR-001–FR-011、FR-013、FR-017 |
-| E3 | 資料庫(MySQL) | 資料表、關聯、唯一性與狀態約束 | FR-004、FR-009、FR-010、FR-016、Key Entities |
-| E4 | 檔案系統 | 照片原檔(`PHOTO_ROOT` 唯讀)與縮圖(`DATA_DIR`)的路徑與讀寫規約 | FR-001、FR-005、FR-017、SC-006 |
-| E5 | 影像處理工具(libheif CLI、sharp) | 外部程序呼叫:輸入格式、參數、輸出、逾時與失敗原因 | FR-011、SC-002、Assumptions(JPEG/PNG/HEIC) |
-| E6 | 部署與網路(Docker、反向代理) | 對外入口:port、掛載、HTTPS、付款通知的回呼路徑 | FR-018、Assumptions(自行架設) |
-| E7 | 第三方金流(如綠界 ECPay) | 金流商 API:建立交易、付款頁導轉、付款結果通知(webhook)、簽章驗證、查單 | FR-018 |
-| E8 | 拍攝資訊讀取工具(ExifTool) | 外部程序呼叫:讀取的欄位、時間的原始格式、缺失時的回傳、失敗原因 | FR-006、FR-007、SC-004 |
+| # | 端點 | 介面 | 這次的變更 | 需求出處 |
+|---|---|---|---|---|
+| E1 | 前端(瀏覽器) | 畫面與互動:頁面、狀態、鍵盤操作、詞彙 | 新增 | FR-012、FR-013、FR-014、SC-001、SC-003 |
+| E2 | 後端(Fastify) | REST API:資源、操作、錯誤碼、長時間工作的進度與取消 | 新增 | FR-001–FR-011、FR-013、FR-017 |
+| E3 | 資料庫(MySQL) | 資料表、關聯、唯一性與狀態約束 | 新增 | FR-004、FR-009、FR-010、FR-016、Key Entities |
+| E4 | 檔案系統 | 照片原檔(`PHOTO_ROOT` 唯讀)與縮圖(`DATA_DIR`)的路徑與讀寫規約 | 新增 | FR-001、FR-005、FR-017、SC-006 |
+| E5 | 影像處理工具(libheif CLI、sharp) | 外部程序呼叫:輸入格式、參數、輸出、逾時與失敗原因 | 新增 | FR-011、SC-002、Assumptions(JPEG/PNG/HEIC) |
+| E6 | 部署與網路(Docker、反向代理) | 對外入口:port、掛載、HTTPS、付款通知的回呼路徑 | 新增 | FR-018、Assumptions(自行架設) |
+| E7 | 第三方金流(如綠界 ECPay) | 金流商 API:建立交易、付款頁導轉、付款結果通知(webhook)、簽章驗證、查單 | 新增 | FR-018 |
+| E8 | 拍攝資訊讀取工具(ExifTool) | 外部程序呼叫:讀取的欄位、時間的原始格式、缺失時的回傳、失敗原因 | 新增 | FR-006、FR-007、SC-004 |
 
 ### 分析波段
 

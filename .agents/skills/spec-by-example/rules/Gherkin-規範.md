@@ -1,24 +1,22 @@
 # Rule 1 [must] - 只產一份 feature,放在 features/acceptance/
-- 總驗收只產一份 feature 檔,放在功能資料夾的 `features/acceptance/` 底下,與既有的 `features/backend/`、`features/frontend/` 並排
-- 不放進 backend 或 frontend 資料夾,也不產 dsl.md
-- 為什麼:這份 Gherkin 的顆粒度是總驗收,後面才會拆成前後端各自的 Gherkin;放進前後端資料夾會被當成其中一端的測試,而 dsl.md 要等系統分析之後才能定義每個句子的語意,現在產出只會是憑空猜的
+- 總驗收只產一份 feature 檔,放在這次 Plan 資料夾(`specs/plans/<NNN>-<簡稱>/`)的 `features/acceptance/` 底下
+- 不放進 `specs/truth/features/`(那裡是各端點的 Feature File),也不產 dsl.md
+- 為什麼:這份 Gherkin 的顆粒度是總驗收,只描述這次迭代,後面才會拆成前後端各自的 Gherkin;放進 Truth 的端點資料夾會被當成其中一端的測試、每次回歸都跑,而 dsl.md 要等系統分析之後才能定義每個句子的語意,現在產出只會是憑空猜的
 
 ## good example
-- 一份 feature 放在 `features/acceptance/`,**與 backend、frontend 並排**,沒有 dsl.md
+- 一份 feature 放在 **Plan 資料夾的 `features/acceptance/`**,沒有 dsl.md
 ```
-specs/002-in-game-chat/
+specs/plans/002-in-game-chat/
 ├── spec.md
 └── features/
-    ├── acceptance/
-    │   └── 房內聊天.feature
-    ├── backend/
-    └── frontend/
+    └── acceptance/
+        └── 房內聊天.feature
 ```
 
 ## bad example
 - 同一份驗收,但**拆成前後端各一份,還附了 dsl.md**;總驗收被切成兩端的測試,dsl.md 的句子語意也是憑空猜的
 ```
-specs/002-in-game-chat/
+specs/truth/
 └── features/
     ├── backend/
     │   ├── 房內聊天.feature
@@ -29,20 +27,21 @@ specs/002-in-game-chat/
 ```
 
 ## good example
-- 邊界:功能資料夾已經有 `backend/`、`frontend/` 兩個資料夾,**`acceptance/` 仍然與它們並排,不放進任何一個裡面**
+- 邊界:Truth 的 `features/` 已經有 `backend/`、`frontend/` 兩個資料夾,**`acceptance/` 仍然放在 Plan 資料夾,不放進 Truth**
 ```
-specs/002-in-game-chat/features/
-├── acceptance/房內聊天.feature
+specs/plans/002-in-game-chat/features/
+└── acceptance/房內聊天.feature
+specs/truth/features/
 ├── backend/
 └── frontend/
 ```
 
 ## bad example
-- 邊界:同一個功能資料夾,為了「不要多一個資料夾」,**把 `acceptance/` 放進 `backend/` 底下**;它又變成後端的測試
+- 邊界:同一次迭代,為了「Feature File 都放在一起」,**把 `acceptance/` 放進 Truth 的 `features/` 底下**;它變成每次回歸都要跑的測試,下一次迭代的旅程還會和它的 `@旅程1` 撞名
 ```
-specs/002-in-game-chat/features/
+specs/truth/features/
+├── acceptance/房內聊天.feature
 ├── backend/
-│   └── acceptance/房內聊天.feature
 └── frontend/
 ```
 

@@ -4,7 +4,8 @@
 #   "gherkin-official>=43,<44",
 # ]
 # ///
-"""檢查一份總驗收 Feature File 的結構:能不能被官方 Gherkin parser 解析、有沒有 Rule、落點對不對、旅程與追溯 tag 對不對 spec.md、待確認的編號是否雙向對得上。
+"""檢查一份總驗收 Feature File 的結構:能不能被官方 Gherkin parser 解析、有沒有 Rule、落點對不對、旅程與追溯 tag 對不對 spec.md、待確認的編號是否雙向對得上,
+以及 spec.md「對既有行為的變更」的每條 CH 在檔頭 `# 變更:` 底下都有一行、MODIFY 的 CH 有旅程標 `@CH-<編號>`、DELETE 的 CH 沒有旅程標。
 
 判 Gherkin-規範.md 與 旅程-規範.md 裡結果只由檔案內容決定的部分,結果以 JSON 寫到 stdout;
 有任何一項不過時 exit code 是 1。步驟裡出現技術字眼只列為候選,Example 數量與步驟數只回報、不判定。
@@ -25,6 +26,8 @@ TECH_WORDS = re.compile(
 )
 STORY = re.compile(r"^#{2,4}\s*使用者故事\s*(\d+)", re.MULTILINE)
 HEADER_PENDING = re.compile(r"^#\s*\[待確認-(\d+)\]")
+SPEC_CHANGE = re.compile(r"^- \*\*CH-(\d{3})\*\*[((]\s*(\S+?)\s*[))]", re.MULTILINE)
+HEADER_CHANGE = re.compile(r"^#\s*\[CH-(\d{3})\]\s*(\S+)")
 
 
 def fail(message: str, code: int = 2) -> int:
@@ -114,7 +117,9 @@ def main() -> int:
     parts = resolved.parts
     path_violations = []
     if len(parts) < 3 or parts[-2] != "acceptance" or parts[-3] != "features":
-        path_violations.append({"line": 0, "reason": f"落點是 {args.feature};要放在功能資料夾的 features/acceptance/ 底下"})
+        path_violations.append({"line": 0, "reason": f"落點是 {args.feature};要放在 Plan 資料夾(specs/plans/<NNN>-<簡稱>/)的 features/acceptance/ 底下"})
+    if len(parts) >= 5 and parts[-5:-3] == ("specs", "truth"):
+        path_violations.append({"line": 0, "reason": f"落點是 {args.feature},在 specs/truth 底下;總驗收只屬於這次迭代,要放在 Plan 資料夾(specs/plans/<NNN>-<簡稱>/)的 features/acceptance/ 底下"})
     for folder in {resolved.parent, resolved.parent.parent}:
         if (folder / "dsl.md").exists():
             path_violations.append({"line": 0, "reason": f"{folder} 底下有 dsl.md;這一步不產 dsl.md"})
@@ -124,6 +129,7 @@ def main() -> int:
     main_count = 0
     used_stories: set[int] = set()
     feature_pending: set[int] = set()
+    feature_changes: dict[str, list[int]] = {}
     unknown_stories = []
     for example in examples:
         names = [t["name"] for t in example["tags"]]
@@ -140,6 +146,9 @@ def main() -> int:
                 used_stories.add(int(story.group(1)))
                 if int(story.group(1)) not in spec_stories:
                     unknown_stories.append({"line": line, "reason": f"第 {line} 行的 {n} 在 spec.md 找不到對應的使用者故事"})
+            change = re.fullmatch(r"@CH-(\d+)", n)
+            if change:
+                feature_changes.setdefault(change.group(1), []).append(line)
             pending = re.fullmatch(r"@待確認-(\d+)", n)
             if pending:
                 feature_pending.add(int(pending.group(1)))
@@ -164,6 +173,40 @@ def main() -> int:
         {"line": 0, "reason": f"檔頭列了 [待確認-{n}] 卻沒有任何旅程標 @待確認-{n}"} for n in sorted(header_pending - feature_pending)
     ]
     checks.append(check("檔頭的待確認編號與 @待確認-N tag 雙向對得上", "旅程-規範.md", pending_violations, f"待確認 {sorted(header_pending)} 檔頭與 tag 一致" if header_pending else "沒有待確認項"))
+
+    spec_changes = {number: action for number, action in SPEC_CHANGE.findall(spec_text)}
+    header_changes: dict[str, tuple[int, str]] = {}
+    for number, line in enumerate(feature_text.splitlines(), start=1):
+        match = HEADER_CHANGE.match(line.strip())
+        if match:
+            header_changes[match.group(1)] = (number, match.group(2))
+    change_violations = []
+    for ch, action in sorted(spec_changes.items()):
+        if ch not in header_changes:
+            change_violations.append({"line": 0, "reason": f"spec.md 的 CH-{ch}({action})在檔頭的 `# 變更:` 底下沒有一行 `#   [CH-{ch}] {action} …`"})
+        elif header_changes[ch][1] != action:
+            change_violations.append({"line": header_changes[ch][0], "reason": f"第 {header_changes[ch][0]} 行把 CH-{ch} 寫成 {header_changes[ch][1]},spec.md 寫的是 {action}"})
+        if action == "MODIFY" and ch not in feature_changes:
+            change_violations.append({"line": 0, "reason": f"CH-{ch} 是 MODIFY,卻沒有任何旅程標 @CH-{ch};至少要有一條旅程走到它改完之後的行為並標上"})
+        if action == "DELETE" and ch in feature_changes:
+            where = "、".join(str(n) for n in feature_changes[ch])
+            change_violations.append({"line": feature_changes[ch][0], "reason": f"CH-{ch} 是 DELETE,第 {where} 行的旅程卻標了 @CH-{ch};被刪掉的行為不能出現在旅程裡,拿掉這個 tag 並確認步驟沒有依賴它"})
+    for ch, (number, _) in sorted(header_changes.items()):
+        if ch not in spec_changes:
+            change_violations.append({"line": number, "reason": f"第 {number} 行列了 [CH-{ch}],spec.md 的「對既有行為的變更」沒有 CH-{ch}"})
+    for ch, where in sorted(feature_changes.items()):
+        if ch not in spec_changes:
+            change_violations.append({"line": where[0], "reason": f"第 {'、'.join(str(n) for n in where)} 行標了 @CH-{ch},spec.md 的「對既有行為的變更」沒有 CH-{ch};編號照 spec.md 寫三位數,例如 @CH-001"})
+    modify = sorted(ch for ch, action in spec_changes.items() if action == "MODIFY")
+    delete = sorted(ch for ch, action in spec_changes.items() if action == "DELETE")
+    checks.append(
+        check(
+            "每條 CH 在檔頭有一行,MODIFY 的有旅程標 @CH、DELETE 的沒有",
+            "旅程-規範.md",
+            change_violations,
+            f"MODIFY 的 {['CH-' + c for c in modify]} 都有旅程標到,DELETE 的 {['CH-' + c for c in delete]} 沒有旅程標" if spec_changes else "spec.md 沒有 CH",
+        )
+    )
 
     candidates = []
     stats = []
