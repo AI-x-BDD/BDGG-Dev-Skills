@@ -20,7 +20,8 @@ CHECK_TASKS = ROOT / "tasks" / "scripts" / "check_tasks.py"
 PLAN_SCOPE = ROOT / "implement" / "scripts" / "plan_scope.py"
 
 SPEC = "# 規格\n\n- **FR-001** 範例需求\n"
-FEATURE = "# language: zh-TW\n功能: 範例\n\n  @US1-BE-01\n  場景: 範例\n    當 什麼都不做\n"
+FEATURE = "# language: zh-TW\n功能: 範例\n\n  @001-US1-BE-01\n  場景: 範例\n    當 什麼都不做\n"
+CHANGES = "| Truth 檔 | 元素 | 動作 | 登記者 | 依據 |\n|---|---|---|---|---|\n| `features/backend/範例.feature` | (整個檔) | ADD | dsl-refine | FR-001 |\n"
 PLAN = "# Plan\n\n## 待決問題\n\n| 編號 | 步驟 | 問題 | 卡住 | 決定 |\n|---|---|---|---|---|\n"
 
 
@@ -40,11 +41,16 @@ def run(script: Path, *args: str) -> tuple[int, dict]:
 class TaskIdTest(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.TemporaryDirectory()
-        self.package = Path(self.dir.name)
+        # Plan / Truth 兩區:Plan 在 specs/plans/<NNN>-…,Feature File 在 specs/truth,由 truth-changes.md 登記
+        self.repo = Path(self.dir.name)
+        self.package = self.repo / "specs" / "plans" / "001-example"
+        self.package.mkdir(parents=True)
         (self.package / "spec.md").write_text(SPEC, encoding="utf-8")
         (self.package / "plan.md").write_text(PLAN, encoding="utf-8")
-        (self.package / "features" / "backend").mkdir(parents=True)
-        (self.package / "features" / "backend" / "範例.feature").write_text(FEATURE, encoding="utf-8")
+        (self.package / "truth-changes.md").write_text(CHANGES, encoding="utf-8")
+        truth = self.repo / "specs" / "truth" / "features" / "backend"
+        truth.mkdir(parents=True)
+        (truth / "範例.feature").write_text(FEATURE, encoding="utf-8")
         self.tasks = self.package / "tasks.md"
 
     def tearDown(self) -> None:
@@ -55,7 +61,7 @@ class TaskIdTest(unittest.TestCase):
         self.tasks.write_text(text, encoding="utf-8")
 
     def ids_check(self) -> dict:
-        _, result = run(CHECK_TASKS, "--tasks", str(self.tasks), "--package", str(self.package), "--features", str(self.package / "features"))
+        _, result = run(CHECK_TASKS, "--tasks", str(self.tasks), "--plan", str(self.package), "--repo", str(self.repo))
         return next(c for c in result.get("checks", []) if c["check"].startswith("任務編號"))
 
     # check_phase.py

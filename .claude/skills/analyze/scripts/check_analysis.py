@@ -9,7 +9,7 @@
   編號連續      問題表的編號從 A1 起跨輪連續、不重複
   欄位值        類別、嚴重度、狀態只用規定的值;「回哪一步」的每一支都是 SDD 流程裡的 Skill
   位置          每個問題至少兩處位置,每一處以 `檔案` 開頭,而且那個檔存在
-                (constitution/ 開頭的相對於專案根目錄,其餘相對於 analysis.md 所在的 spec package)
+                (constitution/ 與 specs/ 開頭的相對於專案根目錄,例如 Truth 的 `specs/truth/contracts/…`;其餘相對於 analysis.md 所在的 Plan 資料夾)
   上一輪列齊    第 2 輪起,前幾輪還沒解決的問題都列在「上一輪的問題」表,表上的編號都存在
   判定一致      判定寫的是最後一輪;✅ / ⛔ 與算出來的未解決 CRITICAL、HIGH 一致
   空段落省略    每一輪裡的表格段落至少有一列內容;沒有內容的段落整節省略,不寫空表或「無」
@@ -22,13 +22,13 @@ import re
 import sys
 from pathlib import Path
 
-CATEGORIES = {"憲法", "矛盾", "遺漏", "無法實作", "無法追溯"}
+CATEGORIES = {"憲法", "矛盾", "遺漏", "無法實作", "無法追溯", "變更不符", "疊加敘述"}
 SEVERITIES = {"CRITICAL", "HIGH", "MEDIUM", "LOW"}
 BLOCKING = {"CRITICAL", "HIGH"}
 STATUSES = {"✅ 已修正", "✅ 已澄清", "❌ 仍存在"}
 SKILLS = {
-    "/specify", "/clarify-over-specs", "/technical-research", "/system-analysis", "/testplan", "/api-plan",
-    "/data-plan", "/ui-plan", "/deploy-plan", "/tasks", "/constitution",
+    "/specify", "/clarify-over-specs", "/spec-by-example", "/technical-research", "/system-analysis", "/testplan", "/api-plan",
+    "/data-plan", "/ui-plan", "/deploy-plan", "/dsl-refine", "/tasks", "/constitution",
 }
 
 VERDICT = re.compile(r"^\*\*最新一輪:第 (\d+) 輪\((.+?)\)— (✅ 可以進 `/implement`|⛔ 不能進 `/implement`)\*\*$")
@@ -98,11 +98,11 @@ def parse(lines: list[str]) -> tuple[dict | None, list[dict]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--analysis", required=True, type=Path, help="要檢查的 analysis.md 檔案路徑,例如 specs/001-online-shop/analysis.md")
+    parser.add_argument("--analysis", required=True, type=Path, help="要檢查的 analysis.md 檔案路徑,例如 specs/plans/001-online-shop/analysis.md")
     parser.add_argument(
         "--root",
         type=Path,
-        help="專案根目錄,也就是 constitution/ 所在的那一層;預設是 analysis.md 往上兩層(specs/<功能>/ 的上一層)",
+        help="專案根目錄,也就是 constitution/ 與 specs/ 所在的那一層;預設是 analysis.md 往上三層(specs/plans/<NNN>-<簡稱>/ 的上兩層)",
     )
     args = parser.parse_args()
 
@@ -119,7 +119,7 @@ def main() -> int:
         return 2
 
     package = args.analysis.resolve().parent
-    root = args.root.resolve() if args.root else package.parent.parent
+    root = args.root.resolve() if args.root else package.parents[2] if len(package.parents) > 2 else package
     verdict, rounds = parse(lines)
     violations: dict[str, list[dict]] = {rule: [] for rule in RULES}
 
@@ -191,7 +191,7 @@ def main() -> int:
                     bad(R_LOCATIONS, row["line"], row["text"], f"「{part}」要以 `檔案` 開頭,寫成 `檔案` § 錨點")
                     continue
                 relative = path.group(1).rstrip("/")
-                base = root if relative.split("/")[0] == "constitution" else package
+                base = root if relative.split("/")[0] in ("constitution", "specs") else package
                 if not (base / relative).exists():
                     bad(R_LOCATIONS, row["line"], row["text"], f"找不到 {relative}(以 {base} 為起點);檔名寫錯,或這份產出物不存在")
             severity[item] = level

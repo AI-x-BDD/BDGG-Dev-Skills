@@ -5,7 +5,9 @@
 """估計一份以 Feature File 為單位的 tasks.md 的工時:每個 phase、每個故事、每個 Endpoint 的加總與車道的關鍵路徑,並和 spec.md 的時間預算比較。
 
 計算方式:
-  Scenario 數   Feature File phase 是標題那個檔以官方 Gherkin parser 編譯出的 Scenario 數,扣掉帶 @人工 的;
+  Scenario 數   Feature File phase 是標題那個檔以官方 Gherkin parser 編譯出、這次範圍的 Scenario 數,扣掉帶 @人工 的:
+                Plan 的 truth-changes.md 登記成「(整個檔)」ADD 的檔與 acceptance 的檔算整個檔,
+                既有的檔只算帶這次 plan 前綴標籤(@<前綴>-)的 Scenario;phase 裡的每個 🗑 移除任務另算 1;
                 其他 phase(Setup、NFR 重構、全域測試區)的每個任務算 1
   延後          描述開頭(步驟標記之後)是 ⏸ 的未勾任務是延後的;phase 的任務全部延後時整個 phase 不算
   單價          前一次迭代完成報告裡「每 Scenario Z 分」的 Z
@@ -15,7 +17,7 @@
   加總          依 phase 的 **Story**(跨故事的 phase 自成一列,例如 US1、US2)與 **Endpoint** 加總
   關鍵路徑      同一個 Endpoint 的 phase 依編號串行;寫了「依賴」的等那個 Feature File 的 phase;
                 Setup 最先;跨端點、NFR 重構與全域測試區等前面所有 phase;最晚做完的時間就是關鍵路徑
-  時間預算      spec.md 表頭 `**時間預算**` 的小時數;寫「不設」或沒有這一行時不比較;
+  時間預算      Plan 的 spec.md 表頭 `**時間預算**` 的小時數;寫「不設」或沒有這一行時不比較;
                 預算含規劃,比較的是「--elapsed-minutes + 關鍵路徑」
 沒有單價或缺某個 Endpoint 的測試時間時,只列 Scenario 數並寫出缺什麼。
 結果以 Markdown 寫到 stdout;參數或輸入檔有錯時 exit code 是 2。
@@ -32,7 +34,10 @@ from gherkin.pickles.compiler import Compiler
 PHASE_HEADING = re.compile(r"^## Phase (\d+):\s*(.*)$")
 FEATURE_TITLE = re.compile(r"^`features/([^`]+\.feature)`$")
 TASK_LINE = re.compile(r"^- \[([ xX])\] T\d{3}[a-z]?\b\s*((?:\[[^\]]*\]\s*)*)(.*)$")
-STEP_MARK = re.compile(r"^(?:🔴|🟢|🔵|📏)[^::]*[::]\s*")
+STEP_MARK = re.compile(r"^(?:🔴|🟢|🔵|📏|🗑)[^::]*[::]\s*")
+REMOVE = "🗑"
+TRUTH = "specs/truth"
+WHOLE_ADD = re.compile(r"^\|\s*`?(features/[^`|]+\.feature)`?\s*\|\s*(整個檔)\s*\|\s*ADD\s*\|")
 FIELD = re.compile(r"^- \*\*(Endpoint|依賴|Story)\*\*\s*[::]\s*(.*)$")
 CHECKPOINT = re.compile(r"^\*\*Checkpoint\*\*")
 UNIT_PRICE = re.compile(r"每\s*Scenario\s*(\d+(?:\.\d+)?)\s*分")
@@ -58,9 +63,9 @@ def endpoint_name(text: str) -> str:
     return re.split(r"[((]", text, maxsplit=1)[0].strip()
 
 
-def scenario_count(path: Path) -> int:
-    """回傳一個 Feature File 以官方 parser 編譯出的 Scenario 數,扣掉繼承後帶 @人工 的。"""
-    text = read_text(path, "--features")
+def scenario_count(path: Path, marker: str | None) -> int:
+    """回傳一個 Feature File 以官方 parser 編譯出的 Scenario 數,扣掉繼承後帶 @人工 的;marker 有給時只算帶這個前綴標籤的 Scenario。"""
+    text = read_text(path, "--plan / --repo")
     try:
         document = Parser().parse(text)
         document["uri"] = str(path)
@@ -68,7 +73,8 @@ def scenario_count(path: Path) -> int:
     except Exception as error:  # gherkin 的語法錯誤種類很多,一律當成解析不了
         print(f"錯誤: {path} 無法用官方 Gherkin parser 解析:{error}。請先回 dsl-refine 修好這個檔再執行。", file=sys.stderr)
         sys.exit(2)
-    return sum(1 for pickle in pickles if not any(tag["name"] == MANUAL for tag in pickle.get("tags", [])))
+    names = [[tag["name"] for tag in pickle.get("tags", [])] for pickle in pickles]
+    return sum(1 for tags in names if MANUAL not in tags and (marker is None or any(tag.startswith(marker) for tag in tags)))
 
 
 def phase_kind(title: str) -> str:
@@ -83,7 +89,7 @@ def phase_kind(title: str) -> str:
 
 
 def read_phases(text: str) -> list[dict]:
-    """回傳每個 phase 的編號、標題、種類、Feature File、Endpoint、Story、依賴、任務數(扣掉 ⏸)、延後數與有沒有 Checkpoint。"""
+    """回傳每個 phase 的編號、標題、種類、Feature File、Endpoint、Story、依賴、任務數(扣掉 ⏸)、其中 🗑 移除與其他任務各幾個、延後數與有沒有 Checkpoint。"""
     phases: list[dict | None] = []
     for line in text.splitlines():
         heading = PHASE_HEADING.match(line)
@@ -92,7 +98,7 @@ def read_phases(text: str) -> list[dict]:
             feature = FEATURE_TITLE.match(title)
             phases.append({"number": int(heading.group(1)), "title": title, "kind": phase_kind(title),
                            "feature": feature.group(1) if feature else None, "endpoint": "", "story": "",
-                           "depends": [], "tasks": 0, "paused": 0, "checkpoint": False})
+                           "depends": [], "tasks": 0, "paused": 0, "removes": 0, "bdd": 0, "checkpoint": False})
             continue
         if line.startswith("## "):
             phases.append(None)
@@ -108,6 +114,7 @@ def read_phases(text: str) -> list[dict]:
                 phase["paused"] += 1
             else:
                 phase["tasks"] += 1
+                phase["removes" if task.group(3).lstrip().startswith(REMOVE) else "bdd"] += 1
         elif field:
             name, value = field.groups()
             if name == "Endpoint":
@@ -187,30 +194,51 @@ def fmt(minutes: float) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tasks", required=True, type=Path, help="要估時的 tasks.md 的路徑")
-    parser.add_argument("--features", required=True, type=Path, help="features/ 資料夾的路徑;用來數每個 Feature File phase 的 Scenario 數")
+    parser.add_argument("--plan", required=True, type=Path, help="Plan 資料夾的路徑(spec.md、truth-changes.md 所在的資料夾);讀 spec.md 的時間預算、truth-changes.md 與 features/acceptance/")
+    parser.add_argument("--repo", type=Path, help="專案根目錄(底下有 specs/truth);用來數端點 Feature File 這次範圍的 Scenario 數,省略時用 Plan 資料夾往上三層")
     parser.add_argument("--previous-report", type=Path, help="前一次迭代的完成報告路徑;讀「每 Scenario Z 分」當單價,省略時只列 Scenario 數")
     parser.add_argument("--endpoint-test-minutes", action="append", default=[], help="一個 Endpoint 的完成條件跑一次要幾分鐘,寫成 `<Endpoint 名稱或 E 編號>=<分鐘>`(例如 `E2=1.5`、`跨端點=2`);每個 Endpoint 給一次")
     parser.add_argument("--full-test-minutes", type=float, default=0.0, help="〈端點〉表每一列都跑一次要幾分鐘;每個寫了 Checkpoint 的 phase 加一次,省略時是 0")
-    parser.add_argument("--spec", type=Path, help="spec.md 的路徑;讀表頭的 **時間預算**,省略時不和預算比較")
     parser.add_argument("--elapsed-minutes", type=float, default=0.0, help="這次迭代已用掉的分鐘數(specify 到 tasks 的規劃時間);時間預算含規劃,比較時要加上,省略時是 0")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
 
-    if not args.features.is_dir():
-        print(f"錯誤: 找不到 {args.features}。--features 要給 features/ 資料夾的路徑。", file=sys.stderr)
+    if not (args.plan / "spec.md").is_file():
+        print(f"錯誤: {args.plan} 底下沒有 spec.md。--plan 要給 Plan 資料夾(spec.md 所在的資料夾),例如 specs/plans/004-chat-after-start。", file=sys.stderr)
         return 2
+    plan = args.plan.resolve()
+    repo = args.repo.resolve() if args.repo else plan.parents[2] if len(plan.parents) > 2 else plan
+    truth = repo / TRUTH
+    numbered = re.match(r"\d+", plan.name)
+    if not numbered:
+        print(f"錯誤: Plan 資料夾的名稱「{plan.name}」不是以編號開頭(例如 004-chat-after-start),無法得知 Truth 標籤的 plan 前綴。--plan 要給 specify 建立的 Plan 資料夾。", file=sys.stderr)
+        return 2
+    marker = f"@{numbered.group(0)}-"
+    whole_added = {m.group(1) for line in read_text(plan / "truth-changes.md", "--plan").splitlines() if (m := WHOLE_ADD.match(line.strip()))}
     phases = read_phases(read_text(args.tasks, "--tasks"))
     if not phases:
         print(f"錯誤: {args.tasks} 裡沒有任何 `## Phase N:` 標題。--tasks 要給 /tasks 產出的 tasks.md。", file=sys.stderr)
         return 2
-    missing = [p["feature"] for p in phases if p["feature"] and not (args.features / p["feature"]).is_file()]
+
+    def feature_path(feature: str) -> Path:
+        return plan / "features" / feature if feature.startswith("acceptance/") else truth / "features" / feature
+
+    missing = [p["feature"] for p in phases if p["feature"] and p["bdd"] and not feature_path(p["feature"]).is_file()]
     if missing:
-        print(f"錯誤: tasks.md 的 phase 指到 {args.features} 裡沒有的 Feature File:{'、'.join(missing)}。--features 要給這份 tasks.md 的 features/ 資料夾。", file=sys.stderr)
+        print(f"錯誤: tasks.md 的 phase 排了 🔴🟢🔵,但找不到它的 Feature File:{'、'.join(missing)}(端點的檔在 {truth / 'features'},acceptance 的檔在 {plan / 'features' / 'acceptance'})。"
+              "確認 --plan 與 --repo;整個檔被刪的 phase 只排 🗑 移除。", file=sys.stderr)
         return 2
     for phase in phases:
-        phase["scenarios"] = 0 if phase["skipped"] else scenario_count(args.features / phase["feature"]) if phase["feature"] else phase["tasks"]
+        if phase["skipped"]:
+            phase["scenarios"] = 0
+        elif phase["feature"]:
+            whole = phase["feature"].startswith("acceptance/") or f"features/{phase['feature']}" in whole_added
+            counted = scenario_count(feature_path(phase["feature"]), None if whole else marker) if phase["bdd"] else 0
+            phase["scenarios"] = counted + phase["removes"]
+        else:
+            phase["scenarios"] = phase["tasks"]
 
     price: float | None = None
     if args.previous_report:
@@ -252,7 +280,7 @@ def main() -> int:
     elif price is None:
         out.append(f"- 單價:`{args.previous_report}` 裡沒有「每 Scenario Z 分」")
     else:
-        out.append(f"- 單價:每 Scenario {price:g} 分(`{args.previous_report}`);Setup、NFR 重構與全域測試區的每個任務算 1 個 Scenario")
+        out.append(f"- 單價:每 Scenario {price:g} 分(`{args.previous_report}`);🗑 移除與 Setup、NFR 重構、全域測試區的每個任務算 1 個 Scenario")
     if lacking:
         out.append(f"- 測試時間:缺 {'、'.join(lacking)} 的 --endpoint-test-minutes")
     else:
@@ -265,11 +293,9 @@ def main() -> int:
         reasons = ("沒有前一次的單價," if price is None else "") + ("缺 Endpoint 的測試時間," if lacking else "")
         out.append(f"- 估時:{reasons}無法估時")
 
-    budget_raw, budget_hours = read_budget_hours(read_text(args.spec, "--spec")) if args.spec else (None, None)
-    if not args.spec:
-        out.append("- 時間預算:沒有給 --spec")
-    elif budget_raw is None:
-        out.append(f"- 時間預算:`{args.spec}` 的表頭沒有 `**時間預算**`")
+    budget_raw, budget_hours = read_budget_hours(read_text(plan / "spec.md", "--plan"))
+    if budget_raw is None:
+        out.append(f"- 時間預算:`{args.plan / 'spec.md'}` 的表頭沒有 `**時間預算**`")
     elif budget_hours is None:
         out.append(f"- 時間預算:{budget_raw}(不比較)")
     elif not can_estimate:

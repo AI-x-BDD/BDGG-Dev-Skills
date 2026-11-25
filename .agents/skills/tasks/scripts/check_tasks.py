@@ -4,39 +4,53 @@
 # ///
 """檢查一份以 Feature File 為單位的 tasks.md:錨點、介面覆蓋、Feature File 與 phase、〈端點〉表、依賴、NFR 判斷表與量測。
 
+這次迭代要排哪些 Feature File,以 Plan 的 truth-changes.md(這次對 specs/truth 的變更清單)為準,加上 Plan 的 features/acceptance/;
+Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是別次迭代的,不檢查。清單本身對不對得上 git 由 check_truth_changes.py 檢查。
+
 檢查項目:
   任務編號        T 編號依數字排序後從 T001 起不跳號、不重複,檔案裡的先後不限;一般任務可以拆成帶小寫字尾的子任務
                   (T003a、T003b),字尾從 a 起連續,拆了就不再同時寫不帶字尾的同號任務
   錨點            phase 層與任務層的每個 ⚙ 與 📎 都寫成 `檔案` § 錨點
-  ⚙ 錨點存在      ⚙ 指到的規格檔在 spec package 裡,錨點在那個檔裡找得到;`§ 全檔` 代表整個檔
-  📎 編號存在     📎 引用 spec.md 的 FR / NFR / SC、research.md 的 R、plan.md 的 Q 時,這些編號找得到
+  ⚙ 錨點存在      ⚙ 指到的規格檔找得到:Truth 的檔寫成從專案根目錄起的路徑(`specs/truth/contracts/…`、`specs/truth/data/…`),
+                  Plan 的檔寫成相對於 Plan 資料夾的路徑(`ui/…`、`deploy/…`);錨點在那個檔裡找得到,
+                  或是清單在那個檔登記的元素(被刪掉的元素已經不在檔裡);`§ 全檔` 代表整個檔
+  📎 編號存在     📎 引用 spec.md 的 FR / NFR / SC / CH、research.md 的 R、plan.md 的 Q 時,這些編號找得到
   介面覆蓋        必須覆蓋的元素都出現在某個 phase 或任務的 ⚙(`§ 全檔` 不算);必須覆蓋的元素與 list_elements.py 同一套規則:
-                  合約的 AsyncAPI operation 與 OpenAPI path + method、DBML Table、compose services、反向代理 location,
-                  加上 features/ 各 dsl.md「介面來源」表來源是「正式」的列點名、在規格檔裡找得到的元素
+                  清單裡 Truth 檔在 contracts/ 或 data/ 的每一列(ADD、MODIFY、DELETE),Plan 的 compose services、反向代理 location,
+                  加上各 dsl.md「介面來源」表來源是「正式」的列點名、在這次 Plan 的原型(ui/)裡找得到的元素
   SC、NFR 量測    spec.md 每一條 SC、NFR,要嘛有 📏 任務的 🧪 指到它,要嘛寫在全域測試區的「**不排量測的 SC、NFR**」那一行
-  步驟標記        任務列不寫 [US1]、[G]、[P] 這類標籤;Feature File phase 只放 🔴 /bdd Red、🟢 /bdd Green、🔵 /bdd Refactor,
+  步驟標記        任務列不寫 [US1]、[G]、[P] 這類標籤;Feature File phase 只放 🔴 /bdd Red、🟢 /bdd Green、🔵 /bdd Refactor、🗑 移除,
                   🔵 NFR 重構只在 NFR 重構 phase,📏 量測只在全域測試區,不標步驟的只在 Setup
   🧪 引用         只有 📏 任務有 🧪,寫成 `spec.md` § SC-編號 / NFR-編號,而且找得到;其他任務不寫 🧪
-  紅綠寫出檔案    🔴 以反引號寫出 Step Definition 檔(路徑含 step),🟢 以反引號寫出實作檔
+  紅綠寫出檔案    🔴 以反引號寫出 Step Definition 檔(路徑含 step),🟢 以反引號寫出實作檔,🗑 以反引號寫出要刪的檔
   Feature File 與 phase
-                  features/ 每個有可自動執行 Scenario 的 .feature 恰好一個 phase,標題是 `features/<端點>/<檔名>.feature`;
-                  整檔的 Scenario 都帶 @人工 的檔不排 phase;phase 編號照位置從 1 起連號;
+                  清單裡有列的每個 Feature File(寫成清單「Truth 檔」欄的 `features/<端點>/<檔名>.feature`)與
+                  Plan 的 `features/acceptance/<檔名>.feature` 恰好一個 phase;清單沒有登記的 Truth Feature File 不排 phase;
+                  這次範圍的 Scenario 都帶 @人工、又沒有 DELETE 的檔不排 phase;phase 編號照位置從 1 起連號;
                   先後是 Setup、端點的 Feature File、acceptance 的 Feature File、NFR 重構、全域測試區
-  三個任務        每個 Feature File phase 是一組以上的 🔴、🟢、🔵,同一組的編號連續、不帶字尾
-  phase 欄位      Feature File phase 都有 Endpoint、Story、Runner、⚙、📎;Endpoint 是〈端點〉表的一列,
-                  而且那一列的 `features/` 資料夾就是這個檔的資料夾;Story 的故事在 spec.md 裡,涵蓋檔裡 @US<n>- 的故事;
-                  Runner 是〈端點〉表「本功能」的指令接上這個檔的路徑(可以不寫 .feature)
-  〈端點〉表      `## 端點` 在第一個 phase 之前,features/ 每個要排 phase 的資料夾一列;名稱對得上 plan.md〈端點盤點〉的 E 編號與名稱,
-                  acceptance 寫「跨端點」;「本功能」以 `specs/<功能>/features/<資料夾>` 結尾並帶 `--tags "not @人工"`,
-                  「先前功能的回歸」不排除 @人工,沒有時寫「無」
-  依賴            依賴寫的 Feature File 存在、有自己的 phase、在另一個 Endpoint,後面括號寫原因;跨端點的 phase 不寫依賴;
+  三個任務        有這次範圍 Scenario 的 Feature File phase 是一組以上的 🔴、🟢、🔵,同一組的編號連續、不帶字尾;
+                  只有 DELETE 的 phase 不排 🔴🟢🔵
+  移除任務        清單在這個檔有 DELETE(Rule 或整個檔)的 phase 至少一個 🗑 移除;沒有 DELETE 的 phase 不寫 🗑
+  範圍            端點的 Feature File phase 寫 **範圍**,照抄清單在這個檔的每一列「動作 元素」,不多不少;acceptance 的 phase 不寫
+  phase 欄位      Feature File phase 都有 Endpoint、Story、Runner、⚙、📎(只有 DELETE 的 phase 可以不寫 Story 與 ⚙,整個檔被刪的不寫 Runner);
+                  Endpoint 是〈端點〉表的一列,而且那一列的 `features/` 資料夾就是這個檔的資料夾;Story 的故事在 spec.md 裡,
+                  涵蓋檔裡帶這次 plan 前綴的 @<前綴>-US<n>- 的故事;Runner 是〈端點〉表「資料夾 Runner」的指令接上這個檔的路徑(可以不寫 .feature)
+  〈端點〉表      `## 端點` 在第一個 phase 之前,每個要排 phase 的資料夾一列;名稱對得上 plan.md〈端點盤點〉的 E 編號與名稱,
+                  acceptance 寫「跨端點」;「資料夾 Runner」帶 `--tags "not @人工"`,端點以 `specs/truth/features/<資料夾>` 結尾、
+                  acceptance 以 `<Plan 資料夾>/features/acceptance` 結尾;「回歸」不排除 @人工,端點都要寫,acceptance 寫「無」
+  依賴            依賴寫的 Feature File 在這次的範圍裡、有自己的 phase、在另一個 Endpoint,後面括號寫原因;跨端點的 phase 不寫依賴;
                   依賴加上同一個 Endpoint 依編號串行的先後,沒有循環
   NFR 判斷表      spec.md 有 NFR 時有 `## Phase N: NFR 重構`,判斷表每條 NFR 一列、判斷有寫;任務欄的任務都是 🔵 NFR 重構,
                   每個 🔵 NFR 重構任務都在表上,它的 📎 指到那一列的 NFR
   Checkpoint      端點的 Feature File phase 不寫 **Checkpoint**;跨端點、NFR 重構與全域測試區的 phase 都寫
-  📎 涵蓋 tag 行  Feature File phase 的 📎 涵蓋那個檔 tag 行的每一個 @FR-、@NFR-、@SC-
+  📎 涵蓋         Feature File phase 的 📎 涵蓋那個檔帶這次 plan 前綴的 tag(@<前綴>-FR-、@<前綴>-NFR-、@<前綴>-SC-;acceptance 不帶前綴,另有 @CH-)
+                  與清單在這個檔每一列依據的 CH、FR、NFR、SC
+  dsl.md 的變更   清單裡 `features/<端點>/dsl.md` 的 MODIFY 與 DELETE,都寫在同一個端點某個 phase 的 📎
+                  (`specs/truth/features/<端點>/dsl.md` § 清單的元素原文)
 結果以 JSON 寫到 stdout(含 element_phases:元素 → 列了它的 phase;lanes:Endpoint → phase;depends:phase → 依賴;
-manual_only_files:整檔 @人工、不排 phase 的檔);有任何一項不過時 exit code 是 1,輸入有錯時是 2。
+manual_only_files:這次範圍整個 @人工、不排 phase 的檔;feature_files:每個檔的 scope(whole 整個檔、partial 只有這次改的 Rule、
+deleted 整個檔被刪)、pickles 與 manual(整個檔,Runner 跑得到的是 pickles - manual)、scope_pickles 與 scope_manual(這次範圍)、
+deletes(DELETE 的列數));有任何一項不過時 exit code 是 1,輸入有錯時是 2。
 """
 
 import argparse
@@ -61,18 +75,18 @@ DOCKER_INSTRUCTION = re.compile(r"^\s*([A-Z]+)\s", re.MULTILINE)
 
 TASK_LINE = re.compile(r"^- \[[ xX]\] T(\d{3}[a-z]?)\b(.*)$")
 LEADING_TAGS = re.compile(r"^\s*((?:\[[^\]]*\]\s*)+)")
-STEP = re.compile(r"^\s*(🔴 /bdd Red|🟢 /bdd Green|🔵 /bdd Refactor|🔵 NFR 重構|📏 量測)")
-STEP_NAMES = {"🔴 /bdd Red": "red", "🟢 /bdd Green": "green", "🔵 /bdd Refactor": "refactor", "🔵 NFR 重構": "nfr", "📏 量測": "measure"}
+STEP = re.compile(r"^\s*(🔴 /bdd Red|🟢 /bdd Green|🔵 /bdd Refactor|🗑 移除|🔵 NFR 重構|📏 量測)")
+STEP_NAMES = {"🔴 /bdd Red": "red", "🟢 /bdd Green": "green", "🔵 /bdd Refactor": "refactor", "🗑 移除": "remove", "🔵 NFR 重構": "nfr", "📏 量測": "measure"}
 TASK_SUB = re.compile(r"^\s+- (⚙|📎|🧪) (.*)$")
 PHASE_SUB = re.compile(r"^- (⚙|📎) (.*)$")
-PHASE_FIELD = re.compile(r"^- \*\*(Endpoint|依賴|Story|Runner|不排量測的 SC、NFR)\*\*\s*[::]\s*(.*)$")
+PHASE_FIELD = re.compile(r"^- \*\*(Endpoint|範圍|依賴|Story|Runner|不排量測的 SC、NFR)\*\*\s*[::]\s*(.*)$")
 PHASE_HEADING = re.compile(r"^## Phase (\d+):\s*(.*)$")
 FEATURE_TITLE = re.compile(r"^`(features/[^`]+\.feature)`$")
 CHECKPOINT = re.compile(r"^\*\*Checkpoint\*\*")
 TABLE_ROW = re.compile(r"^\|(.*)\|\s*$")
 REFERENCE = re.compile(r"^`([^`]+)`\s*§\s*(.+)$")
 TASK_ID = re.compile(r"T(\d{3}[a-z]?)(?![A-Za-z0-9])")
-SPEC_ID = re.compile(r"\b((?:FR|NFR|SC)-\d{3})\b")
+SPEC_ID = re.compile(r"\b((?:FR|NFR|SC|CH)-\d{3})\b")
 MEASURE_ID = re.compile(r"\b((?:SC|NFR)-\d{3})\b")
 RESEARCH_ID = re.compile(r"\bR(\d+)\b")
 PLAN_ID = re.compile(r"\bQ(\d+)\b")
@@ -80,6 +94,13 @@ STORY_ID = re.compile(r"US(\d+)")
 TAG_TOKEN = re.compile(r"@(\S+)")
 BACKTICK = re.compile(r"`([^`]+)`")
 MANUAL = "@人工"
+TRUTH = "specs/truth"
+ACCEPTANCE = "features/acceptance/"
+WHOLE_FILE = "(整個檔)"
+ACTIONS = ["ADD", "MODIFY", "DELETE"]
+CHANGE_COLUMNS = ["Truth 檔", "元素", "動作", "登記者", "依據"]
+SCOPE_ITEM = re.compile(r"(?:^|[;;]\s*)(ADD|MODIFY|DELETE) ")
+DSL_PATH = re.compile(r"^features/([^/]+)/dsl\.md$")
 OPEN = "(("
 CLOSE = "))"
 
@@ -91,17 +112,20 @@ C_COVER = "必須覆蓋的介面元素都出現在某個 phase 或任務的 ⚙"
 C_SC = "每條 SC、NFR 都有 📏 量測,或寫在「不排量測的 SC、NFR」"
 C_STEP = "任務列不寫標籤,每種步驟只在它所屬的 phase"
 C_FLASK = "只有 📏 有 🧪,引用的 SC、NFR 都在 spec.md 裡"
-C_GREEN_FILE = "🔴 寫出 Step Definition 檔,🟢 寫出實作檔"
-C_FEATURE_PHASE = "每個 Feature File 恰好一個 phase,phase 的先後對"
-C_TRIPLE = "每個 Feature File phase 是一組以上連號的 🔴、🟢、🔵"
+C_GREEN_FILE = "🔴 寫出 Step Definition 檔,🟢 寫出實作檔,🗑 寫出要刪的檔"
+C_FEATURE_PHASE = "變更清單與 acceptance 的每個 Feature File 恰好一個 phase,phase 的先後對"
+C_TRIPLE = "有這次範圍 Scenario 的 Feature File phase 是一組以上連號的 🔴、🟢、🔵"
+C_REMOVE = "清單裡 DELETE 的 Rule 與整個檔都有 🗑 移除任務"
+C_SCOPE = "端點的 Feature File phase 的範圍照抄變更清單"
 C_FIELDS = "Feature File phase 都寫了 Endpoint、Story、Runner、⚙、📎,而且對得上"
 C_ENDPOINT_TABLE = "〈端點〉表每個資料夾一列,名稱與指令對得上"
 C_DEPEND = "依賴的 Feature File 存在、有 phase、在另一個 Endpoint,沒有循環"
 C_NFR = "NFR 判斷表涵蓋每條 NFR,任務都是 🔵 NFR 重構"
 C_CHECKPOINT = "只有跨端點、NFR 重構與全域測試區寫 Checkpoint"
-C_CLIP_TAGS = "Feature File phase 的 📎 涵蓋 tag 行的 FR、NFR、SC"
+C_CLIP_TAGS = "Feature File phase 的 📎 涵蓋這次的 tag 與清單依據的 CH、FR、NFR、SC"
+C_DSL = "dsl.md 的 MODIFY 與 DELETE 都寫在同一個端點某個 phase 的 📎"
 CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_SC, C_STEP, C_FLASK, C_GREEN_FILE, C_FEATURE_PHASE,
-          C_TRIPLE, C_FIELDS, C_ENDPOINT_TABLE, C_DEPEND, C_NFR, C_CHECKPOINT, C_CLIP_TAGS]
+          C_TRIPLE, C_REMOVE, C_SCOPE, C_FIELDS, C_ENDPOINT_TABLE, C_DEPEND, C_NFR, C_CHECKPOINT, C_CLIP_TAGS, C_DSL]
 
 
 def read_text(path: Path) -> str:
@@ -135,38 +159,96 @@ def table_name(table) -> str:
     return table.name if table.schema == "public" else f"{table.schema}.{table.name}"
 
 
-def read_features(features: Path) -> dict[str, dict]:
-    """回傳 features/ 每個 .feature(寫成 features/<資料夾>/<檔名>.feature)的資料:folder 是第一層資料夾,inner 是資料夾以下的路徑,
-    pickles 是官方 parser 編譯出的 Scenario 數,manual 是其中繼承後帶 @人工 的數目,
-    tag_ids 是 tag 行的 FR、NFR、SC 編號,stories 是 tag 行 @US<n>- 的故事編號。"""
-    result: dict[str, dict] = {}
-    for path in sorted(features.rglob("*.feature")):
-        relative = path.relative_to(features)
-        text = read_text(path)
-        try:
-            document = Parser().parse(text)
-            document["uri"] = str(path)
-            pickles = Compiler().compile(document)
-        except Exception as error:  # gherkin 的語法錯誤種類很多,一律當成解析不了
-            print(f"錯誤: {path} 無法用官方 Gherkin parser 解析:{error}。請先回 dsl-refine 修好這個檔再執行。", file=sys.stderr)
+def read_changes(plan: Path) -> list[dict]:
+    """回傳 Plan 的 truth-changes.md 每一列:path(相對於 specs/truth)、element、action、owner、basis(依據的編號)。
+    列的格式與 git 的比對由 check_truth_changes.py 負責;這裡遇到看不懂的列就停下來。"""
+    path = plan / "truth-changes.md"
+    if not path.is_file():
+        print(f"錯誤: 找不到 {path}。--plan 要給 Plan 資料夾(裡面有 spec.md 與 truth-changes.md);truth-changes.md 由 specify 建立。", file=sys.stderr)
+        sys.exit(2)
+    rows: list[dict] = []
+    for number, line in enumerate(read_text(path).splitlines(), start=1):
+        if not line.strip().startswith("|"):
+            continue
+        cells = table_cells(line)
+        if not cells or cells == CHANGE_COLUMNS:
+            continue
+        if len(cells) != len(CHANGE_COLUMNS) or cells[2] not in ACTIONS:
+            print(f"錯誤: {path} 第 {number} 行不是「{'、'.join(CHANGE_COLUMNS)}」五欄、動作是 {'、'.join(ACTIONS)} 之一的列:{line.strip()}。"
+                  "請先跑 check_truth_changes.py,照它的結果回上游修好清單再執行。", file=sys.stderr)
             sys.exit(2)
-        manual = sum(1 for pickle in pickles if any(tag["name"] == MANUAL for tag in pickle.get("tags", [])))
-        tag_ids: set[str] = set()
-        stories: set[str] = set()
-        for line in text.splitlines():
-            if line.strip().startswith("@"):
-                for tag in TAG_TOKEN.findall(line):
-                    if re.fullmatch(r"(?:FR|NFR|SC)-\d{3}", tag):
-                        tag_ids.add(tag)
-                    story = re.fullmatch(r"US(\d+)-.+", tag)
-                    if story:
-                        stories.add(story.group(1))
-        nested = len(relative.parts) > 1
-        result["features/" + relative.as_posix()] = {
-            "folder": relative.parts[0] if nested else "",
-            "inner": Path(*relative.parts[1:]).as_posix() if nested else relative.as_posix(),
-            "pickles": len(pickles), "manual": manual, "tag_ids": tag_ids, "stories": stories,
-        }
+        rows.append({"line": number, "path": cells[0].strip("`"), "element": cells[1], "action": cells[2], "owner": cells[3],
+                     "basis": [part.strip() for part in cells[4].split("、")]})
+    return rows
+
+
+def read_feature(path: Path, prefix: str, whole: bool) -> dict:
+    """回傳一個 .feature 的資料:pickles 是官方 parser 編譯出的 Scenario 數,manual 是其中繼承後帶 @人工 的數目(Runner 跑整個檔,跑得到的是兩者相減);
+    scope_pickles、scope_manual 是這次範圍的:whole 為真時是整個檔,否則只算帶 @<prefix>- 標籤的 Scenario;
+    tag_ids 是 tag 行這次迭代的 FR、NFR、SC、CH 編號(去掉 plan 前綴),stories 是 @<prefix>-US<n>- 的故事編號(acceptance 的標籤不帶前綴,也認)。"""
+    text = read_text(path)
+    try:
+        document = Parser().parse(text)
+        document["uri"] = str(path)
+        pickles = Compiler().compile(document)
+    except Exception as error:  # gherkin 的語法錯誤種類很多,一律當成解析不了
+        print(f"錯誤: {path} 無法用官方 Gherkin parser 解析:{error}。請先回 dsl-refine 修好這個檔再執行。", file=sys.stderr)
+        sys.exit(2)
+    marker = f"@{prefix}-"
+    names = [[tag["name"] for tag in pickle.get("tags", [])] for pickle in pickles]
+    scoped = [tags for tags in names if whole or any(tag.startswith(marker) for tag in tags)]
+    tag_ids: set[str] = set()
+    stories: set[str] = set()
+    for line in text.splitlines():
+        if line.strip().startswith("@"):
+            for tag in TAG_TOKEN.findall(line):
+                item = re.fullmatch(rf"(?:{prefix}-)?((?:FR|NFR|SC|CH)-\d{{3}})", tag)
+                if item:
+                    tag_ids.add(item.group(1))
+                story = re.fullmatch(rf"(?:{prefix}-)?US(\d+)-.+", tag)
+                if story:
+                    stories.add(story.group(1))
+    return {
+        "pickles": len(pickles), "manual": sum(1 for tags in names if MANUAL in tags),
+        "scope_pickles": len(scoped), "scope_manual": sum(1 for tags in scoped if MANUAL in tags),
+        "tag_ids": tag_ids, "stories": stories,
+    }
+
+
+def read_features(plan: Path, truth: Path, prefix: str, changes: list[dict]) -> dict[str, dict]:
+    """回傳這次迭代範圍內的 Feature File:清單「Truth 檔」欄是 features/<端點>/<檔名>.feature 的(在 specs/truth 底下),
+    加上 Plan 的 features/acceptance/ 底下的每個 .feature。每個檔多帶 folder、inner、rows(清單在這個檔的列)、
+    scope(whole、partial 或 deleted)與 deletes(DELETE 的列)。"""
+    result: dict[str, dict] = {}
+    grouped: dict[str, list[dict]] = {}
+    for row in changes:
+        if row["path"].startswith("features/") and row["path"].endswith(".feature"):
+            grouped.setdefault(row["path"], []).append(row)
+    for name, rows in sorted(grouped.items()):
+        relative = Path(name).relative_to("features")
+        deleted = any(r["action"] == "DELETE" and r["element"] == WHOLE_FILE for r in rows)
+        whole = any(r["action"] == "ADD" and r["element"] == WHOLE_FILE for r in rows)
+        path = truth / name
+        if deleted:
+            data = {"pickles": 0, "manual": 0, "scope_pickles": 0, "scope_manual": 0, "tag_ids": set(), "stories": set()}
+        elif not path.is_file():
+            print(f"錯誤: 清單登記了 `{name}`,但 {path} 不存在,清單也沒有它「{WHOLE_FILE}」的 DELETE。"
+                  "請先跑 check_truth_changes.py,照它的結果回 dsl-refine 修好清單或 Truth 再執行。", file=sys.stderr)
+            sys.exit(2)
+        else:
+            data = read_feature(path, prefix, whole)
+        data.update({
+            "folder": relative.parts[0] if len(relative.parts) > 1 else "",
+            "inner": Path(*relative.parts[1:]).as_posix() if len(relative.parts) > 1 else relative.as_posix(),
+            "rows": rows, "scope": "deleted" if deleted else "whole" if whole else "partial",
+            "deletes": [r for r in rows if r["action"] == "DELETE"],
+        })
+        result[name] = data
+    acceptance = plan / "features" / "acceptance"
+    for path in sorted(acceptance.rglob("*.feature")) if acceptance.is_dir() else []:
+        data = read_feature(path, prefix, True)
+        data.update({"folder": "acceptance", "inner": path.relative_to(acceptance).as_posix(), "rows": [], "scope": "whole", "deletes": []})
+        result[ACCEPTANCE + path.relative_to(acceptance).as_posix()] = data
     return result
 
 
@@ -194,28 +276,35 @@ def payload_schemas(node: object, document: dict, seen: set[str]) -> set[str]:
     return found
 
 
-def collect(package: Path) -> tuple[set[tuple[str, str]], dict[str, set[str]], dict[tuple[str, str], set[str]]]:
-    """回傳一定要覆蓋的 (檔案, 錨點)(dsl.md 點名的另外算)、每個規格檔可以當錨點的字串,以及每個 operation 的訊息 schema。"""
+def collect(plan: Path, truth: Path) -> tuple[set[tuple[str, str]], dict[str, set[str]], dict[tuple[str, str], set[str]]]:
+    """回傳一定要覆蓋的 (檔案, 錨點)(清單與 dsl.md 點名的另外算)、每個規格檔可以當錨點的字串,以及每個 operation 的訊息 schema。
+    檔案的寫法:specs/truth 底下的是 `specs/truth/<路徑>`,Plan 底下的是相對於 Plan 資料夾的路徑。"""
     required: set[tuple[str, str]] = set()
     anchors: dict[str, set[str]] = {}
     message_schemas: dict[tuple[str, str], set[str]] = {}
 
+    def display(path: Path) -> str:
+        if path.is_relative_to(truth):
+            return f"{TRUTH}/{path.relative_to(truth).as_posix()}"
+        return path.relative_to(plan).as_posix()
+
     def add(path: Path, anchor: str, must_cover: bool = False) -> None:
-        name = path.relative_to(package).as_posix()
+        name = display(path)
         anchors.setdefault(name, set()).add(anchor)
         if must_cover:
             required.add((name, anchor))
 
-    contracts = package / "contracts"
-    for path in sorted(contracts.glob("*.asyncapi.yaml")) + sorted(contracts.glob("*.asyncapi.yml")):
+    contracts = truth / "contracts"
+    for path in sorted(contracts.rglob("*.asyncapi.yaml")) + sorted(contracts.rglob("*.asyncapi.yml")):
         data = read_yaml(path)
-        anchors.setdefault(path.relative_to(package).as_posix(), set())
+        anchors.setdefault(display(path), set())
         for name, operation in (data.get("operations") or {}).items():
-            add(path, f"operations.{name}", True)
+            add(path, f"operations.{name}")
             schemas = payload_schemas((operation or {}).get("messages"), data, set())
-            message_schemas[(path.relative_to(package).as_posix(), f"operations.{name}")] = schemas
-        for name in (data.get("components") or {}).get("schemas") or {}:
-            add(path, f"components.schemas.{name}")
+            message_schemas[(display(path), f"operations.{name}")] = schemas
+        for kind in ("schemas", "messages"):
+            for name in (data.get("components") or {}).get(kind) or {}:
+                add(path, f"components.{kind}.{name}")
         for name, channel in (data.get("channels") or {}).items():
             add(path, f"channels.{name}")
             if isinstance(channel, dict) and "address" in channel:
@@ -225,29 +314,29 @@ def collect(package: Path) -> tuple[set[tuple[str, str]], dict[str, set[str]], d
         if isinstance(data.get("info"), dict) and "description" in data["info"]:
             add(path, "info.description")
 
-    for path in sorted(contracts.glob("*.openapi.yaml")) + sorted(contracts.glob("*.openapi.yml")):
+    for path in sorted(contracts.rglob("*.openapi.yaml")) + sorted(contracts.rglob("*.openapi.yml")):
         data = read_yaml(path)
-        anchors.setdefault(path.relative_to(package).as_posix(), set())
+        anchors.setdefault(display(path), set())
         for route, item in (data.get("paths") or {}).items():
             for method in item or {}:
                 if method.lower() in HTTP_METHODS:
-                    add(path, f"paths.{route}.{method.lower()}", True)
+                    add(path, f"paths.{route}.{method.lower()}")
         for name in (data.get("components") or {}).get("schemas") or {}:
             add(path, f"components.schemas.{name}")
         if "servers" in data:
             add(path, "servers")
 
-    for path in sorted(contracts.glob("*.dbml")):
-        anchors.setdefault(path.relative_to(package).as_posix(), set())
+    for path in sorted((truth / "data").rglob("*.dbml")):
+        anchors.setdefault(display(path), set())
         for table in read_dbml(path):
-            add(path, f"Table {table_name(table)}", True)
+            add(path, f"Table {table_name(table)}")
             for column in table.columns:
                 add(path, f"Table {table_name(table)}.{column.name}")
 
-    for folder in sorted(p for p in package.glob("prototype*") if p.is_dir()):
+    for folder in sorted(p for p in plan.glob("ui*") if p.is_dir()):
         for path in sorted(folder.glob("*.html")):
             text = read_text(path)
-            anchors.setdefault(path.relative_to(package).as_posix(), set())
+            anchors.setdefault(display(path), set())
             for state in DATA_STATE.findall(text):
                 add(path, f'[data-state="{state}"]')
             if DATA_STATE.search(text):
@@ -261,30 +350,30 @@ def collect(package: Path) -> tuple[set[tuple[str, str]], dict[str, set[str]], d
                 add(path, tag)
         for path in sorted(folder.glob("*.css")):
             text = read_text(path)
-            anchors.setdefault(path.relative_to(package).as_posix(), set())
+            anchors.setdefault(display(path), set())
             if re.search(r":root\s*\{", text):
                 add(path, ":root")
             for media in CSS_AT_MEDIA.findall(text):
                 add(path, " ".join(media.split()))
 
-    deploy = package / "deploy"
+    deploy = plan / "deploy"
     compose_names = {"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"}
     for path in sorted(p for p in deploy.rglob("*") if p.name in compose_names and p.is_file()):
-        anchors.setdefault(path.relative_to(package).as_posix(), set())
+        anchors.setdefault(display(path), set())
         for service, body in (read_yaml(path).get("services") or {}).items():
             add(path, f"services.{service}", True)
             for key in body or {}:
                 add(path, f"services.{service}.{key}")
     for path in sorted(deploy.rglob("*.conf")):
-        anchors.setdefault(path.relative_to(package).as_posix(), set())
+        anchors.setdefault(display(path), set())
         for location in NGINX_LOCATION.findall(read_text(path)):
             add(path, f"location {' '.join(location.split())}", True)
     for path in sorted(deploy.rglob("Dockerfile*")):
-        anchors.setdefault(path.relative_to(package).as_posix(), set())
+        anchors.setdefault(display(path), set())
         for instruction in DOCKER_INSTRUCTION.findall(read_text(path)):
             add(path, instruction)
     for path in sorted(deploy.rglob(".env*")):
-        anchors.setdefault(path.relative_to(package).as_posix(), set())
+        anchors.setdefault(display(path), set())
     return required, anchors, message_schemas
 
 
@@ -314,15 +403,15 @@ def named_anchor(anchor: str) -> bool:
 
 
 def resolve_spec_path(token: str, anchors: dict[str, set[str]], package_name: str, previous: str | None) -> str | None:
-    """把 dsl.md 依據欄的路徑(`specs/<功能>/prototype/room.html`,或接在後面只寫檔名的 `game.html`)對到 spec package 裡的規格檔;
-    指到別的 spec package 的檔回傳 None。"""
+    """把 dsl.md 依據欄的路徑(`specs/plans/<這次的 Plan>/ui/room.html`,或接在後面只寫檔名的 `game.html`)對到這次 Plan 裡的原型與部署檔;
+    指到 specs/truth 或別次 Plan 的檔回傳 None(Truth 的元素要不要覆蓋,看變更清單)。"""
     token = token.strip()
     marker = f"{package_name}/"
     if marker in token:
         token = token.split(marker, 1)[1]
     elif token.startswith("specs/"):
         return None
-    if token in anchors:
+    if token in anchors and not token.startswith(TRUTH + "/"):
         return token
     if previous and "/" in previous and "/" not in token:
         sibling = previous.rsplit("/", 1)[0] + "/" + token
@@ -331,12 +420,12 @@ def resolve_spec_path(token: str, anchors: dict[str, set[str]], package_name: st
     return None
 
 
-def dsl_required(features: Path, package_name: str, anchors: dict[str, set[str]]) -> set[tuple[str, str]]:
-    """回傳 features/ 各 dsl.md「介面來源」表裡,來源是「正式」的列點名、在 spec package 的規格檔裡找得到的元素。
+def dsl_required(dsl_files: list[Path], package_name: str, anchors: dict[str, set[str]]) -> set[tuple[str, str]]:
+    """回傳各 dsl.md「介面來源」表裡,來源是「正式」的列點名、在這次 Plan 的原型與部署檔裡找得到的元素。
     依據欄裡反引號寫的規格檔是這一列的檔;整列反引號裡的字串依序試原樣、`operations.<字串>`、`[data-state="<字串>"]`,
     在那些檔裡找得到的就是點名的元素。"""
     required: set[tuple[str, str]] = set()
-    for dsl in sorted(features.rglob("dsl.md")):
+    for dsl in dsl_files:
         in_table = False
         for line in read_text(dsl).splitlines():
             if line.startswith("## "):
@@ -400,7 +489,7 @@ def anchor_tokens(text: str) -> list[str]:
 
 
 def resolve_file(name: str, anchors: dict[str, set[str]], previous: str | None) -> str | None:
-    """把引用裡的檔名對到 spec package 裡的檔;只寫檔名時以結尾比對,同資料夾的簡寫沿用上一個檔的資料夾。"""
+    """把引用裡的檔名對到規格檔(Truth 的寫 `specs/truth/…`,Plan 的寫相對於 Plan 的路徑);只寫檔名時以結尾比對,同資料夾的簡寫沿用上一個檔的資料夾。"""
     if name in anchors:
         return name
     matches = [key for key in anchors if key.endswith("/" + name)]
@@ -509,8 +598,8 @@ def find_cycle(graph: dict[str, set[str]]) -> list[str] | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tasks", required=True, type=Path, help="要檢查的 tasks.md 的路徑")
-    parser.add_argument("--package", required=True, type=Path, help="spec package 的路徑(spec.md 所在的資料夾)")
-    parser.add_argument("--features", required=True, type=Path, help="features/ 資料夾的路徑(底下是 dsl-refine 產出的 <端點>/ 與 acceptance/ 的 Feature File 與 dsl.md)")
+    parser.add_argument("--plan", required=True, type=Path, help="Plan 資料夾的路徑(spec.md、plan.md、truth-changes.md 所在的資料夾),例如 specs/plans/004-chat-after-start")
+    parser.add_argument("--repo", type=Path, help="專案根目錄(底下有 specs/truth);省略時用 Plan 資料夾往上三層")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
@@ -519,21 +608,40 @@ def main() -> int:
     if not args.tasks.is_file():
         print(f"錯誤: 找不到 {args.tasks}。--tasks 要給 tasks.md 的路徑。", file=sys.stderr)
         return 2
-    if not (args.package / "spec.md").is_file():
-        print(f"錯誤: {args.package} 底下沒有 spec.md。--package 要給 spec.md 所在的資料夾。", file=sys.stderr)
+    if not (args.plan / "spec.md").is_file():
+        print(f"錯誤: {args.plan} 底下沒有 spec.md。--plan 要給 Plan 資料夾(spec.md 所在的資料夾),例如 specs/plans/004-chat-after-start。", file=sys.stderr)
         return 2
-    if not args.features.is_dir():
-        print(f"錯誤: 找不到 {args.features}。--features 要給 features/ 資料夾的路徑。", file=sys.stderr)
+    plan_dir = args.plan.resolve()
+    repo = args.repo.resolve() if args.repo else plan_dir.parents[2] if len(plan_dir.parents) > 2 else plan_dir
+    truth = repo / TRUTH
+    if not truth.is_dir():
+        print(f"錯誤: 找不到 {truth}。--repo 要給專案根目錄(底下有 specs/truth);Plan 不在 <專案根目錄>/specs/plans/ 底下時一定要給。", file=sys.stderr)
         return 2
-    feature_files = read_features(args.features)
+    package_name = plan_dir.name
+    numbered = re.match(r"\d+", package_name)
+    if not numbered:
+        print(f"錯誤: Plan 資料夾的名稱「{package_name}」不是以編號開頭(例如 004-chat-after-start),無法得知 Truth 標籤的 plan 前綴。--plan 要給 specify 建立的 Plan 資料夾。", file=sys.stderr)
+        return 2
+    prefix = numbered.group(0)
+    plan_display = plan_dir.relative_to(repo).as_posix() if plan_dir.is_relative_to(repo) else package_name
+    changes = read_changes(plan_dir)
+    feature_files = read_features(plan_dir, truth, prefix, changes)
     if not feature_files:
-        print(f"錯誤: {args.features} 底下沒有任何 .feature。--features 要給 dsl-refine 產出的 features/ 資料夾;還沒有就先跑 dsl-refine。", file=sys.stderr)
+        print(f"錯誤: {plan_dir / 'truth-changes.md'} 沒有登記任何 Feature File,{plan_dir / 'features' / 'acceptance'} 底下也沒有 .feature。"
+              "tasks.md 以 Feature File 為 phase;還沒有就先跑 spec-by-example 與 dsl-refine。", file=sys.stderr)
         return 2
 
-    package_name = args.package.resolve().name
-    required, anchors, message_schemas = collect(args.package)
-    required |= dsl_required(args.features, package_name, anchors)
-    docs = {name: read_text(args.package / name) for name in ("spec.md", "research.md", "plan.md") if (args.package / name).is_file()}
+    required, anchors, message_schemas = collect(plan_dir, truth)
+    dsl_files = sorted((truth / "features").glob("*/dsl.md")) + sorted((plan_dir / "features").rglob("dsl.md"))
+    required |= dsl_required(dsl_files, package_name, anchors)
+    # 清單在契約與資料檔登記的每一列都要覆蓋;登記的元素也算那個檔的錨點(被刪掉的元素已經不在檔裡)
+    for row in changes:
+        if row["path"].startswith(("contracts/", "data/")):
+            name = f"{TRUTH}/{row['path']}"
+            element = row["element"].strip().strip("`")
+            anchors.setdefault(name, set()).add(element)
+            required.add((name, element))
+    docs = {name: read_text(plan_dir / name) for name in ("spec.md", "research.md", "plan.md") if (plan_dir / name).is_file()}
     spec_text = docs["spec.md"]
     violations: dict[str, list[dict]] = {check: [] for check in CHECKS}
 
@@ -550,6 +658,7 @@ def main() -> int:
                 continue
             name, anchor_text = parsed.groups()
             if mark == "📎":
+                holder["clips"].append((name, anchor_text))
                 doc = Path(name).name
                 if doc == "spec.md":
                     holder["clip_ids"].update(SPEC_ID.findall(anchor_text))
@@ -566,8 +675,10 @@ def main() -> int:
                 continue
             resolved = resolve_file(name, anchors, previous_file)
             if not resolved:
-                bad(C_GEAR, number, reference, f"{owner} 的 ⚙ 指到 `{name}`,spec package 裡沒有這個規格檔")
+                bad(C_GEAR, number, reference, f"{owner} 的 ⚙ 指到 `{name}`,{truth} 與 {plan_dir} 裡都沒有這個規格檔;Truth 的檔寫成 `{TRUTH}/…`,Plan 的檔寫成相對於 Plan 資料夾的路徑(`ui/…`)")
                 continue
+            if "/" in name and name != resolved:
+                bad(C_GEAR, number, reference, f"{owner} 的 ⚙ 把 `{resolved}` 寫成 `{name}`;Truth 的檔寫成從專案根目錄起的完整路徑,Plan 的檔寫成相對於 Plan 資料夾的路徑")
             previous_file = resolved
             if anchor_text.strip().startswith("全檔"):
                 holder["whole"].add(resolved)
@@ -597,7 +708,7 @@ def main() -> int:
             phases.append({
                 "number": int(heading.group(1)), "title": title, "line": number, "kind": phase_kind(title),
                 "feature": feature.group(1) if feature else None, "fields": {}, "gear": set(), "whole": set(),
-                "clip_ids": set(), "marks": set(), "tasks": [], "checkpoint": None, "nfr_rows": [],
+                "clip_ids": set(), "clips": [], "marks": set(), "tasks": [], "checkpoint": None, "nfr_rows": [],
             })
             section, current = "phase", None
             continue
@@ -628,7 +739,7 @@ def main() -> int:
             tasks[current] = {
                 "line": number, "text": line, "tags": tags.group(1).strip() if tags else None,
                 "step": STEP_NAMES[step.group(1)] if step else None, "phase": phase,
-                "gear": set(), "whole": set(), "clip_ids": set(), "flask": None,
+                "gear": set(), "whole": set(), "clip_ids": set(), "clips": [], "flask": None,
             }
             phase["tasks"].append(current)
             order.append(current)
@@ -671,8 +782,8 @@ def main() -> int:
         previous = task_id
 
     # 步驟標記、🧪、紅綠寫出的檔
-    allowed_steps = {"setup": {None}, "feature": {"red", "green", "refactor"}, "nfr": {"nfr"}, "global": {"measure"}}
-    step_label = {None: "不標步驟", "red": "🔴 /bdd Red", "green": "🟢 /bdd Green", "refactor": "🔵 /bdd Refactor", "nfr": "🔵 NFR 重構", "measure": "📏 量測"}
+    allowed_steps = {"setup": {None}, "feature": {"red", "green", "refactor", "remove"}, "nfr": {"nfr"}, "global": {"measure"}}
+    step_label = {None: "不標步驟", "red": "🔴 /bdd Red", "green": "🟢 /bdd Green", "refactor": "🔵 /bdd Refactor", "remove": "🗑 移除", "nfr": "🔵 NFR 重構", "measure": "📏 量測"}
     phase_label = {"setup": "Setup", "feature": "Feature File phase", "nfr": "NFR 重構 phase", "global": "全域測試區"}
     measured: set[str] = set()
     for task_id in order:
@@ -706,10 +817,18 @@ def main() -> int:
             bad(C_GREEN_FILE, info["line"], task_id, f"{task_id} 的描述沒有用反引號寫出 Step Definition 檔路徑(路徑含 step);寫成「在 `<Step Definition 檔路徑>` 寫這個檔的 Step Definition」")
         if info["step"] == "green" and not code_path(info["text"]):
             bad(C_GREEN_FILE, info["line"], task_id, f"{task_id} 的描述沒有用反引號寫出要改的實作檔;寫成「在 `<實作檔路徑>` 讓這個檔全綠」")
+        if info["step"] == "remove" and not code_path(info["text"]):
+            bad(C_GREEN_FILE, info["line"], task_id, f"{task_id} 的描述沒有用反引號寫出要刪的 Step Definition 檔或實作檔;寫成「刪掉 `<檔案路徑>` 裡…」")
 
     # Feature File 與 phase
-    manual_only = sorted(path for path, data in feature_files.items() if data["pickles"] == data["manual"])
-    need_phase = {path for path in feature_files if path not in manual_only}
+    for data in feature_files.values():
+        data["auto"] = data["scope_pickles"] - data["scope_manual"]
+    manual_only = sorted(path for path, data in feature_files.items() if data["scope_pickles"] and not data["auto"] and not data["deletes"])
+    untagged = sorted(path for path, data in feature_files.items() if data["scope"] == "partial" and not data["scope_pickles"]
+                      and any(r["action"] != "DELETE" for r in data["rows"]))
+    for path in untagged:
+        bad(C_FEATURE_PHASE, 0, path, f"清單登記了這個檔的 ADD 或 MODIFY,檔裡卻沒有任何帶 @{prefix}- 標籤的 Example,看不出這次要做哪幾個;回 dsl-refine 替這次新增或修改的 Example 加上這次迭代的標籤")
+    need_phase = {path for path, data in feature_files.items() if data["auto"] or data["deletes"]}
     feature_phases: dict[str, dict] = {}
     for index, phase in enumerate(phases, start=1):
         if phase["number"] != index:
@@ -720,16 +839,19 @@ def main() -> int:
         if not path:
             continue
         if path not in feature_files:
-            bad(C_FEATURE_PHASE, phase["line"], path, f"`{path}` 不在 {args.features} 裡;phase 標題要是 features/ 裡的 Feature File 路徑")
+            where = f"{plan_dir / 'features' / 'acceptance'} 裡沒有這個檔" if path.startswith(ACCEPTANCE) else "truth-changes.md 沒有登記這個檔;這次沒有改到的 Truth Feature File 不排 phase,有改到就回 dsl-refine 登記"
+            bad(C_FEATURE_PHASE, phase["line"], path, f"`{path}` 不在這次的範圍:{where}")
         elif path in manual_only:
-            bad(C_FEATURE_PHASE, phase["line"], path, f"`{path}` 的 {feature_files[path]['pickles']} 個 Scenario 都帶 @人工,不排 phase;由 /implement 的完成報告列為待人工驗證")
+            bad(C_FEATURE_PHASE, phase["line"], path, f"`{path}` 這次範圍的 {feature_files[path]['scope_pickles']} 個 Scenario 都帶 @人工,不排 phase;由 /implement 的完成報告列為待人工驗證")
         if path in feature_phases:
             bad(C_FEATURE_PHASE, phase["line"], path, f"`{path}` 已經有 Phase {feature_phases[path]['number']};一個 Feature File 只排一個 phase")
         else:
             feature_phases[path] = phase
     for path in sorted(need_phase - set(feature_phases)):
         data = feature_files[path]
-        bad(C_FEATURE_PHASE, 0, path, f"這個 Feature File 有 {data['pickles'] - data['manual']} 個可自動執行的 Scenario,卻沒有標題是 `{path}` 的 phase")
+        what = f"這次範圍有 {data['auto']} 個可自動執行的 Scenario" if data["auto"] else f"清單有 {len(data['deletes'])} 列 DELETE"
+        source = "Plan 的 acceptance" if path.startswith(ACCEPTANCE) else "truth-changes.md 登記了這個 Feature File"
+        bad(C_FEATURE_PHASE, 0, path, f"{source},{what},卻沒有標題是 `{path}` 的 phase")
     rank = {"setup": 0, "nfr": 3, "global": 4}
     highest = -1
     for phase in phases:
@@ -743,22 +865,48 @@ def main() -> int:
             bad(C_FEATURE_PHASE, phase["line"], phase["title"][:60], "phase 的先後要是 Setup、端點的 Feature File、`features/acceptance/` 的 Feature File、NFR 重構、全域測試區")
         highest = max(highest, value)
 
-    # 三個任務
+    # 三個任務、移除任務與範圍
     for phase in phases:
         if phase["kind"] != "feature":
             continue
+        data = feature_files.get(phase["feature"])
         ids = phase["tasks"]
         steps = [tasks[t]["step"] for t in ids]
-        if not ids or len(ids) % 3 or any(steps[i:i + 3] != ["red", "green", "refactor"] for i in range(0, len(ids), 3)):
-            listed = "、".join(f"{t} {step_label[s]}" for t, s in zip(ids, steps)) or "空的"
-            bad(C_TRIPLE, phase["line"], phase["title"][:60], f"Phase {phase['number']} 的任務是 {listed};要是一組以上依序的 🔴 /bdd Red、🟢 /bdd Green、🔵 /bdd Refactor")
+        removes = [t for t in ids if tasks[t]["step"] == "remove"]
+        bdd = [t for t in ids if tasks[t]["step"] != "remove"]
+        bdd_steps = [tasks[t]["step"] for t in bdd]
+        listed = "、".join(f"{t} {step_label[s]}" for t, s in zip(ids, steps)) or "空的"
+        need_triple = bool(data["auto"]) if data else bool(bdd)
+        if need_triple and (not bdd or len(bdd) % 3 or any(bdd_steps[i:i + 3] != ["red", "green", "refactor"] for i in range(0, len(bdd), 3))):
+            bad(C_TRIPLE, phase["line"], phase["title"][:60], f"Phase {phase['number']} 的任務是 {listed};🗑 移除以外要是一組以上依序的 🔴 /bdd Red、🟢 /bdd Green、🔵 /bdd Refactor")
+        elif not need_triple and bdd:
+            bad(C_TRIPLE, phase["line"], phase["title"][:60], f"Phase {phase['number']} 的任務是 {listed};清單在這個檔只有 DELETE,沒有這次要走紅綠燈的 Scenario,只排 🗑 移除")
+        else:
+            for i in range(0, len(bdd), 3):
+                group = bdd[i:i + 3]
+                if any(len(t) != 4 for t in group):
+                    bad(C_TRIPLE, tasks[group[0]]["line"], "、".join(group), "Feature File phase 的 🔴🟢🔵 不帶字尾")
+                elif [int(t[1:]) for t in group] != [int(group[0][1:]) + k for k in range(3)]:
+                    bad(C_TRIPLE, tasks[group[0]]["line"], "、".join(group), "同一組 🔴🟢🔵 的編號要連續")
+        if not data:
             continue
-        for i in range(0, len(ids), 3):
-            group = ids[i:i + 3]
-            if any(len(t) != 4 for t in group):
-                bad(C_TRIPLE, tasks[group[0]]["line"], "、".join(group), "Feature File phase 的 🔴🟢🔵 不帶字尾")
-            elif [int(t[1:]) for t in group] != [int(group[0][1:]) + k for k in range(3)]:
-                bad(C_TRIPLE, tasks[group[0]]["line"], "、".join(group), "同一組 🔴🟢🔵 的編號要連續")
+        if data["deletes"] and not removes:
+            names = "、".join(r["element"] for r in data["deletes"])
+            bad(C_REMOVE, phase["line"], phase["title"][:60], f"清單在這個檔有 DELETE({names}),Phase {phase['number']} 卻沒有 🗑 移除任務;排一個,寫出要刪的 Step Definition 檔與不再需要的實作")
+        elif removes and not data["deletes"]:
+            bad(C_REMOVE, tasks[removes[0]]["line"], removes[0], f"{removes[0]} 是 🗑 移除,但清單在 `{phase['feature']}` 沒有 DELETE 的列;要刪既有行為先回 specify 補 CH、由 dsl-refine 改 Truth 並登記")
+        if phase["feature"].startswith(ACCEPTANCE):
+            continue
+        if "範圍" not in phase["fields"]:
+            bad(C_SCOPE, phase["line"], phase["title"][:60], f"Phase {phase['number']} 沒有 **範圍** 欄位;照抄清單在這個檔的每一列,寫成「動作 元素」,多列用;分隔")
+            continue
+        line_no, value = phase["fields"]["範圍"]
+        for row in data["rows"]:
+            if f"{row['action']} {row['element']}" not in value:
+                bad(C_SCOPE, line_no, value[:60], f"範圍少了清單第 {row['line']} 行的「{row['action']} {row['element']}」;照抄清單的動作與元素")
+        count = len(SCOPE_ITEM.findall(value))
+        if count != len(data["rows"]):
+            bad(C_SCOPE, line_no, value[:60], f"範圍寫了 {count} 項,清單在 `{phase['feature']}` 有 {len(data['rows'])} 列;一列一項,不多不少")
 
     # 〈端點〉表
     rows: dict[str, dict] = {}
@@ -767,10 +915,9 @@ def main() -> int:
     elif phases and endpoint_heading > phases[0]["line"]:
         bad(C_ENDPOINT_TABLE, endpoint_heading, "## 端點", "`## 端點` 表要放在第一個 phase 之前")
     planned = plan_endpoints(docs.get("plan.md", ""))
-    marker = f"{package_name}/features/"
     for number, cells in endpoint_rows:
         if len(cells) != 4:
-            bad(C_ENDPOINT_TABLE, number, cells[0][:60], f"〈端點〉表每一列要有 4 欄(Endpoint、`features/` 資料夾、本功能、先前功能的回歸),這一列有 {len(cells)} 欄")
+            bad(C_ENDPOINT_TABLE, number, cells[0][:60], f"〈端點〉表每一列要有 4 欄(Endpoint、`features/` 資料夾、資料夾 Runner、回歸),這一列有 {len(cells)} 欄")
             continue
         name, folder_cell, own, regression = cells
         folder = folder_cell.strip("`").rstrip("/")
@@ -786,20 +933,24 @@ def main() -> int:
             elif planned and planned.get(code.group(1)) != code.group(2).strip():
                 bad(C_ENDPOINT_TABLE, number, name, f"plan.md〈端點盤點〉的 {code.group(1)} 是「{planned.get(code.group(1), '沒有這個編號')}」,〈端點〉表寫「{code.group(2).strip()}」")
         if len(commands) != 1:
-            bad(C_ENDPOINT_TABLE, number, name, "「本功能」欄要以反引號寫出一行可以直接執行的指令")
+            bad(C_ENDPOINT_TABLE, number, name, "「資料夾 Runner」欄要以反引號寫出一行可以直接執行的指令")
         else:
+            ending = f"{plan_display}/features/acceptance" if folder == "acceptance" else f"{TRUTH}/features/{folder}"
             if "not @人工" not in commands[0]:
-                bad(C_ENDPOINT_TABLE, number, name, "「本功能」的指令要帶 `--tags \"not @人工\"` 排除人工案例")
-            if not commands[0].rstrip().endswith(marker + folder):
-                bad(C_ENDPOINT_TABLE, number, name, f"「本功能」的指令要以 `specs/{marker}{folder}` 的完整路徑結尾,只跑本功能這個資料夾")
-        if not regression.startswith("無"):
-            if not BACKTICK.findall(regression):
-                bad(C_ENDPOINT_TABLE, number, name, "「先前功能的回歸」以反引號寫出指令,沒有先前功能時寫「無」與原因")
+                bad(C_ENDPOINT_TABLE, number, name, "「資料夾 Runner」的指令要帶 `--tags \"not @人工\"` 排除人工案例")
+            if not commands[0].rstrip().endswith(ending):
+                bad(C_ENDPOINT_TABLE, number, name, f"「資料夾 Runner」的指令要以 `{ending}` 的完整路徑結尾,只跑這個資料夾")
+        if folder == "acceptance":
+            if not regression.startswith("無"):
+                bad(C_ENDPOINT_TABLE, number, name, "`acceptance/` 那一列的「回歸」寫「無」與原因;各次迭代的 acceptance 只在那次迭代的 Acceptance Gate 跑,不進回歸")
+        else:
+            if regression.startswith("無") or not BACKTICK.findall(regression):
+                bad(C_ENDPOINT_TABLE, number, name, f"「回歸」以反引號寫出跑這個端點 `{TRUTH}/features/{folder}` 全部 Feature File 的指令;Truth 是累積的,每個端點都有回歸")
             if "not @人工" in regression:
-                bad(C_ENDPOINT_TABLE, number, name, "「先前功能的回歸」不排除 @人工")
+                bad(C_ENDPOINT_TABLE, number, name, "「回歸」不排除 @人工")
     folders = {feature_files[path]["folder"] for path in need_phase}
     for folder in sorted(folders - {row["folder"] for row in rows.values()}):
-        bad(C_ENDPOINT_TABLE, 0, folder, f"features/{folder}/ 有要排 phase 的 Feature File,〈端點〉表卻沒有這個資料夾的列")
+        bad(C_ENDPOINT_TABLE, 0, folder, f"features/{folder}/ 有這次要排 phase 的 Feature File,〈端點〉表卻沒有這個資料夾的列")
 
     # phase 欄位、📎 涵蓋 tag 行、Checkpoint
     spec_stories = set(re.findall(r"^###\s*使用者故事\s*(\d+)", spec_text, re.MULTILINE))
@@ -815,10 +966,14 @@ def main() -> int:
         path = phase["feature"]
         data = feature_files.get(path)
         fields = phase["fields"]
-        for name in ("Endpoint", "Story", "Runner"):
+        remove_only = bool(data) and not data["auto"]
+        needed_fields = ["Endpoint"] + ([] if remove_only else ["Story"]) + ([] if data and data["scope"] == "deleted" else ["Runner"])
+        for name in needed_fields:
             if name not in fields:
                 bad(C_FIELDS, phase["line"], title, f"Phase {phase['number']} 沒有 **{name}** 欄位")
-        for mark in ("⚙", "📎"):
+        if data and data["scope"] == "deleted" and "Runner" in fields:
+            bad(C_FIELDS, fields["Runner"][0], title, f"`{path}` 整個檔被刪了,沒有 Runner 可以跑;拿掉 **Runner**,完成條件是此刻應綠範圍全綠")
+        for mark in ("📎",) if remove_only else ("⚙", "📎"):
             if mark not in phase["marks"]:
                 bad(C_FIELDS, phase["line"], title, f"Phase {phase['number']} 沒有 phase 層的 {mark}")
         row = None
@@ -838,19 +993,23 @@ def main() -> int:
             for story in sorted(stories - spec_stories):
                 bad(C_FIELDS, line_no, value[:60], f"Story 寫了 US{story},spec.md 沒有使用者故事 {story}")
             for story in sorted((data["stories"] if data else set()) - stories):
-                bad(C_FIELDS, line_no, value[:60], f"`{path}` 有 @US{story}- 的案例,Story 卻沒有寫 US{story}")
-        if "Runner" in fields and row and data and len(row["own"]) == 1:
+                bad(C_FIELDS, line_no, value[:60], f"`{path}` 有這次迭代 US{story} 的案例,Story 卻沒有寫 US{story}")
+        if "Runner" in fields and row and data and data["scope"] != "deleted" and len(row["own"]) == 1:
             line_no, value = fields["Runner"]
             commands = BACKTICK.findall(value)
             base = row["own"][0].rstrip()
             inner = data["inner"]
             expected = {f"{base}/{inner}", f"{base}/{inner[:-len('.feature')]}"}
             if len(commands) != 1 or commands[0].strip() not in expected:
-                bad(C_FIELDS, line_no, value[:60], f"Runner 要是〈端點〉表「本功能」的指令接上這個檔的路徑:`{base}/{inner}`(可以不寫 .feature)")
+                bad(C_FIELDS, line_no, value[:60], f"Runner 要是〈端點〉表「資料夾 Runner」的指令接上這個檔的路徑:`{base}/{inner}`(可以不寫 .feature)")
         if data:
             missing = sorted(data["tag_ids"] - phase["clip_ids"])
             if missing:
-                bad(C_CLIP_TAGS, phase["line"], title, f"`{path}` 的 tag 行有 {'、'.join(missing)},Phase {phase['number']} 的 📎 沒有列")
+                bad(C_CLIP_TAGS, phase["line"], title, f"`{path}` 這次迭代的 tag 有 {'、'.join(missing)},Phase {phase['number']} 的 📎 沒有列")
+            basis = {part for r in data["rows"] for part in r["basis"] if SPEC_ID.fullmatch(part)}
+            missing = sorted(basis - data["tag_ids"] - phase["clip_ids"])
+            if missing:
+                bad(C_CLIP_TAGS, phase["line"], title, f"清單在 `{path}` 的依據有 {'、'.join(missing)},Phase {phase['number']} 的 📎 沒有列")
         if path.startswith("features/acceptance/"):
             if not phase["checkpoint"]:
                 bad(C_CHECKPOINT, phase["line"], title, f"跨端點的 Phase {phase['number']} 要寫 **Checkpoint**")
@@ -878,7 +1037,7 @@ def main() -> int:
             if not reason:
                 bad(C_DEPEND, line_no, target, f"依賴 `{target}` 後面要用括號寫出原因(用到它的哪個行為,或共用哪個檔)")
             if target not in feature_files:
-                bad(C_DEPEND, line_no, target, f"依賴的 `{target}` 不在 {args.features} 裡")
+                bad(C_DEPEND, line_no, target, f"依賴的 `{target}` 不在這次的範圍(truth-changes.md 沒有登記它);這次沒有改到的 Feature File 已經做好,不用等")
                 continue
             target_phase = feature_phases.get(target)
             if not target_phase:
@@ -936,11 +1095,23 @@ def main() -> int:
         if item not in measured and item not in skipped:
             bad(C_SC, 0, item, f"{item} 沒有 📏 任務的 🧪 指到它,也不在「不排量測的 SC、NFR」那一行;排一個 📏,或寫進那一行並寫出理由")
 
+    # dsl.md 的 MODIFY 與 DELETE:同一個端點某個 phase 的 📎 要寫出來
+    dsl_rows = [(row, DSL_PATH.match(row["path"]).group(1)) for row in changes if DSL_PATH.match(row["path"]) and row["action"] != "ADD"]
+    for row, folder in dsl_rows:
+        owners_clips = [clip for path, phase in feature_phases.items() if feature_files.get(path, {}).get("folder") == folder
+                        for clip in phase["clips"] + [c for t in phase["tasks"] for c in tasks[t]["clips"]]]
+        target = f"{TRUTH}/{row['path']}"
+        if not any(name == target and row["element"] in text for name, text in owners_clips):
+            bad(C_DSL, 0, f"{row['path']} § {row['element']}", f"清單第 {row['line']} 行 {row['action']} 了 dsl.md 的既有定義,features/{folder}/ 卻沒有任何 phase 的 📎 寫 `{target}` § {row['element']};"
+                "寫進第一個用到它的 phase,並在那個 phase 的 🔴 列出要跟著改的既有 Step Definition 檔")
+
     # 介面覆蓋:phase 層與任務層 ⚙ 的聯集,§ 全檔 不算
     owners = [(p["title"], p["gear"]) for p in phases] + [(tasks[t]["phase"]["title"], tasks[t]["gear"]) for t in order]
     titles_in_order = [p["title"] for p in phases]
 
     def covers(gear: set, file: str, anchor: str) -> bool:
+        if anchor == WHOLE_FILE:
+            return any(f == file for f, _ in gear)
         schemas = message_schemas.get((file, anchor), set())
         return any(f == file and (a == anchor or a.startswith(anchor + ".") or anchor.startswith(a + ".") or a in schemas) for f, a in gear)
 
@@ -949,26 +1120,29 @@ def main() -> int:
         titles = sorted({title for title, gear in owners if covers(gear, file, anchor)}, key=titles_in_order.index)
         element_phases[f"{file} § {anchor}"] = titles
         if not titles:
-            bad(C_COVER, 0, f"{file} § {anchor}", "這個介面元素沒有出現在任何 phase 或任務的 ⚙(`§ 全檔` 不算);寫進第一個需要它的 phase 的 ⚙")
+            bad(C_COVER, 0, f"{file} § {anchor}", "這個介面元素(變更清單登記的,或 dsl.md 點名的原型元素)沒有出現在任何 phase 或任務的 ⚙(`§ 全檔` 不算);寫進第一個需要它的 phase 的 ⚙")
 
     evidence = {
         C_IDS: f"{len(order)} 個任務的編號從 T001 到 {max(order, key=lambda t: (int(t[1:4]), t[4:])) if order else 'T000'} 不跳號、不重複",
         C_ANCHOR: "每個 ⚙ 與 📎 的引用都有 § 錨點",
         C_GEAR: f"{sum(len(p['gear']) for p in phases) + sum(len(t['gear']) for t in tasks.values())} 個 ⚙ 錨點都在規格檔裡找得到",
-        C_CLIP: "📎 引用的 FR / NFR / SC、R、Q 編號都找得到",
+        C_CLIP: "📎 引用的 FR / NFR / SC / CH、R、Q 編號都找得到",
         C_COVER: f"{len(required)} 個必須覆蓋的介面元素都出現在某個 ⚙",
         C_SC: f"{len(spec_scs)} 條 SC、{len(spec_nfrs)} 條 NFR:{len(measured & set(spec_scs + spec_nfrs))} 條有 📏,其餘寫在「不排量測的 SC、NFR」",
         C_STEP: f"{len(order)} 個任務都沒有標籤,步驟都在所屬的 phase",
         C_FLASK: f"{sum(1 for t in tasks.values() if t['step'] == 'measure')} 個 📏 的 🧪 都指到 spec.md 的 SC、NFR,其他任務沒有 🧪",
-        C_GREEN_FILE: "每個 🔴 都寫出 Step Definition 檔,每個 🟢 都寫出實作檔",
-        C_FEATURE_PHASE: f"{len(need_phase)} 個 Feature File 各有一個 phase,{len(manual_only)} 個整檔 @人工 不排;phase 編號與先後都對",
-        C_TRIPLE: f"{len(feature_phases)} 個 Feature File phase 都是連號的 🔴、🟢、🔵",
+        C_GREEN_FILE: "每個 🔴 都寫出 Step Definition 檔,每個 🟢 都寫出實作檔,每個 🗑 都寫出要刪的檔",
+        C_FEATURE_PHASE: f"這次範圍的 {len(need_phase)} 個 Feature File 各有一個 phase,{len(manual_only)} 個這次範圍整個 @人工 不排;phase 編號與先後都對",
+        C_TRIPLE: f"{sum(1 for path in feature_phases if feature_files.get(path, {}).get('auto'))} 個有這次範圍 Scenario 的 phase 都是連號的 🔴、🟢、🔵",
+        C_REMOVE: f"清單在 Feature File 的 {sum(len(d['deletes']) for d in feature_files.values())} 列 DELETE 都有 🗑 移除任務",
+        C_SCOPE: "每個端點的 Feature File phase 的範圍都照抄了清單的列",
         C_FIELDS: "每個 Feature File phase 的 Endpoint、Story、Runner、⚙、📎 都在,而且對得上",
         C_ENDPOINT_TABLE: f"〈端點〉表 {len(rows)} 列,資料夾、名稱與指令都對得上",
         C_DEPEND: f"{sum(len(v) for v in depends.values())} 條依賴都指到另一個 Endpoint 的 phase,沒有循環",
         C_NFR: f"NFR 判斷表涵蓋 {len(spec_nfrs)} 條 NFR,{len(listed_tasks)} 個 🔵 NFR 重構任務都在表上",
         C_CHECKPOINT: "端點的 Feature File phase 都沒有 Checkpoint,跨端點、NFR 重構與全域測試區都有",
-        C_CLIP_TAGS: "每個 Feature File phase 的 📎 都涵蓋 tag 行的 FR、NFR、SC",
+        C_CLIP_TAGS: "每個 Feature File phase 的 📎 都涵蓋這次的 tag 與清單依據的 CH、FR、NFR、SC",
+        C_DSL: f"清單裡 dsl.md 的 {len(dsl_rows)} 列 MODIFY、DELETE 都寫在同端點某個 phase 的 📎",
     }
     checks = [
         {
@@ -984,9 +1158,10 @@ def main() -> int:
     passed = not any(violations.values())
     print(f"檢查了 {len(phases)} 個 phase、{len(order)} 個任務、{len(feature_files)} 個 Feature File,{sum(len(v) for v in violations.values())} 個不符項", file=sys.stderr)
     output = {
-        "tasks": str(args.tasks), "package": str(args.package), "features": str(args.features), "passed": passed, "checks": checks,
+        "tasks": str(args.tasks), "plan": str(args.plan), "repo": str(repo), "prefix": prefix, "passed": passed, "checks": checks,
         "element_phases": element_phases, "lanes": lanes, "depends": depends, "manual_only_files": manual_only,
-        "feature_files": {path: {"pickles": data["pickles"], "manual": data["manual"]} for path, data in feature_files.items()},
+        "feature_files": {path: {"scope": data["scope"], "pickles": data["pickles"], "manual": data["manual"], "scope_pickles": data["scope_pickles"],
+                                 "scope_manual": data["scope_manual"], "deletes": len(data["deletes"])} for path, data in feature_files.items()},
     }
     json.dump(output, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
