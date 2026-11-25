@@ -1,13 +1,13 @@
 ---
 name: implement
-description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時,用這支 Skill 確認範圍與待決問題,依 phase 由主 agent 與每個端點的 subagent 實作,逐一以 ⚙ 錨點與測試驗收、勾選並 commit,每個 Checkpoint 停下來交給使用者確認;使用者提到 implement、實作、開始寫程式、照 tasks 做、執行任務、speckit implement、開發這個功能時使用。
+description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時,用這支 Skill 確認範圍與待決問題,依 phase 由主 agent 與每個端點的 subagent 以 bdd 的 Red、Green、Refactor 逐個任務實作,逐一以 ⚙ 錨點與測試驗收、勾選並 commit,每個 Checkpoint 停下來交給使用者確認,交出完成報告前以 Acceptance Gate 檢查每個 Feature File 的案例都實作;使用者提到 implement、實作、開始寫程式、照 tasks 做、執行任務、speckit implement、開發這個功能時使用。(未驗證)
 ---
 
 # SOP
 
 ## Phase 1: 確認執行計畫
-1. Read **開工的依據**:使用者指定的範圍、tasks.md、testplan.md、plan.md 的待決問題,以及 spec.md、research.md、techstack.md。
-2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/check_tasks.py --tasks <tasks.md 的路徑> --package <spec package 的路徑> --testplan <testplan.md 的路徑>` **取得錨點與覆蓋的檢查結果**;若有不過 → 結束。
+1. Read **開工的依據**:使用者指定的範圍、tasks.md、`features/` 底下的 Feature Files 與 dsl.md、plan.md 的待決問題,以及 spec.md、research.md、techstack.md。
+2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/check_tasks.py --tasks <tasks.md 的路徑> --package <spec package 的路徑> --features <features 資料夾的路徑>` **取得錨點與覆蓋的檢查結果**;若有不過 → 結束。
 3. Read spec package 裡 **analysis.md 最新一輪的判定**:沒有 analysis.md 就沒有判定;若判定是 ⛔ 不能進 `/implement` → 結束。
 4. Delegate 執行 `uv run scripts/plan_scope.py --tasks <tasks.md 的路徑> --plan <plan.md 的路徑> --scope <範圍>` **取得範圍內的任務與待決問題**。
 5. Think 依 `rules/執行計畫-規範.md` **排出執行計畫**:每個 phase 的任務順序、由主 agent 還是哪個端點的 subagent 做。
@@ -15,7 +15,7 @@ description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時
 7. Write 把使用者的決定**寫回 plan.md 的待決問題**。
 
 ## Phase 2: 做完一個 phase
-1. Read **這個 phase 的任務依據**:每個任務 🧪 指到的 testplan.md 案例、⚙ 指到的規格元素與 📎 指到的段落;若這個 phase 不是使用者故事 → 跳至 Phase 2 Step 7。
+1. Read **這個 phase 的任務依據**:每個任務 🧪 指到的 Feature File 的 Rule 與 `@案例ID`、⚙ 指到的規格元素與 📎 指到的段落;若這個 phase 不是使用者故事 → 跳至 Phase 2 Step 7。
 2. Delegate 依 `rules/worktree-規範.md`、骨架 `templates/端點指示.md` 與範例 `templates/端點指示.example.md` 把每個端點節交給 subagent **在各自的 worktree 平行實作**。
 3. Think 依 `rules/驗收-規範.md` 在各自的 worktree **逐一驗收端點節做完的任務**;若有任務不過 → 跳至 Phase 2 Step 2。
 4. Write 在各自的 worktree **勾選驗收過的端點節任務**。
@@ -29,13 +29,13 @@ description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時
 12. Delegate 執行 `uv run scripts/check_phase.py --tasks <tasks.md 的路徑> --phase <phase 序號> --plan <plan.md 的路徑>` **取得勾選與待決問題表的檢查結果**,描述開頭標 ⏸ 的延後任務列在 `paused_tasks`、不算沒勾;若有沒勾、也沒停下的任務,或待決問題表有格式不符的列 → 跳至 Phase 2 Step 7。
 13. Ask 依骨架 `templates/Checkpoint報告.md` 與範例 `templates/Checkpoint報告.example.md` **提出 Checkpoint 報告**,問使用者要手動確認的項目過了沒有、這個 phase 登記的待決問題怎麼決定、可不可以往下做。
 14. Write 把使用者的決定**寫回 plan.md 的待決問題**。
-15. Delegate 轉交 testplan **補上決定要補的測試案例**;若這次的決定沒有要補案例 → 跳至 Phase 2 Step 17。
-16. Delegate 轉交 tasks **補上新案例的任務**。
-17. Delegate 轉交 git-conventional-commit **commit 寫回決定的 plan.md** 與補上的 testplan.md、tasks.md;若有停下的任務、手動確認沒過、補了任務或範圍內還有下一個 phase → 跳至 Phase 2 Step 1。
+15. Delegate 轉交 git-conventional-commit **commit 寫回決定的 plan.md**;若這次的決定要補新行為 → 結束;若有停下的任務、手動確認沒過或範圍內還有下一個 phase → 跳至 Phase 2 Step 1。
 
 ## Phase 3: 交出完成報告
-1. Think **對過範圍內每條 SC 的量測結果**:有數字的寫出數字,量不到的標未驗證。
-2. Report 依骨架 `templates/完成報告.md` 與範例 `templates/完成報告.example.md` **交出完成報告**。
+1. Delegate 執行 `uv run scripts/check_features.py --tasks <tasks.md 的路徑> --features <features 資料夾的路徑> --scope <範圍>` 取得範圍內 **每個案例是否都有勾選的紅綠任務**。
+2. Read 以各端點的 runner 執行範圍內全部 Feature Files,**確認每個 Scenario 都通過**;若有 @案例ID 沒有任務,或有 Scenario 失敗 → 跳至 Phase 2 Step 1。
+3. Think **對過範圍內每條 SC 的量測結果**:有數字的寫出數字,量不到的標未驗證。
+4. Report 依骨架 `templates/完成報告.md` 與範例 `templates/完成報告.example.md` **交出完成報告**。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
@@ -74,15 +74,16 @@ flowchart TD
         G_P2S12_1{"有沒勾、也沒停下的<br/>任務,或待決問題表<br/>有格式不符的列？"}
         P2S13["13. Ask：提出 Checkpoint 報告"]
         P2S14["14. Write：寫回 plan.md 的待決問題"]
-        P2S15["15. Delegate：補上決定要補的測試案例"]
-        G_P2S15_1{"這次的決定沒有要補案例？"}
-        P2S16["16. Delegate：補上新案例的任務"]
-        P2S17["17. Delegate：commit<br/>寫回決定的 plan.md"]
-        G_P2S17_1{"有停下的任務、手動確認<br/>沒過、補了任務或範圍內<br/>還有下一個 phase？"}
+        P2S15["15. Delegate：commit<br/>寫回決定的 plan.md"]
+        G_P2S15_1{"這次的決定要補新行為？"}
+        G_P2S15_2{"有停下的任務、手動<br/>確認沒過或範圍內還<br/>有下一個 phase？"}
     end
     subgraph P3["Phase 3: 交出完成報告"]
-        P3S1["1. Think：對過範圍內<br/>每條 SC 的量測結果"]
-        P3S2["2. Report：交出完成報告"]
+        P3S1["1. Delegate：每個案例<br/>是否都有勾選的紅綠任務"]
+        P3S2["2. Read：確認每個 Scenario 都通過"]
+        G_P3S2_1{"有 @案例ID 沒有任務,<br/>或有 Scenario 失敗？"}
+        P3S3["3. Think：對過範圍內<br/>每條 SC 的量測結果"]
+        P3S4["4. Report：交出完成報告"]
     end
     End["結束"]
     P1S1 --> P1S2
@@ -123,14 +124,16 @@ flowchart TD
     P2S13 --> P2S14
     P2S14 --> P2S15
     P2S15 --> G_P2S15_1
-    G_P2S15_1 -->|是| P2S17
-    G_P2S15_1 -->|否| P2S16
-    P2S16 --> P2S17
-    P2S17 --> G_P2S17_1
-    G_P2S17_1 -->|是| P2S1
-    G_P2S17_1 -->|否| P3S1
+    G_P2S15_1 -->|是| End
+    G_P2S15_1 -->|否| G_P2S15_2
+    G_P2S15_2 -->|是| P2S1
+    G_P2S15_2 -->|否| P3S1
     P3S1 --> P3S2
-    P3S2 --> End
+    P3S2 --> G_P3S2_1
+    G_P3S2_1 -->|是| P2S1
+    G_P3S2_1 -->|否| P3S3
+    P3S3 --> P3S4
+    P3S4 --> End
 ```
 
 ```mermaid
@@ -139,29 +142,20 @@ sequenceDiagram
     participant Main as implement
     participant Sub_1 as git-conventional-commit 在各自的 worktree commit 驗收過的端點節
     participant Sub_2 as git-conventional-commit commit 驗收過的主 agent 任務
-    participant Sub_3 as testplan 補上決定要補的測試案例
-    participant Sub_4 as tasks 補上新案例的任務
-    participant Sub_5 as git-conventional-commit commit 寫回決定的 plan.md 與補上的 testplan.md
-    participant Sub_6 as tasks.md
-    Note over User,Sub_6: Phase 1: 確認執行計畫
+    participant Sub_3 as git-conventional-commit commit 寫回決定的 plan.md
+    Note over User,Sub_3: Phase 1: 確認執行計畫
     Main->>User: 6. Ask：提出執行計畫與還沒決定的待決問題
     User-->>Main: 回覆確認
-    Note over User,Sub_6: Phase 2: 做完一個 phase
+    Note over User,Sub_3: Phase 2: 做完一個 phase
     Main->>Sub_1: 5. Delegate：commit 驗收過的端點節
     Sub_1-->>Main: 完成並交回產出
     Main->>Sub_2: 10. Delegate：commit 驗收過的主 agent 任務
     Sub_2-->>Main: 完成並交回產出
     Main->>User: 13. Ask：提出 Checkpoint 報告
     User-->>Main: 回覆確認
-    Main->>Sub_3: 15. Delegate：補上決定要補的測試案例
+    Main->>Sub_3: 15. Delegate：commit 寫回決定的 plan.md
     Sub_3-->>Main: 完成並交回產出
-    Main->>Sub_4: 16. Delegate：補上新案例的任務
-    Sub_4-->>Main: 完成並交回產出
-    Main->>Sub_5: 17. Delegate：commit 寫回決定的 plan.md
-    Sub_5-->>Main: 完成並交回產出
-    Main->>Sub_6: 17. Delegate：commit 寫回決定的 plan.md
-    Sub_6-->>Main: 完成並交回產出
-    Note over User,Sub_6: Phase 3: 交出完成報告
-    Main->>User: 2. Report：交出完成報告
+    Note over User,Sub_3: Phase 3: 交出完成報告
+    Main->>User: 4. Report：交出完成報告
 ```
 </details>

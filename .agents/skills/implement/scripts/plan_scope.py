@@ -6,7 +6,7 @@
 
 範圍對齊:範圍碰到的 phase 一律整個納入,終點延到那個 phase 的 Checkpoint;因此多出來的任務列在 extended
 前置未完成:範圍第一個 phase 之前還沒勾選的任務列在 pending_before
-每個任務:step 是步驟標記(🔴 red、🟢 green、🔵 refactor、📏 measure,不標是 null),cases 是 🧪 指到的 testplan 案例 ID(X~Y 展開),
+每個任務:step 是步驟標記(🔴 red、🟢 green、🔵 refactor、📏 measure,不標是 null),cases 是 🧪 指到的 Feature 的 @案例ID(`@US1-BE-08`;X~Y 展開),
          lane 是誰做:端點節(### E<序號> …)寫 `subagent E<序號>`,使用者故事的跨端點驗收節寫 `main-after-endpoints`,其餘寫 `main`
 同檔任務:這次要做的任務(範圍內與 pending_before)有兩個以上還沒勾選、描述裡寫了同一個檔案路徑的,列在 shared_files
 待決問題:範圍內任務的 📎 引用 plan.md § Q,而 plan.md 待決問題表的「決定」欄是 — 或空白的,列在 open_questions
@@ -26,7 +26,7 @@ SUBSECTION = re.compile(r"^#### (.+?)\s*$")
 TASK = re.compile(r"^- \[([ xX])\] T(\d{3}[a-z]?)\b\s*(?:\[P\]\s*)?(?:\[(?:US(\d+)|G)\]\s*)?(.*)$")
 STEPS = {"🔴": "red", "🟢": "green", "🔵": "refactor", "📏": "measure"}
 CASES_LINE = re.compile(r"^\s+- 🧪 (.*)$")
-CASE_ID = re.compile(r"((?:US\d+-[A-Z]+|G)-)(\d{2})(?:\s*[~～–]\s*(?:(?:US\d+-[A-Z]+|G)-)?(\d{2}))?")
+CASE_ID = re.compile(r"((?:US\d+-[A-Z]+|G)-)(\d{2})(?:\s*[~～–]\s*@?(?:(?:US\d+-[A-Z]+|G)-)?(\d{2}))?")
 ENDPOINT_SECTION = re.compile(r"^E(\d+)\b")
 CLIP = re.compile(r"^\s+- 📎 (.*)$")
 CHECKPOINT = re.compile(r"^\*\*Checkpoint\*\*:\s*(.*)$")
@@ -95,7 +95,7 @@ def question_ids(clip: str) -> set[int]:
 
 
 def case_ids(text: str) -> list[str]:
-    """取出 🧪 行裡的 testplan 案例 ID;`US5-BE-01~US5-BE-18` 這種範圍展開成每一個。"""
+    """取出 🧪 行裡的 Feature 的 @案例ID;`@US5-BE-01~@US5-BE-18` 這種範圍展開成每一個。"""
     found: list[str] = []
     for prefix, start, end in CASE_ID.findall(text):
         for n in range(int(start), int(end or start) + 1):
