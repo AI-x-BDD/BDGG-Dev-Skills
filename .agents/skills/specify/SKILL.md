@@ -12,7 +12,7 @@ description: 要把一段功能描述寫成功能規格、開始做一個新功�
 4. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/create_feature.py --short-name <功能簡稱> [--reuse-branch]` **開出 Plan Package**:新編號的資料夾、分支、分支起點與空的 truth-changes.md;使用者選沿用目前的分支時才加 `--reuse-branch`。
 
 ## Phase 2: 釐清需求
-1. Delegate 執行 `uv run scripts/list_truth_rules.py --truth <specs/truth 的路徑>` **取得 Truth 的 Feature 與 Rule 清單**。
+1. Delegate 執行 `uv run scripts/list_truth_rules.py --truth <specs/truth 的路徑> [--base <分支起點>]` **取得 Truth 的 Feature 與 Rule 清單**:修改進行中的 Plan 時才加 `--base`,給它 spec.md 檔頭的分支起點。
 2. Think 依 `rules/既有行為-規範.md` **列出這次需求會修改或刪除的既有行為**。
 3. Think 依 `rules/釐清-規範.md` **列出功能描述裡會影響範圍的不確定處**。
 4. Ask **一次問 1 到 4 題不確定處**,請使用者依題號回答選項,並記下回答;若還有影響範圍的不確定處 → 跳至 Phase 2 Step 4。

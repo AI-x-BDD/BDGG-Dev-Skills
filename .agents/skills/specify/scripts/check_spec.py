@@ -7,12 +7,15 @@
 檢查項目:每一行都對得回骨架、沒有殘留填位符號、必填段落齊全且順序正確、每個使用者故事都有驗收情境、功能需求與非功能需求、
 FR / NFR / SC 各自從 001 連號、不重複(改既有的規格時新編號接在最大編號後面,所以不要求依出現順序)、全域需求的每一條都標出兩個以上存在的故事、內文引用的編號都存在(帶 plan 前綴的引用如 003-FR-005 指的是別次迭代,不檢查)、
 檔頭的狀態與分支起點只用規定的值、「對既有行為的變更」寫了讀過的 Truth Feature File,而且每條 CH 從 001 連號、指到的 Feature File 與 Rule 在 --truth 底下真的存在。
+CH 指到的是「這次迭代開始之前」的 Rule:--truth 在 git repo 裡而且 spec.md 有分支起點時,以分支起點那個 commit 的 Feature File 為準
+(這次迭代改過或刪掉那條 Rule 之後,CH 仍然對得上);不在 git repo 裡或讀不到時才看工作目錄裡的檔。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 """
 
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -55,6 +58,22 @@ def read_lines(path: Path, what: str) -> list[str]:
     except UnicodeDecodeError:
         print(f"錯誤: {what} {path} 不是 UTF-8 編碼;請轉存成 UTF-8 再執行。", file=sys.stderr)
         sys.exit(2)
+
+
+def feature_lines_at(base: str | None, path: Path) -> list[str] | None:
+    """分支起點那個 commit 裡這個 Feature File 的內容;讀不到(不是 git repo、沒有起點、那時還沒有這個檔)回 None。"""
+    if base is None:
+        return None
+    top = subprocess.run(["git", "-C", str(path.parent if path.parent.is_dir() else Path.cwd()), "rev-parse", "--show-toplevel"], capture_output=True, text=True, encoding="utf-8")
+    if top.returncode != 0:
+        return None
+    root = Path(top.stdout.strip())
+    try:
+        relative = path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return None
+    shown = subprocess.run(["git", "-C", str(root), "show", f"{base}:{relative.as_posix()}"], capture_output=True, text=True, encoding="utf-8")
+    return shown.stdout.splitlines() if shown.returncode == 0 else None
 
 
 def line_pattern(line: str) -> re.Pattern[str]:
@@ -216,7 +235,8 @@ def main() -> int:
         for number, text in items:
             bad(R_CHANGES, number, text, "沒有 CH 時這一節只寫一條 `- 無`;要列變更就寫成 `- **CH-001**(MODIFY)…`")
     seen: list[int] = []
-    rules_cache: dict[Path, list[str]] = {}
+    rules_cache: dict[Path, list[str] | None] = {}
+    base_commit = next((m.group(1) for _, t, m in base if m and COMMIT.match(m.group(1))), None)
     for number, text in changes:
         match = CHANGE.match(text)
         if not match:
@@ -232,13 +252,16 @@ def main() -> int:
             bad(R_CHANGES, number, text, "列了 CH 卻沒有可核對的 Truth:給 `--truth <specs/truth 的路徑>`,而且底下要有 features/")
             continue
         path = features_root / feature
-        if not path.is_file():
-            bad(R_CHANGES, number, text, f"找不到 {path.as_posix()};Feature File 寫成相對於 specs/truth/features 的路徑,例如 `backend/判定勝負.feature`")
-            continue
         if path not in rules_cache:
-            rules_cache[path] = [m.group(1) for line in path.read_text(encoding="utf-8").splitlines() if (m := RULE_LINE.match(line))]
+            at_base = feature_lines_at(base_commit, path)
+            if at_base is None and path.is_file():
+                at_base = path.read_text(encoding="utf-8").splitlines()
+            rules_cache[path] = None if at_base is None else [m.group(1) for line in at_base if (m := RULE_LINE.match(line))]
+        if rules_cache[path] is None:
+            bad(R_CHANGES, number, text, f"找不到 {path.as_posix()}(分支起點與工作目錄都沒有);Feature File 寫成相對於 specs/truth/features 的路徑,例如 `backend/判定勝負.feature`")
+            continue
         if rule_title not in rules_cache[path]:
-            bad(R_CHANGES, number, text, f"{feature} 裡沒有標題是「{rule_title}」的 Rule;照 list_truth_rules.py 輸出的原標題寫,一個字都不改")
+            bad(R_CHANGES, number, text, f"{feature} 裡沒有標題是「{rule_title}」的 Rule;照 list_truth_rules.py 輸出的原標題寫,一個字都不改(以分支起點當時的 Feature File 為準)")
     for missing in sorted(set(range(1, max(seen, default=0) + 1)) - set(seen)):
         bad(R_CHANGES, 0, f"CH-{missing:03d}", f"缺 CH-{missing:03d};編號要從 001 連號")
 
