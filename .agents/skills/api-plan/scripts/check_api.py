@@ -4,10 +4,13 @@
 # ///
 """驗證 api-plan 交出的 OpenAPI 與 AsyncAPI 規格檔。
 
+規格檔是 specs/truth/contracts 底下整個專案累積的契約,裡面有每一次迭代的操作;x-requirements 的編號一律帶 plan 前綴(例如 004-FR-001)。
+這次 Plan 的前綴取自 --spec 所在資料夾名稱的前三碼(specs/plans/004-chat-after-start/spec.md 是 004);資料夾不是這樣命名時用 --prefix 指定。
 檢查項目:OpenAPI 通過 openapi-spec-validator、AsyncAPI 3.0 的參照都接得上、
-每個操作都有 x-requirements、每個成功回應(2xx 與 3xx 重新導向)與訊息都有 x-recipients、
-4xx、5xx 與 default 回應都有 x-error-codes、x-error-codes 用到的錯誤碼都在 Error 的 code enum、plan.md 這一步端點的需求出處都對得到操作、
-x-requirements 的需求編號都在 spec.md 裡。
+每個操作都有 x-requirements、x-requirements 的每個編號都帶 plan 前綴、每個成功回應(2xx 與 3xx 重新導向)與訊息都有 x-recipients、
+4xx、5xx 與 default 回應都有 x-error-codes、x-error-codes 用到的錯誤碼都在 Error 的 code enum、
+plan.md 這一步端點的需求出處都對得到帶這次前綴的 x-requirements、帶這次前綴的需求編號都在 spec.md 裡。
+帶別次迭代前綴的編號屬於那一次的 Plan,只確認 specs/plans 底下有那個編號的資料夾,不拿這次的 spec.md 與 plan.md 去對。
 --openapi 與 --asyncapi 至少給一個;沒給的那一份相關檢查標成略過。
 被憲法以 `--waive "<規範檔名>〈Rule 名稱〉"` 取代的檢查標成略過,不算不過;只有下面 WAIVABLE 列的檢查接受取代。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
@@ -28,20 +31,23 @@ CELL_SPLIT = re.compile(r"(?<!\\)\|")  # Markdown 表格裡跳脫的 \| 是內�
 WAVE_ROW = re.compile(r"^\| (\d+) \| S(\d+) \| E(\d+) ")
 RANGE = re.compile(r"\b(FR|NFR|SC)-(\d+)\s*[–—~]\s*(?:(?:FR|NFR|SC)-)?(\d+)\b")
 REQUIREMENT_ID = re.compile(r"\b((?:FR|NFR|SC)-\d+)\b")
+PREFIXED_ID = re.compile(r"^(\d{3})-((?:FR|NFR|SC)-\d+)$")
+PLAN_FOLDER = re.compile(r"^(\d{3})-")
 
 R_OPENAPI = "OpenAPI 通過 openapi-spec-validator"
 R_ASYNCAPI = "AsyncAPI 3.0 的參照都接得上"
 R_TAGGED = "每個操作都有 x-requirements"
+R_PREFIX = "x-requirements 的編號都帶 plan 前綴"
 R_RECIPIENTS = "每個成功回應與訊息都有 x-recipients"
 R_ERRORS = "錯誤碼都在 Error 的 code enum"
 R_COVERAGE = "plan.md 這一步的需求出處都對得到操作"
-R_SOURCES = "x-requirements 的需求編號都在 spec.md 裡"
+R_SOURCES = "這次 Plan 的需求編號都在 spec.md 裡"
 WAIVABLE = {
     "契約-規範〈伺服器把關的條件都有具名的錯誤〉": R_ERRORS,
     "契約-規範〈回應與推送寫明收件者與可見欄位〉": R_RECIPIENTS,
 }
 
-RULES = [R_OPENAPI, R_ASYNCAPI, R_TAGGED, R_RECIPIENTS, R_ERRORS, R_COVERAGE, R_SOURCES]
+RULES = [R_OPENAPI, R_ASYNCAPI, R_TAGGED, R_PREFIX, R_RECIPIENTS, R_ERRORS, R_COVERAGE, R_SOURCES]
 
 
 def section(lines: list[str], heading: str) -> list[str]:
@@ -90,10 +96,11 @@ def load(path: Path, label: str):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--openapi", type=Path, help="contracts/openapi.yaml 的路徑;這個介面沒有 REST 操作就不給")
-    parser.add_argument("--asyncapi", type=Path, help="contracts/asyncapi.yaml 的路徑;這個介面沒有推送操作就不給")
+    parser.add_argument("--openapi", type=Path, help="specs/truth/contracts 底下這個介面的 OpenAPI 檔路徑;這個介面沒有 REST 操作就不給")
+    parser.add_argument("--asyncapi", type=Path, help="specs/truth/contracts 底下這個介面的 AsyncAPI 檔路徑;這個介面沒有推送操作就不給")
     parser.add_argument("--plan", required=True, type=Path, help="system-analysis 產出的 plan.md 路徑,用來找這一步分析的端點與需求出處")
-    parser.add_argument("--spec", required=True, type=Path, help="spec.md 的路徑,用來確認需求編號都有定義")
+    parser.add_argument("--spec", required=True, type=Path, help="這次 Plan 的 spec.md 路徑,用來確認需求編號都有定義;它所在資料夾名稱的前三碼就是這次的 plan 前綴")
+    parser.add_argument("--prefix", help="這次 Plan 的前綴(三碼數字,例如 004);不給時取 --spec 所在資料夾名稱的前三碼")
     parser.add_argument("--step", required=True, help="這份規格檔對應的波段表步驟編號,例如 S2")
     parser.add_argument(
         "--waive",
@@ -128,6 +135,19 @@ def main() -> int:
             print(f"錯誤: 找不到 {path};每個參數都要給檔案路徑。", file=sys.stderr)
             return 2
 
+    folder = args.spec.resolve().parent
+    folder_match = PLAN_FOLDER.match(folder.name)
+    prefix = args.prefix or (folder_match.group(1) if folder_match else None)
+    if prefix is None or not re.fullmatch(r"\d{3}", prefix):
+        print(
+            f"錯誤: 取不到這次 Plan 的前綴:{'--prefix 收到「' + args.prefix + '」' if args.prefix else '沒有給 --prefix'},--spec 所在的資料夾是「{folder.name}」,名稱不是三碼數字開頭。"
+            "把 --spec 指到 specs/plans/<三碼編號>-<簡稱>/spec.md,或用 --prefix 給三碼數字,例如 --prefix 004。",
+            file=sys.stderr,
+        )
+        return 2
+    # --spec 在標準的 specs/plans/<NNN>-<簡稱>/ 底下時,旁邊的資料夾就是別次迭代的 Plan
+    known_plans = {m.group(1) for p in folder.parent.iterdir() if p.is_dir() and (m := PLAN_FOLDER.match(p.name))} if folder_match else None
+
     openapi = load(args.openapi, "--openapi") if args.openapi else None
     asyncapi = load(args.asyncapi, "--asyncapi") if args.asyncapi else None
     if (args.openapi and not isinstance(openapi, dict)) or (args.asyncapi and not isinstance(asyncapi, dict)):
@@ -139,8 +159,21 @@ def main() -> int:
     def bad(rule: str, where: str, reason: str) -> None:
         violations[rule].append({"where": where, "reason": reason})
 
-    tagged: set[str] = set()
+    tagged: set[str] = set()  # 帶這次前綴的需求編號(已去掉前綴)
+    others: set[str] = set()  # 帶別次迭代前綴的需求編號(含前綴)
     operation_count = 0
+
+    def collect(where: str, reqs: list) -> None:
+        for raw in (str(r) for r in reqs):
+            match = PREFIXED_ID.match(raw)
+            if not match:
+                bad(R_PREFIX, where, f"「{raw}」沒有 plan 前綴;這次的需求寫成 {prefix}-<編號>(例如 {prefix}-FR-001),既有元素原本的編號照原樣保留")
+            elif match.group(1) == prefix:
+                tagged.add(match.group(2))
+            else:
+                others.add(raw)
+                if known_plans is not None and match.group(1) not in known_plans:
+                    bad(R_PREFIX, where, f"「{raw}」的 plan 編號 {match.group(1)} 在 {folder.parent} 底下沒有對應的 Plan 資料夾;確認前綴有沒有寫錯")
 
     # OpenAPI
     if openapi is not None:
@@ -158,7 +191,7 @@ def main() -> int:
                 reqs = op.get("x-requirements") or []
                 if not reqs:
                     bad(R_TAGGED, where, "沒有 x-requirements")
-                tagged |= {str(r) for r in reqs}
+                collect(where, reqs)
                 for status, resp in (op.get("responses") or {}).items():
                     if not isinstance(resp, dict):
                         continue
@@ -198,7 +231,7 @@ def main() -> int:
             reqs = (op or {}).get("x-requirements") or []
             if not reqs:
                 bad(R_TAGGED, where, "沒有 x-requirements")
-            tagged |= {str(r) for r in reqs}
+            collect(where, reqs)
             for code in (op or {}).get("x-error-codes") or []:
                 if code not in enum:
                     bad(R_ERRORS, where, f"錯誤碼 {code} 不在 Error 的 code enum")
@@ -219,21 +252,22 @@ def main() -> int:
         else:
             needed = requirement_ids(CELL_SPLIT.split(row)[-1])
     for rid in sorted(needed - tagged):
-        bad(R_COVERAGE, rid, f"E{endpoint} 的需求出處 {rid} 沒有任何操作的 x-requirements 對到")
+        bad(R_COVERAGE, rid, f"E{endpoint} 的需求出處 {rid} 沒有任何操作的 x-requirements 寫 {prefix}-{rid}")
 
     defined = set(re.findall(r"\*\*((?:FR|NFR|SC)-\d+)\*\*", args.spec.read_text(encoding="utf-8")))
     for rid in sorted(tagged - defined):
-        bad(R_SOURCES, rid, f"{rid} 在 spec.md 裡沒有定義")
+        bad(R_SOURCES, f"{prefix}-{rid}", f"{rid} 在 {args.spec} 裡沒有定義")
 
     skipped = {R_OPENAPI: openapi is None, R_ASYNCAPI: asyncapi is None}
     passed_evidence = {
         R_OPENAPI: "openapi-spec-validator 沒有回報錯誤",
         R_ASYNCAPI: "channels 與 operations 的 $ref 都接得上,action 都是 send 或 receive",
         R_TAGGED: f"{operation_count} 個操作都有 x-requirements",
+        R_PREFIX: f"{len(tagged)} 個編號帶這次的前綴 {prefix},{len(others)} 個帶別次迭代的前綴",
         R_RECIPIENTS: "成功回應與訊息都寫了 x-recipients",
         R_ERRORS: "x-error-codes 用到的錯誤碼都在 Error 的 code enum",
-        R_COVERAGE: f"S{step}(E{endpoint})的 {len(needed)} 個需求出處都對得到操作",
-        R_SOURCES: f"x-requirements 的 {len(tagged)} 個需求編號都在 spec.md 裡",
+        R_COVERAGE: f"S{step}(E{endpoint})的 {len(needed)} 個需求出處都對得到帶 {prefix} 前綴的 x-requirements",
+        R_SOURCES: f"帶 {prefix} 前綴的 {len(tagged)} 個需求編號都在 spec.md 裡",
     }
     checks = []
     for rule in RULES:
@@ -249,6 +283,7 @@ def main() -> int:
         "openapi": str(args.openapi) if args.openapi else None,
         "asyncapi": str(args.asyncapi) if args.asyncapi else None,
         "step": f"S{step}",
+        "prefix": prefix,
         "passed": passed,
         "checks": checks,
     }

@@ -2,7 +2,7 @@ asyncapi: 3.0.0
 info:
   title: 線上商店訂單推送
   version: 0.1.0
-  description: S3(E2 後端(Fastify))依 spec.md 與 plan.md 產出
+  description: 線上商店推送訂單狀態的 WebSocket 訊息協定,現在涵蓋訂閱訂單與付款完成通知;需求編號以 plan 編號開頭
 servers:
   production:
     host: shop.example.com
@@ -28,7 +28,7 @@ operations:
     messages:
       - $ref: '#/channels/orderEvents/messages/subscribeOrder'
     summary: 訂閱訂單狀態
-    x-requirements: [FR-010, NFR-001]
+    x-requirements: [001-FR-010, 001-NFR-001]
     x-callers: 已登入、且是這張訂單的買家或賣家
     x-error-codes: [NOT_LOGGED_IN, ORDER_NOT_FOUND]
   sendOrderPaidToBuyer:
@@ -38,7 +38,7 @@ operations:
     messages:
       - $ref: '#/channels/orderEvents/messages/orderPaidForBuyer'
     summary: 付款完成通知(買家)
-    x-requirements: [FR-010, SC-002]
+    x-requirements: [001-FR-010, 001-SC-002]
     x-callers: 金流付款結果通知(receivePaymentNotify)驗簽通過之後
     x-error-codes: []
   sendOrderPaidToSeller:
@@ -48,7 +48,7 @@ operations:
     messages:
       - $ref: '#/channels/orderEvents/messages/orderPaidForSeller'
     summary: 付款完成通知(賣家)
-    x-requirements: [FR-010, NFR-001, SC-002]
+    x-requirements: [001-FR-010, 001-NFR-001, 001-SC-002]
     x-callers: 金流付款結果通知(receivePaymentNotify)驗簽通過之後
     x-error-codes: []
   sendError:
@@ -58,7 +58,7 @@ operations:
     messages:
       - $ref: '#/channels/orderEvents/messages/error'
     summary: 拒絕訂閱
-    x-requirements: [NFR-001]
+    x-requirements: [001-NFR-001]
     x-callers: receiveSubscribeOrder 不符條件時
     x-error-codes: []
 components:

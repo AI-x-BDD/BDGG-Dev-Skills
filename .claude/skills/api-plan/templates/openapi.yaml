@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: {{介面名稱}}
   version: {{契約版本,例如 0.1.0}}
-  description: S{{步驟序號}}(E{{端點序號}} {{端點名稱}})依 spec.md 與 plan.md 產出
+  description: {{這個介面是什麼、現在涵蓋哪些功能}};需求編號以 plan 編號開頭
 servers:
   - url: {{base URL}}
 paths:
@@ -10,7 +10,7 @@ paths:
     {{HTTP 方法:get、post、put、patch 或 delete}}:
       operationId: {{操作的 camelCase 名稱}}
       summary: {{操作名稱}}
-      x-requirements: [{{需求出處的編號,用逗號分隔}}]
+      x-requirements: [{{需求出處的編號,每個都帶 plan 前綴,用逗號分隔}}]
       x-callers: {{能呼叫的身分與狀態條件}}
       parameters:
         - name: {{參數名稱}}
