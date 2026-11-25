@@ -7,7 +7,9 @@
 """檢查 dsl-refine 展開出來的端點 Feature File 與 acceptance 的追溯關係,以及每個 Example 是不是單一 When。
 
 三項檢查,結果只由檔案內容決定,以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1:
-  1. 旅程覆蓋:acceptance 的每個 @旅程N,每個端點至少有一個 Example 標到
+  1. 旅程覆蓋:acceptance 的每個 @旅程N,每個「適用」的端點至少有一個 Example 標到。
+     端點在自己 dsl.md「展開說明」表用一列 `@旅程N | 本端點沒有對應 | 原因` 宣告某旅程不適用本端點;
+     宣告的旅程不要求覆蓋,但該端點不能有 Example 標到它,也必須寫原因,宣告的旅程要存在於 acceptance
   2. 旅程 tag 對得上:端點每個 Example 都有 @旅程N,而且 N 在 acceptance 裡存在
   3. 單一 When:端點每個 Example 的步驟裡,動作步驟恰好 1 個。And、But 沿用它前一個步驟的類型,
      所以接在 When 後面的 And 也算動作步驟;Background 的步驟不算
@@ -26,6 +28,7 @@ from gherkin.errors import CompositeParserException, ParserError
 from gherkin.parser import Parser
 
 JOURNEY = re.compile(r"^@旅程(\d+)$")
+NO_COUNTERPART = "本端點沒有對應"
 
 
 def fail(message: str) -> int:
@@ -63,6 +66,25 @@ def scenarios(feature: dict) -> list[dict]:
         elif "rule" in child:
             found.extend(c["scenario"] for c in child["rule"]["children"] if "scenario" in c)
     return found
+
+
+def declared_no_counterpart(folder: Path) -> dict[int, str] | None:
+    """端點 dsl.md「展開說明」表裡 `@旅程N | 本端點沒有對應 | 原因` 的宣告,回傳 {N: 原因};沒有 dsl.md 就是沒有宣告。"""
+    path = folder / "dsl.md"
+    if not path.is_file():
+        return {}
+    text = read_text(path)
+    if text is None:
+        return None
+    declared: dict[int, str] = {}
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 3 or not line.lstrip().startswith("|"):
+            continue
+        match = JOURNEY.match(cells[0].strip("`"))
+        if match and cells[1].strip("`") == NO_COUNTERPART:
+            declared[int(match.group(1))] = cells[2]
+    return declared
 
 
 def journeys_of(tags: list[dict]) -> set[int]:
@@ -126,6 +148,15 @@ def main() -> int:
         files = sorted(folder.glob("*.feature"))
         if not files:
             return fail(f"{folder} 底下沒有 .feature 檔。請確認這個端點的 Feature File 已經寫出來。")
+        declared = declared_no_counterpart(folder)
+        if declared is None:
+            return 2
+        for n, reason in sorted(declared.items()):
+            if n not in required:
+                coverage_violations.append({"endpoint": folder.name, "journey": n, "reason": f"端點 {folder.name} 的 dsl.md 宣告 @旅程{n} 沒有對應,acceptance 沒有這條旅程"})
+            elif not reason:
+                coverage_violations.append({"endpoint": folder.name, "journey": n, "reason": f"端點 {folder.name} 的 dsl.md 宣告 @旅程{n} 沒有對應,但沒有寫原因"})
+        applicable = required - set(declared)
         covered: set[int] = set()
         example_count = 0
         for path in files:
@@ -142,6 +173,8 @@ def main() -> int:
                     where = {"file": f"{folder.name}/{path.name}", "line": example["location"]["line"], "example": example["name"]}
                     if not found:
                         tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」沒有 @旅程N。它不屬於任何旅程,請刪掉(acceptance 沒定義)或標上旅程"})
+                    for n in sorted(found & set(declared) & required):
+                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」標了 @旅程{n},但 {folder.name}/dsl.md 宣告這條旅程本端點沒有對應。二擇一:刪掉這個 Example,或改掉宣告"})
                     for n in sorted(found - required):
                         tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」標了 @旅程{n},acceptance 沒有這條旅程"})
                 whens = count_whens(example["steps"])
@@ -155,13 +188,13 @@ def main() -> int:
                             "reason": f"{folder.name}/{path.name} 第 {example['location']['line']} 行「{example['name']}」有 {whens} 個動作步驟(When,或接在 When 後面的 And、But),要恰好 1 個:多的改成 Given `已…`",
                         }
                     )
-        for n in sorted(required - covered):
+        for n in sorted(applicable - covered):
             coverage_violations.append({"endpoint": folder.name, "journey": n, "reason": f"端點 {folder.name} 沒有任何 Example 標 @旅程{n}"})
-        per_endpoint[folder.name] = {"files": len(files), "examples": example_count, "journeys_covered": sorted(covered)}
+        per_endpoint[folder.name] = {"files": len(files), "examples": example_count, "journeys_covered": sorted(covered), "journeys_no_counterpart": sorted(declared)}
 
     names = "、".join(f.name for f in args.endpoints)
     checks = [
-        check("旅程覆蓋:acceptance 的每個 @旅程N,每個端點至少有一個 Example 標到", coverage_violations, f"旅程 {sorted(required)} 在 {names} 都有 Example 標到"),
+        check("旅程覆蓋:acceptance 的每個 @旅程N,每個適用的端點至少有一個 Example 標到(宣告本端點沒有對應的除外)", coverage_violations, f"旅程 {sorted(required)} 在 {names} 都有 Example 標到,或宣告了本端點沒有對應"),
         check("旅程 tag 對得上:每個端點 Example 都有 @旅程N,而且 N 在 acceptance 裡存在", tag_violations, "每個端點 Example 都標了存在於 acceptance 的 @旅程N"),
         check("單一 When:每個 Example 恰好一個動作步驟", when_violations, "每個 Example 都恰好一個 When"),
     ]
