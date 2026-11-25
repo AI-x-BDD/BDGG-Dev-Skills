@@ -2,6 +2,7 @@
 - 委派前,替每個 Endpoint 是 `E<序號>` 的 Feature File phase 從目前的分支開一個 worktree:`git worktree add ../<repo 名稱>-wt-p<phase 序號>-E<端點序號> -b impl/p<phase 序號>-E<端點序號>`
 - 被 gitignore、又是執行測試需要的相依(例如 `backend/.venv`、`node_modules`、`frontend/node_modules`),用 symlink 從主工作區連進 worktree,不在 worktree 裡重新安裝
 - 端點指示的「你在…工作」寫這個 worktree 的路徑;主 agent 驗收這個 phase 時,在同一個 worktree 裡跑測試、勾選與 commit
+- worktree 只帶得到已經 commit 的內容:Plan 資料夾與 `specs/truth/` 還有沒 commit 的變更時不開 worktree,先停下請使用者決定怎麼提交
 - 為什麼:同一個時段有兩個 phase 平行時,共用一個工作區,一個的對照組突變會被另一個的測試跑到、被主 agent 一起 stage,撤回後還可能跑到舊的 `.pyc`;一個 phase 一個 worktree,三個任務的改動也剛好是一組可以合併或丟掉的單位
 
 ## good example
@@ -76,13 +77,13 @@ git worktree add ../ch5-1a2b-wt-p7-E2 -b impl/p7-E2
 cd ../ch5-1a2b-wt-p2-E2/backend
 PYTHONPATH=$PWD uv run --no-sync python -c "import framework; print(framework.__file__)"
 → /home/dev/projects/sdd_learn/ch5-1a2b-wt-p2-E2/backend/framework/__init__.py
-PYTHONPATH=$PWD uv run --no-sync behave --tags="not @人工" ../specs/002-in-game-chat/features/backend/傳送訊息.feature
+PYTHONPATH=$PWD uv run --no-sync behave --tags="not @人工" ../specs/truth/features/backend/傳送訊息.feature
 ```
 
 ## bad example
 - 同一個 worktree,**直接 `uv run behave`**;`framework` 從主工作區載入,worktree 裡改的 Step Definition 輔助程式沒有被跑到
 ```
-cd ../ch5-1a2b-wt-p2-E2/backend && uv run behave ../specs/002-in-game-chat/features/backend/傳送訊息.feature
+cd ../ch5-1a2b-wt-p2-E2/backend && uv run behave ../specs/truth/features/backend/傳送訊息.feature
 uv run python -c "import framework; print(framework.__file__)"
 → /home/dev/projects/sdd_learn/ch5-1a2b/backend/framework/__init__.py
 ```
@@ -90,7 +91,7 @@ uv run python -c "import framework; print(framework.__file__)"
 ## good example
 - 邊界:前端的 worktree 沒有 editable 安裝,Playwright 從 worktree 的 `frontend/` 讀 `.features-gen` 與 `src/steps/`;**照平常的指令跑,不必設 `PYTHONPATH`**
 ```
-cd ../ch5-1a2b-wt-p4-E1/frontend && npx bddgen --tags "not @人工" && npx playwright test specs/002-in-game-chat/features/frontend/傳送與顯示訊息
+cd ../ch5-1a2b-wt-p4-E1/frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend/傳送與顯示訊息
 ```
 
 ## bad example
@@ -111,8 +112,8 @@ cd ../ch5-1a2b-wt-p4-E1/frontend && PYTHONPATH=$PWD uv run --no-sync npx playwri
 ```
 git merge --ff-only impl/p6-E2
 git -C ../ch5-1a2b-wt-p4-E1 rebase 002-in-game-chat
-(worktree)cd frontend && npx bddgen && npx playwright test specs/001-online-guess-number-pvp/features/frontend   → 4 passed
-(worktree)cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/002-in-game-chat/features/frontend/傳送與顯示訊息   → 14 passed
+(worktree)cd frontend && npx bddgen && npx playwright test specs/truth/features/frontend/配對並開始對局.feature …(這次沒排 phase 的檔)   → 4 passed
+(worktree)cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend/傳送與顯示訊息   → 14 passed
 git merge --ff-only impl/p4-E1
 git worktree remove ../ch5-1a2b-wt-p6-E2 && git branch -d impl/p6-E2
 git worktree remove ../ch5-1a2b-wt-p4-E1 && git branch -d impl/p4-E1
@@ -128,7 +129,7 @@ git merge impl/p4-E1
 ## good example
 - 邊界:Phase 4 rebase 時衝突在 `tasks.md` 的勾選列;**照樣 abort 停下**,在 Checkpoint 報告列出,由使用者決定怎麼併
 ```
-git -C ../ch5-1a2b-wt-p4-E1 rebase 002-in-game-chat   → CONFLICT: specs/002-in-game-chat/tasks.md
+git -C ../ch5-1a2b-wt-p4-E1 rebase 002-in-game-chat   → CONFLICT: specs/plans/002-in-game-chat/tasks.md
 git -C ../ch5-1a2b-wt-p4-E1 rebase --abort
 Checkpoint 報告:Phase 4 未合併,衝突檔 tasks.md
 ```
@@ -140,21 +141,21 @@ Checkpoint 報告:Phase 4 未合併,衝突檔 tasks.md
 ```
 
 # Rule 5 [must] - 同一個前端 worktree 裡的兩次 bddgen 依序跑
-- 此刻應綠範圍、Checkpoint 與 Gate 在同一個前端工作區要跑「先前功能的回歸」與「本功能」兩條指令時,一條跑完才跑下一條,不平行、不放背景
-- 為什麼:兩條指令各自先跑 `npx bddgen`,一條不帶 tags、一條帶 `--tags "not @人工"`,產物都寫進同一個 `.features-gen`;同時跑,後產生的會蓋掉先產生的,001 前端整檔帶 `@人工` 的 Scenario 會在回歸裡消失,通過數看起來正常卻少跑了
+- 此刻應綠範圍、Checkpoint 與 Gate 在同一個前端工作區要跑回歸與這次的檔兩條指令時,一條跑完才跑下一條,不平行、不放背景
+- 為什麼:兩條指令各自先跑 `npx bddgen`,一條不帶 tags、一條帶 `--tags "not @人工"`,產物都寫進同一個 `.features-gen`;同時跑,後產生的會蓋掉先產生的,整檔帶 `@人工` 的 Scenario 會在回歸裡消失,通過數看起來正常卻少跑了
 
 ## good example
 - T010 的此刻應綠範圍有兩條;**一條跑完才跑下一條**
 ```
-cd frontend && npx bddgen && npx playwright test specs/001-online-guess-number-pvp/features/frontend   → 4 passed
-cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/002-in-game-chat/features/frontend/傳送與顯示訊息   → 14 passed
+cd frontend && npx bddgen && npx playwright test specs/truth/features/frontend/配對並開始對局.feature …(這次沒排 phase 的檔)   → 4 passed
+cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend/傳送與顯示訊息   → 14 passed
 ```
 
 ## bad example
-- 同一組指令,**兩條放背景同時跑**;回歸那一條讀到的是帶 tags 產生的 `.features-gen`,001 前端顯示 `No tests found` 卻被當成沒有失敗
+- 同一組指令,**兩條放背景同時跑**;回歸那一條讀到的是帶 tags 產生的 `.features-gen`,回歸的檔顯示 `No tests found` 卻被當成沒有失敗
 ```
-(cd frontend && npx bddgen && npx playwright test specs/001-…) &
-(cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/002-…) &
+(cd frontend && npx bddgen && npx playwright test specs/truth/features/frontend/配對並開始對局.feature …) &
+(cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend/傳送與顯示訊息) &
 ```
 
 ## good example

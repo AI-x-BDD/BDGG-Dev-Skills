@@ -14,6 +14,10 @@
 |---|---|
 | {{Checkpoint 要的指令,用反引號包住;這次是時段結束停下、沒有 Checkpoint 時寫「(這次沒有 Checkpoint)」}} | {{exit code 與 runner 印出的計數;沒有 Checkpoint 時寫「—」}} |
 
+## 這次改到的 Truth
+
+- 變更清單:{{truth-changes.md 列到的 Truth 檔數}} 個檔、{{列數}} 列,ADD {{列數}}、MODIFY {{列數}}、DELETE {{列數}}(`check_features.py` 的 `truth_changes`);實作沒有改 `specs/truth/`:{{這次驗收過的 phase 改到的檔裡有沒有 specs/truth/ 底下的,沒有寫「是」,有就列出檔與處理方式}}
+
 ## 未驗證
 
 - {{未驗證的項目}}:{{驗不了的原因}};怎麼驗:{{使用者要做的操作步驟與預期看到的結果}}

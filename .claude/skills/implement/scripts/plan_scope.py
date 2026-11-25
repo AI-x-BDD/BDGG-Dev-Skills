@@ -14,8 +14,14 @@ phase 欄位:Feature File phase 底下的 `- **Endpoint**:`、`- **依賴**:`、
 範圍對齊:範圍碰到的 phase 一律整個納入,因此多出來的任務列在 extended;範圍的前置裡還沒做完(任務沒有都勾)的 phase
           列在 extended_phases 並寫出原因,它們沒勾的任務照執行順序列在 pending_before
 時段 waves:範圍與前置要做的 phase,從目前的勾選狀態起,前置都做完的同一批算一個時段;ready 是第一個時段
-此刻應綠範圍 green_scope:〈端點〉表這個 Endpoint 的「先前功能的回歸」指令,加上本功能同一個 Endpoint 編號較小、任務都勾的
-          phase 的 Feature File 與這個 phase 的 Feature File;commands 是依序執行、完整可貼上的指令
+此刻應綠範圍 green_scope:〈端點〉表這個 Endpoint 的回歸指令(標題含「回歸」的那一欄,沒有時取第四欄),加上同一個 Endpoint 編號較小、
+          任務都勾的 phase 的 Feature File 與這個 phase 的 Feature File;commands 是依序執行、完整可貼上的指令。
+          Feature File 在 specs/truth/features/<端點>/ 時,回歸指令只跑資料夾裡「tasks.md 沒有排 phase 的檔」(regression_files):
+          指令裡寫了那個資料夾就換成這些檔,沒寫(靠 runner 設定檔找檔)就照第三欄寫資料夾的寫法把這些檔接在指令最後;
+          這次要新增或修改的檔在它的 phase 做完之前本來就是紅的,不算進回歸
+Feature File 的位置:phase 標題的路徑依序當成相對於 --repo、<--repo>/specs/truth、Plan 資料夾(--plan)來找,先找到的算;
+          整個檔被刪掉的 phase(只有 🗑 移除任務、沒有 Runner)找不到檔是正常的,它的端點資料夾照標題的路徑推出來
+任務步驟 step:🔴 red、🟢 green、🔵 refactor、🔵 NFR 重構 nfr-refactor、📏 measure、🗑 移除 remove,不標步驟的是 null
 同檔任務:這次要做的任務還沒勾、描述裡寫了同一個檔案路徑的,列在 shared_files,寫出用到它的車道;以 / 結尾的是範圍,不算檔
 待決問題:這次要做的 phase 與任務的 📎 引用 plan.md § Q,而 plan.md 待決問題表的「決定」欄是 — 或空白的,列在 open_questions
 結果以 JSON 寫到 stdout;範圍寫錯、檔案讀不到、依賴指到沒有 phase 的 Feature File 或依賴有循環時 exit code 是 2。
@@ -30,8 +36,8 @@ from pathlib import Path
 PHASE = re.compile(r"^## Phase (\d+):\s*(.+?)\s*$")
 FIELD = re.compile(r"^- \*\*(Endpoint|依賴|Story|Runner)\*\*\s*[::]\s*(.*)$")
 TASK = re.compile(r"^- \[([ xX])\] T(\d{3}[a-z]?)\b\s*(?:\[P\]\s*)?(?:\[(?:US\d+|G)\]\s*)?(.*)$")
-STEPS = [("🔵 NFR 重構", "nfr-refactor"), ("🔴", "red"), ("🟢", "green"), ("🔵", "refactor"), ("📏", "measure")]
-STEP_MARK = re.compile(r"^(?:🔴|🟢|🔵|📏)[^::]*[::]\s*")
+STEPS = [("🔵 NFR 重構", "nfr-refactor"), ("🔴", "red"), ("🟢", "green"), ("🔵", "refactor"), ("📏", "measure"), ("🗑", "remove")]
+STEP_MARK = re.compile(r"^(?:🔴|🟢|🔵|📏|🗑\ufe0f?)[^::]*[::]\s*")
 CLIP = re.compile(r"^(\s*)- 📎 (.*)$")
 CHECKPOINT = re.compile(r"^\*\*Checkpoint\*\*:\s*(.*)$")
 ENDPOINT_HEADING = re.compile(r"^## 端點\s*$")
@@ -126,9 +132,10 @@ def endpoint_key(text: str | None) -> str | None:
 
 
 def parse_endpoints(text: str) -> dict[str, dict]:
-    """讀 `## 端點` 表:第一欄是 Endpoint,第三欄是本功能的指令,第四欄是先前功能的回歸(寫「無」開頭或沒有反引號指令的當成沒有)。"""
+    """讀 `## 端點` 表:第一欄是 Endpoint,第三欄是只跑這次的檔的指令,標題含「回歸」的那一欄(沒有時取第四欄)是回歸(寫「無」開頭或沒有反引號指令的當成沒有)。"""
     table: dict[str, dict] = {}
     inside = False
+    regression_at = 3
     for line in text.splitlines():
         if ENDPOINT_HEADING.match(line):
             inside = True
@@ -138,11 +145,14 @@ def parse_endpoints(text: str) -> dict[str, dict]:
         if not inside or not line.startswith("|"):
             continue
         cells = [c.strip() for c in CELL_SPLIT.split(line.strip().strip("|"))]
+        if cells and cells[0].startswith("Endpoint"):
+            regression_at = next((i for i, c in enumerate(cells) if i >= 2 and "回歸" in c), 3)
+            continue
         key = endpoint_key(cells[0]) if cells else None
-        if key is None or len(cells) < 4:
+        if key is None or len(cells) <= max(2, regression_at):
             continue
         feature = CODE.findall(cells[2])
-        regression = [] if cells[3].startswith("無") else CODE.findall(cells[3])
+        regression = [] if cells[regression_at].startswith("無") else CODE.findall(cells[regression_at])
         table[key] = {"endpoint": cells[0], "folder": (CODE.findall(cells[1]) or [cells[1]])[0],
                       "feature_command": feature[0] if feature else None,
                       "regression_command": regression[0] if regression else None}
@@ -384,7 +394,54 @@ def file_token(base: str, runner: str) -> tuple[int, int, str] | None:
     return start, len(base) - suffix, token
 
 
-def green_scope(index: int, phases: list[dict], endpoints: dict[str, dict]) -> dict | None:
+def locate(feature_file: str, bases: list[Path]) -> Path | None:
+    """phase 標題的 Feature File 路徑依序當成相對於專案根目錄、specs/truth、Plan 資料夾來找;都找不到回傳 None。"""
+    for base in bases:
+        if (base / feature_file).is_file():
+            return (base / feature_file).resolve()
+    return None
+
+
+def folder_tokens(command: str, target: str) -> tuple[list[str], list[int]]:
+    """把指令依空白切開,回傳切好的片段與其中指到 target 這個資料夾的片段位置(`../` 開頭、結尾的 `/` 與引號不算)。"""
+    tokens = command.split(" ")
+    hits = [i for i, t in enumerate(tokens)
+            if "/" in t and (bare := re.sub(r"^(\.{1,2}/)+", "", t.strip("\"'").rstrip("/"))) and target.endswith(bare)]
+    return tokens, hits
+
+
+def narrow_regression(command: str, feature_command: str | None, p: dict, where: dict) -> tuple[str | None, list[str] | None]:
+    """回歸指令只跑 Truth 端點資料夾裡沒有排 phase 的檔:指令裡有那個資料夾就換成這些檔,沒有(例如 `uv run behave` 靠設定檔找檔)
+    就照「資料夾 Runner」寫那個資料夾的寫法把這些檔接在指令最後;這個 phase 的檔不在 specs/truth 底下時原樣回傳。"""
+    folder = where["folders"].get(p["feature_file"])
+    truth = where["truth"].resolve()
+    if folder is None or truth not in folder.parents:
+        return command, None
+    planned = {q for q in where["located"].values() if q}
+    files = [f.name for f in sorted(folder.glob("*.feature")) if f.resolve() not in planned]
+    target = folder.relative_to(where["repo"].resolve()).as_posix() if where["repo"].resolve() in folder.parents else folder.as_posix()
+    listed = [f"{target}/{name}" for name in files]
+    tokens, hits = folder_tokens(command, target)
+    if hits:
+        if not files:
+            return None, []
+        for i in hits:
+            quote = tokens[i][0] if tokens[i][0] in "\"'" else ""
+            base = tokens[i].strip("\"'").rstrip("/")
+            tokens[i] = " ".join(f"{quote}{base}/{name}{quote}" for name in files)
+        return " ".join(tokens), listed
+    style, style_hits = folder_tokens(feature_command or "", target)
+    if not style_hits:
+        print(f"提醒: Phase {p['number']} 的回歸指令與資料夾 Runner 裡都找不到 `{target}` 這個資料夾,沒辦法排除這次還沒做完的檔,"
+              f"回歸指令照原文:`{command}`", file=sys.stderr)
+        return command, None
+    if not files:
+        return None, []
+    base = style[style_hits[0]].strip("\"'").rstrip("/")
+    return command + " " + " ".join(f"{base}/{name}" for name in files), listed
+
+
+def green_scope(index: int, phases: list[dict], endpoints: dict[str, dict], where: dict) -> dict | None:
     """此刻應綠範圍:回歸指令,加上同 Endpoint 編號較小、任務都勾的 phase 與這個 phase 的檔,組成依序執行的指令。"""
     p = phases[index]
     if p["kind"] != "feature":
@@ -395,8 +452,10 @@ def green_scope(index: int, phases: list[dict], endpoints: dict[str, dict]) -> d
     members = [q for q in phases if q["kind"] == "feature" and q["endpoint_key"] == p["endpoint_key"]
                and q["number"] < p["number"] and q["done"]] + [p]
     commands: list[str] = []
-    if row and row["regression_command"]:
-        commands.append(row["regression_command"])
+    regression, regression_files = (narrow_regression(row["regression_command"], row["feature_command"], p, where)
+                                    if row and row["regression_command"] else (None, None))
+    if regression:
+        commands.append(regression)
     base = row["feature_command"] if row else None
     pieces = [file_token(base, q["runner"]) if base and q["runner"] else None for q in members]
     if base and all(pieces):
@@ -406,11 +465,11 @@ def green_scope(index: int, phases: list[dict], endpoints: dict[str, dict]) -> d
     else:
         commands += [q["runner"] for q in members if q["runner"]]
         method = "逐檔執行 Runner"
-    return {"regression": row["regression_command"] if row else None, "feature_files": [q["feature_file"] for q in members],
+    return {"regression": regression, "regression_files": regression_files, "feature_files": [q["feature_file"] for q in members],
             "commands": commands, "method": method}
 
 
-def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], endpoints: dict[str, dict], chosen: set[int]) -> dict:
+def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], endpoints: dict[str, dict], chosen: set[int], where: dict) -> dict:
     p = phases[i]
     by_feature = {q["feature_file"]: q["number"] for q in phases if q["feature_file"]}
     return {
@@ -427,7 +486,7 @@ def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], en
         "runner": p["runner"],
         "checkpoint": p["checkpoint"],
         "done": p["done"],
-        "green_scope": green_scope(i, phases, endpoints),
+        "green_scope": green_scope(i, phases, endpoints, where),
         "questions": [f"Q{q}" for q in sorted(p["questions"])],
         "tasks": [{k: t[k] for k in ("id", "step", "checked", "paused", "files", "scopes", "questions")} for t in p["tasks"]],
     }
@@ -436,7 +495,8 @@ def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], en
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tasks", required=True, type=Path, help="tasks skill 產出的 tasks.md 的路徑")
-    parser.add_argument("--plan", required=True, type=Path, help="plan.md 的路徑(讀它的「## 待決問題」表)")
+    parser.add_argument("--plan", required=True, type=Path, help="Plan 資料夾的路徑(例如 specs/plans/004-chat-after-start),讀裡面 plan.md 的「## 待決問題」表;也可以直接給 plan.md 的路徑")
+    parser.add_argument("--repo", type=Path, default=Path.cwd(), help="專案根目錄(底下有 specs/truth),用來找 phase 標題的 Feature File;預設為目前的工作目錄")
     parser.add_argument("--scope", help="這次要做的範圍:" + SCOPE_HELP)
     args = parser.parse_args()
 
@@ -448,9 +508,24 @@ def main() -> int:
     if not phases:
         fail(f"{args.tasks} 裡沒有任何 `## Phase N:` 標題。--tasks 要給 tasks skill 產出的 tasks.md。")
     endpoints = parse_endpoints(text)
-    questions = parse_questions(read_text(args.plan, "--plan 要給 plan.md 的路徑。"))
+    plan_md = args.plan / "plan.md" if args.plan.is_dir() else args.plan
+    questions = parse_questions(read_text(plan_md, "--plan 要給 Plan 資料夾(裡面有 plan.md)或 plan.md 的路徑。"))
     if not questions:
-        print(f"提醒: {args.plan} 沒有「## 待決問題」表或表是空的,open_questions 會是空的。", file=sys.stderr)
+        print(f"提醒: {plan_md} 沒有「## 待決問題」表或表是空的,open_questions 會是空的。", file=sys.stderr)
+    truth = args.repo / "specs" / "truth"
+    where = {"repo": args.repo, "truth": truth,
+             "located": {p["feature_file"]: locate(p["feature_file"], [args.repo, truth, plan_md.parent]) for p in phases if p["feature_file"]}}
+    where["folders"] = {}
+    for p in phases:
+        if p["feature_file"]:
+            found = where["located"][p["feature_file"]]
+            parents = [found.parent] if found else [(base / p["feature_file"]).parent for base in (args.repo, truth, plan_md.parent)]
+            where["folders"][p["feature_file"]] = next((d.resolve() for d in parents if d.is_dir()), None)
+    lost = [f"Phase {p['number']} `{p['feature_file']}`" for p in phases
+            if p["feature_file"] and where["located"][p["feature_file"]] is None and (p["runner"] or where["folders"][p["feature_file"]] is None)]
+    if lost:
+        print(f"提醒: {'、'.join(lost)} 在 {args.repo}、{truth}、{plan_md.parent} 底下都找不到;--repo 要給專案根目錄。"
+              "找不到檔的 phase,回歸指令照〈端點〉表原文,不會排除這次還沒做完的檔。", file=sys.stderr)
 
     prereq = direct_prerequisites(phases)
     check_cycles(phases, prereq)
@@ -523,11 +598,11 @@ def main() -> int:
 
     result = {
         "tasks": str(args.tasks),
-        "plan": str(args.plan),
+        "plan": str(plan_md),
         "scope": args.scope or "全部",
         "endpoints": list(endpoints.values()),
         "lanes": lanes,
-        "phases": [phase_view(i, phases, prereq, endpoints, chosen_set) for i in involved],
+        "phases": [phase_view(i, phases, prereq, endpoints, chosen_set, where) for i in involved],
         "waves": [[phases[i]["number"] for i in wave] for wave in waves],
         "ready": [phases[i]["number"] for i in waves[0]] if waves else [],
         "end": {"phase": end["number"], "kind": end["kind"], "checkpoint": end["checkpoint"],
