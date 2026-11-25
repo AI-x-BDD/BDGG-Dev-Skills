@@ -7,7 +7,9 @@
 檢查項目:清單的每一列欄位齊全、動作只用 ADD / MODIFY / DELETE;依據引用的 CH、FR、NFR、SC 在 spec.md 裡有定義,研究項 R<n> 在 research.md 裡有定義(Plan 裡有 research.md 時才查);
 刪除與「修改既有 Rule」的列有 CH 當依據(techstack.md 的刪除不對應到行為,改成要有研究項當依據);清單列到的 Truth 檔和 `git diff <分支起點> -- specs/truth`(含還沒 commit 與未追蹤的檔)兩邊一致,
 新增的檔只有 ADD、刪掉的檔有一列整個檔的 DELETE;給 --require-ch-coverage 時,spec.md 的每一條 CH 都要有一列登記在它指到的 Feature File 上。
-分支起點讀自 spec.md 檔頭的 `**分支起點**`。結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
+分支起點讀自 spec.md 檔頭的 `**分支起點**`。任何 Truth 檔整份新增或刪除時,元素都寫 `(整個檔)`。
+比對只到「檔」的層級:一個已經登記過的檔裡再多改一個元素而沒有補列,這支腳本看不出來。
+stdout 的 changes 依 Truth 檔分組列出每一列(line 是它在 truth-changes.md 的行號),counts 有 ADD、MODIFY、DELETE 各幾列。結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 """
 
 import argparse
@@ -161,8 +163,8 @@ def main() -> int:
     passed = not any(violations.values())
     by_file: dict[str, list[dict]] = {}
     for row in rows:
-        by_file.setdefault(row["path"], []).append({k: row[k] for k in ("element", "action", "owner", "basis")})
-    report = {"plan": args.plan.as_posix(), "base": base, "passed": passed, "counts": {"rows": len(rows), "files": len(by_file), "CH": len(changes)}, "changes": by_file, "checks": checks}
+        by_file.setdefault(row["path"], []).append({k: row[k] for k in ("line", "element", "action", "owner", "basis")})
+    report = {"plan": args.plan.as_posix(), "base": base, "passed": passed, "counts": {"rows": len(rows), "files": len(by_file), "CH": len(changes), **{action: sum(1 for row in rows if row["action"] == action) for action in ACTIONS}}, "changes": by_file, "checks": checks}
     print(f"清單 {len(rows)} 列、{len(by_file)} 個 Truth 檔,{sum(len(v) for v in violations.values())} 個不符項", file=sys.stderr)
     json.dump(report, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
