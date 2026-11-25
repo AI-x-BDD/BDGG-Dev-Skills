@@ -23,7 +23,7 @@ Feature File 的位置:phase 標題的路徑依序當成相對於 --repo、<--re
           整個檔被刪掉的 phase(只有 🗑 移除任務、沒有 Runner)找不到檔是正常的,它的端點資料夾照標題的路徑推出來
 任務步驟 step:🔴 red、🟢 green、🔵 refactor、🔵 NFR 重構 nfr-refactor、📏 measure、🗑 移除 remove,不標步驟的是 null
 同檔任務:這次要做的任務還沒勾、描述裡寫了同一個檔案路徑的,列在 shared_files,寫出用到它的車道;以 / 結尾的是範圍,不算檔
-待決問題:這次要做的 phase 與任務的 📎 引用 plan.md § Q,而 plan.md 待決問題表的「決定」欄是 — 或空白的,列在 open_questions
+待決問題:這次要做的 phase 與任務的 📎 引用 plan.md § Q,而 plan.md 待決問題表的「決定」欄是「待決」、— 或空白的,列在 open_questions
 結果以 JSON 寫到 stdout;範圍寫錯、檔案讀不到、依賴指到沒有 phase 的 Feature File 或依賴有循環時 exit code 是 2。
 """
 
@@ -55,7 +55,7 @@ Q_ONE = re.compile(r"Q(\d+)")
 OPEN_HEADING = re.compile(r"^## 待決問題\s*$")
 QUESTION_ROW = re.compile(r"^\|\s*Q(\d+)\s*\|(.*)\|\s*$")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")  # Markdown 表格裡跳脫的 \| 是內容,不是欄分隔
-UNDECIDED = {"", "—", "-", "–"}
+UNDECIDED = {"", "—", "-", "–", "待決"}
 CROSS = "跨端點"
 SCOPE_HELP = ("可以寫 `Phase 2`、`US1`、`T030`、`T001a`、`Setup`、`NFR 重構`、`跨端點`、`全域測試區`、"
               "Feature File 路徑(例如 `features/backend/傳送訊息.feature`),多個用逗號分開;省略代表全部。")
