@@ -5,7 +5,8 @@
 """檢查一份 spec.md 的結構是否符合本 skill 的骨架 templates/spec.template.md。
 
 檢查項目:每一行都對得回骨架、沒有殘留填位符號、必填段落齊全且順序正確、每個使用者故事都有驗收情境、功能需求與非功能需求、
-FR / NFR / SC 各自從 001 連號、不重複(改既有的規格時新編號接在最大編號後面,所以不要求依出現順序)、全域需求的每一條都標出兩個以上存在的故事、內文引用的編號都存在。
+FR / NFR / SC 各自從 001 連號、不重複(改既有的規格時新編號接在最大編號後面,所以不要求依出現順序)、全域需求的每一條都標出兩個以上存在的故事、內文引用的編號都存在(帶 plan 前綴的引用如 003-FR-005 指的是別次迭代,不檢查)、
+檔頭的狀態與分支起點只用規定的值、「對既有行為的變更」寫了讀過的 Truth Feature File,而且每條 CH 從 001 連號、指到的 Feature File 與 Rule 在 --truth 底下真的存在。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 """
 
@@ -20,7 +21,18 @@ PLACEHOLDER = re.compile(r"\{\{(.+?)\}\}")
 STORY_HEADING = re.compile(r"^### 使用者故事 (\d+) - ")
 ITEM = re.compile(r"^- \*\*(FR|NFR|SC)-(\d{3})\*\*")
 APPLIES = re.compile(r"\(適用:使用者故事 ([^)]*)\)")
-REFERENCE = re.compile(r"\b(FR|NFR|SC)-(\d{3})\b")
+# 前面帶 plan 編號的(例如 003-FR-005)是引用別次迭代的需求,不在這份規格裡找
+REFERENCE = re.compile(r"(?<!\d\d\d-)\b(FR|NFR|SC)-(\d{3})\b")
+STATUS = re.compile(r"^\*\*狀態\*\*:(.*)$")
+STATUSES = ["草稿", "審查中", "已核准", "已交付"]
+BASE = re.compile(r"^\*\*分支起點\*\*:`(.*)`$")
+COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
+CHANGES_HEADING = "## 對既有行為的變更"
+READ_FILES = re.compile(r"^讀過的 Truth Feature File:(.*)$")
+CHANGE = re.compile(r"^- \*\*CH-(\d{3})\*\*\((.*?)\)`(.*?)` Rule「(.*)」:(.*)$")
+CHANGE_START = re.compile(r"^- \*\*CH-")
+ACTIONS = ["MODIFY", "DELETE"]
+RULE_LINE = re.compile(r"^\s*Rule:\s*(.*?)\s*$")
 STORY_PARTS = ["**驗收情境**:", "**功能需求**:", "**非功能需求**:"]
 
 R_LINES = "每一行都對得回骨架"
@@ -29,7 +41,9 @@ R_STORY = "每個使用者故事都有驗收情境、功能需求與非功能需
 R_NUMBER = "FR、NFR、SC 各自從 001 連號、不重複"
 R_GLOBAL = "全域需求標出兩個以上存在的故事"
 R_REFERENCE = "引用的編號都存在"
-RULES = [R_LINES, R_SECTIONS, R_STORY, R_NUMBER, R_GLOBAL, R_REFERENCE]
+R_HEADER = "檔頭的狀態與分支起點只用規定的值"
+R_CHANGES = "對既有行為的變更指到 Truth 裡存在的 Rule"
+RULES = [R_LINES, R_SECTIONS, R_STORY, R_NUMBER, R_GLOBAL, R_REFERENCE, R_HEADER, R_CHANGES]
 
 
 def read_lines(path: Path, what: str) -> list[str]:
@@ -53,6 +67,7 @@ def line_pattern(line: str) -> re.Pattern[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--spec", required=True, type=Path, help="要檢查的 spec.md 檔案路徑,例如 specs/001-photo-album-organizer/spec.md")
+    parser.add_argument("--truth", type=Path, help="專案的 specs/truth 資料夾路徑;用來核對每條 CH 指到的 Feature File 與 Rule。專案還沒有 Truth 時省略")
     parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE, help="骨架檔案路徑,預設為本 skill 的 templates/spec.template.md")
     args = parser.parse_args()
 
@@ -162,6 +177,71 @@ def main() -> int:
             if int(value) not in defined[kind]:
                 bad(R_REFERENCE, number, text, f"引用的 {kind}-{value} 沒有在這份規格裡定義")
 
+    # 檔頭的狀態與分支起點只用規定的值
+    texts = [(number, line.strip()) for number, line in lines]
+    status = [(number, STATUS.match(text)) for number, text in texts if STATUS.match(text)]
+    if not status:
+        bad(R_HEADER, 0, "", "檔頭缺少 `**狀態**:` 這一行")
+    for number, match in status:
+        if match.group(1).strip() not in STATUSES:
+            bad(R_HEADER, number, match.group(0), f"狀態「{match.group(1).strip()}」要是 {'、'.join(STATUSES)} 之一")
+    base = [(number, text, BASE.match(text)) for number, text in texts if text.startswith("**分支起點**")]
+    if not base:
+        bad(R_HEADER, 0, "", "檔頭缺少 `**分支起點**:` 這一行;值是 create_feature.py 輸出的 base")
+    for number, text, match in base:
+        if not match or not COMMIT.match(match.group(1)):
+            bad(R_HEADER, number, text, "分支起點要寫成反引號包住的 commit(7 到 40 位小寫十六進位),照 create_feature.py 輸出的 base 填")
+
+    # 對既有行為的變更指到 Truth 裡存在的 Rule
+    section: list[tuple[int, str]] = []
+    inside = False
+    for number, text in texts:
+        if text.startswith("## "):
+            inside = text.startswith(CHANGES_HEADING)
+            continue
+        if inside and text:
+            section.append((number, text))
+    features_root = args.truth / "features" if args.truth else None
+    if not any(READ_FILES.match(text) for _, text in section):
+        bad(R_CHANGES, 0, CHANGES_HEADING, "這一節要有一行 `讀過的 Truth Feature File:…`")
+    items = [(number, text) for number, text in section if text.startswith("- ")]
+    changes = [(number, text) for number, text in items if CHANGE_START.match(text)]
+    if not items:
+        bad(R_CHANGES, 0, CHANGES_HEADING, "這一節底下沒有任何一條;沒有要修改或刪除的既有行為時寫 `- 無`")
+    if changes and len(changes) != len(items):
+        for number, text in items:
+            if not CHANGE_START.match(text):
+                bad(R_CHANGES, number, text, "有 CH 的時候這一節只放 CH,不另寫「無」或其他條列")
+    if not changes and items and [text for _, text in items] != ["- 無"]:
+        for number, text in items:
+            bad(R_CHANGES, number, text, "沒有 CH 時這一節只寫一條 `- 無`;要列變更就寫成 `- **CH-001**(MODIFY)…`")
+    seen: list[int] = []
+    rules_cache: dict[Path, list[str]] = {}
+    for number, text in changes:
+        match = CHANGE.match(text)
+        if not match:
+            bad(R_CHANGES, number, text, "寫成 `- **CH-001**(MODIFY 或 DELETE)`端點/檔名.feature` Rule「Rule 的原標題」:改成什麼`")
+            continue
+        value, action, feature, rule_title = int(match.group(1)), match.group(2), match.group(3), match.group(4)
+        if value in seen:
+            bad(R_CHANGES, number, text, f"CH-{value:03d} 重複")
+        seen.append(value)
+        if action not in ACTIONS:
+            bad(R_CHANGES, number, text, f"動作「{action}」要是 {'、'.join(ACTIONS)} 之一;新增的行為不列在這一節")
+        if features_root is None or not features_root.is_dir():
+            bad(R_CHANGES, number, text, "列了 CH 卻沒有可核對的 Truth:給 `--truth <specs/truth 的路徑>`,而且底下要有 features/")
+            continue
+        path = features_root / feature
+        if not path.is_file():
+            bad(R_CHANGES, number, text, f"找不到 {path.as_posix()};Feature File 寫成相對於 specs/truth/features 的路徑,例如 `backend/判定勝負.feature`")
+            continue
+        if path not in rules_cache:
+            rules_cache[path] = [m.group(1) for line in path.read_text(encoding="utf-8").splitlines() if (m := RULE_LINE.match(line))]
+        if rule_title not in rules_cache[path]:
+            bad(R_CHANGES, number, text, f"{feature} 裡沒有標題是「{rule_title}」的 Rule;照 list_truth_rules.py 輸出的原標題寫,一個字都不改")
+    for missing in sorted(set(range(1, max(seen, default=0) + 1)) - set(seen)):
+        bad(R_CHANGES, 0, f"CH-{missing:03d}", f"缺 CH-{missing:03d};編號要從 001 連號")
+
     checks = [
         {"rule": rule, "result": "不過" if violations[rule] else "過", "violations": violations[rule]}
         for rule in RULES
@@ -170,7 +250,7 @@ def main() -> int:
     report = {
         "spec": args.spec.as_posix(),
         "passed": passed,
-        "counts": {"stories": len(stories), **{kind: len(values) for kind, values in defined.items()}},
+        "counts": {"stories": len(stories), **{kind: len(values) for kind, values in defined.items()}, "CH": len(changes)},
         "checks": checks,
     }
     print(f"檢查了 {len(lines)} 行,{sum(len(v) for v in violations.values())} 個不符項", file=sys.stderr)
