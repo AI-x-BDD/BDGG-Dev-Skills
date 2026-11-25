@@ -22,7 +22,8 @@ PLAN_DIR = re.compile(r"^(\d{3})-(.+)$")
 TRUTH_CHANGES = """# Truth 變更清單:{plan}
 
 > 這次迭代對 `specs/truth/` 的每一項新增、修改、刪除。改 Truth 的 Skill 改完就各自追加一列;下游的 Skill 以這份清單得知上游改了什麼。
-> 動作只用 ADD、MODIFY、DELETE;MODIFY 與 DELETE 的依據寫 spec.md「對既有行為的變更」的 CH 編號,ADD 的依據寫需求或研究的編號。
+> Truth 檔寫相對於 `specs/truth` 的路徑;元素寫改到的最小單位,整份新增或刪除的檔寫 `(整個檔)`;動作只用 ADD、MODIFY、DELETE。
+> 依據寫這次 Plan 的編號:修改或刪除既有的 Rule、刪除契約或資料的元素,要有 spec.md「對既有行為的變更」的 CH;`techstack.md` 寫研究項(R1);其餘寫需求編號(FR、NFR、SC)。
 
 | Truth 檔 | 元素 | 動作 | 登記者 | 依據 |
 |---|---|---|---|---|
