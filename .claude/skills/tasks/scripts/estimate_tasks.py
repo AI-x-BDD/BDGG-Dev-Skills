@@ -10,7 +10,7 @@
   Checkpoint    phase 裡有 `**Checkpoint**` 行就算一次,一個 phase 最多一次;
                 phase 的任務全部延後時不會執行,Checkpoint 也不算
   單價          前一次迭代完成報告裡「每任務 Z 分」的 Z
-  全部測試時間  testplan.md § 測試指令表「全部」列的「大約時間」欄,取第一個數字與單位(分或秒)
+  全部測試時間  --full-test-minutes 給的分鐘數(選用);沒給時只列任務數,寫「沒有全部測試的時間,無法估時」
   估時          任務數 × 單價 + Checkpoint 次數 × 全部測試時間
   時間預算      spec.md 表頭 `**時間預算**` 的小時數;寫「不設」或沒有這一行時不比較
                 預算是整次迭代(含規劃),所以比較的是「已用的規劃時間 + 估時」;
@@ -30,7 +30,6 @@ STEP_MARK = re.compile(r"^(?:🔴|🟢|🔵|📏)[^::]*[::]\s*")
 PAUSED = "⏸"
 CHECKPOINT = re.compile(r"^\*\*Checkpoint\*\*")
 UNIT_PRICE = re.compile(r"每任務\s*(\d+(?:\.\d+)?)\s*分")
-DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(分|秒)")
 BUDGET = re.compile(r"^\*\*時間預算\*\*\s*[::]\s*(.*)$")
 HOURS = re.compile(r"(\d+(?:\.\d+)?)")
 
@@ -71,30 +70,6 @@ def read_phases(text: str) -> list[dict]:
     return [p for p in phases if p["title"]]
 
 
-def read_full_test_minutes(text: str) -> float | None:
-    """回傳 testplan.md 測試指令表「全部」列的大約時間(分);找不到時回傳 None。"""
-    header: list[str] | None = None
-    for line in text.splitlines():
-        if not line.startswith("|"):
-            header = None
-            continue
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if header is None:
-            header = cells
-            continue
-        if "大約時間" not in header or not cells or cells[0] != "全部":
-            continue
-        index = header.index("大約時間")
-        if index >= len(cells):
-            return None
-        match = DURATION.search(cells[index])
-        if not match:
-            return None
-        value = float(match.group(1))
-        return value if match.group(2) == "分" else value / 60
-    return None
-
-
 def read_budget_hours(text: str) -> tuple[str | None, float | None]:
     """回傳 spec.md 表頭時間預算的原文與小時數;沒有這一行時回傳(None, None),寫「不設」時小時數是 None。"""
     for line in text.splitlines():
@@ -115,7 +90,7 @@ def fmt(minutes: float) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tasks", required=True, type=Path, help="要估時的 tasks.md 的路徑")
-    parser.add_argument("--testplan", required=True, type=Path, help="testplan.md 的路徑;讀 § 測試指令表「全部」列的大約時間")
+    parser.add_argument("--full-test-minutes", type=float, help="全部測試跑一次要幾分鐘(選用);每個有 Checkpoint 的 phase 要跑一次,省略時只列任務數、不估時")
     parser.add_argument("--previous-report", type=Path, help="前一次迭代的完成報告路徑;讀「每任務 Z 分」當單價,省略時只列任務數")
     parser.add_argument("--spec", type=Path, help="spec.md 的路徑;讀表頭的 **時間預算**,省略時不和預算比較")
     parser.add_argument("--elapsed-minutes", type=float, default=0.0, help="這次迭代已用掉的分鐘數(specify 到 tasks 的規劃時間);時間預算含規劃,比較時要加上,省略時是 0")
@@ -128,7 +103,7 @@ def main() -> int:
     if not phases:
         print(f"錯誤: {args.tasks} 裡沒有任何 `## Phase N:` 標題。--tasks 要給 /tasks 產出的 tasks.md。", file=sys.stderr)
         return 2
-    full_minutes = read_full_test_minutes(read_text(args.testplan, "--testplan"))
+    full_minutes = args.full_test_minutes
     price: float | None = None
     if args.previous_report:
         match = UNIT_PRICE.search(read_text(args.previous_report, "--previous-report"))
@@ -163,7 +138,7 @@ def main() -> int:
     else:
         out.append(f"- 單價:每任務 {price:g} 分(`{args.previous_report}`)")
     if full_minutes is None:
-        out.append(f"- 全部測試的時間:`{args.testplan}` § 測試指令表的「全部」列沒有寫大約時間(分或秒)")
+        out.append("- 全部測試的時間:沒有給 --full-test-minutes")
     else:
         out.append(f"- 全部測試的時間:{full_minutes:.1f} 分")
     if can_estimate:

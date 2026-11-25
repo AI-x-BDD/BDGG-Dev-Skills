@@ -14,18 +14,17 @@
   介面覆蓋      規格檔裡必須覆蓋的每個介面元素(與 list_elements.py 的 required 相同)都出現在某一張介面覆蓋表,
                 那一列的實作欄與測試欄都有任務,表上的任務都存在,而且它的 ⚙ 列了那一列的元素
                 (AsyncAPI operation 的訊息 payload 指到的 schema 也算列了那個 operation)
-  SC 量測       spec.md 的每一條 SC 都在 `## SC 量測` 表上,量測任務存在,量測條件有寫;
-                給了 --testplan 時 SC 改由 testplan.md 的案例涵蓋,這一項不檢查
-給了 --testplan 時另外檢查:
-  步驟標記      [US<k>] 與 [G] 的任務都標了 🔴 /tdd 紅燈、🟢 /tdd 綠燈、🔵 /tdd 重構、📏 量測 其中一種;
+  SC 量測       spec.md 的每一條 SC 都在 `## SC 量測` 表上,量測任務存在,量測條件有寫
+  步驟標記      [US<k>] 與 [G] 的任務都標了 🔴 /bdd Red、🟢 /bdd Green、🔵 /bdd Refactor、📏 量測 其中一種;
                 不標步驟的任務只在 Setup
-  紅綠成對      testplan.md 每個行為測試案例都有同一個三位數的 a(🔴)與 b(🟢),兩個的 🧪 都只指到這個案例
-  量測任務      testplan.md 驗證方式為 📏 的每個案例,都有一個 📏 任務的 🧪 指到它
+  紅綠成對      features/ 每個 `@案例ID`(acceptance 資料夾裡是 `@旅程N`)都有同一個三位數的 a(🔴)與 b(🟢),兩個的 🧪 都只指到這個案例
+  量測任務      features/ 裡每個只帶 `@人工` 標籤的案例,都有一個 📏 任務的 🧪 指到它
   重構任務      每個有 🟢 任務的節(### 標題,沒有 ### 時是整個 phase),最後一個 🟢 之後有一個 🔵;補任務時節尾可以再接
                 一組 🟢 與一個 🔵,每個 🔵 前面都要有還沒重構過的 🟢
-  🧪 引用       🔴、🟢、🔵、📏 任務都有 🧪,引用的案例 ID(X~Y 展開成範圍)都在 testplan.md 裡
-  綠燈測試檔    每個 🟢 /tdd 綠燈任務的描述,以反引號寫出同一組 a(🔴)描述裡的測試檔路徑;紅燈的測試檔取反引號裡
-                第一個檔名含 test 或 .spec. 的路徑,沒有時取第一個路徑含 test 的
+  🧪 引用       🔴、🟢、🔵、📏 任務都有 🧪,寫成 `檔案` § 案例:`features/<端點>/<檔名>.feature` § @案例ID(X~Y 展開成範圍),
+                或 `spec.md` § SC-編號 / NFR-編號;引用的 Feature File 與案例 ID 都在 features/ 裡,SC、NFR 都在 spec.md 裡
+  Step Definition 與指令
+                每個 🔴 任務以反引號寫出 Step Definition 檔(路徑含 step);🔴 與 🟢 任務的描述都寫出 `@案例ID` 與 🧪 的 Feature File 路徑
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 """
 
@@ -51,11 +50,12 @@ TASK_LINE = re.compile(r"^- \[[ xX]\] T(\d{3}[a-z]?)\b")
 SUB_LINE = re.compile(r"^\s+- (⚙|📎) (.*)$")
 FLASK_LINE = re.compile(r"^\s+- 🧪 (.*)$")
 STORY = re.compile(r"\[(US\d+|G)\]")
-STEP = re.compile(r"\] (🔴 /tdd 紅燈|🟢 /tdd 綠燈|🔵 /tdd 重構|📏 量測)")
-STEP_NAMES = {"🔴 /tdd 紅燈": "red", "🟢 /tdd 綠燈": "green", "🔵 /tdd 重構": "refactor", "📏 量測": "measure"}
-CASE_ID = r"(?:US\d+-[A-Z]+-\d{2}|G-\d{2})"
-CASE_ROW = re.compile(rf"^\| ({CASE_ID}) \|(.*)$")
-CASE_REF = re.compile(rf"({CASE_ID})(?:\s*~\s*({CASE_ID}))?")
+STEP = re.compile(r"\] (🔴 /bdd Red|🟢 /bdd Green|🔵 /bdd Refactor|📏 量測)")
+STEP_NAMES = {"🔴 /bdd Red": "red", "🟢 /bdd Green": "green", "🔵 /bdd Refactor": "refactor", "📏 量測": "measure"}
+CASE_ID = r"(?:US\d+-[A-Z]+-\d{2,3}|旅程\d+|SC-\d{3}|NFR-\d{3})"
+CASE_TAG = re.compile(r"US\d+-[A-Z]+-\d{2,3}|旅程\d+")
+CASE_REF = re.compile(rf"@?({CASE_ID})(?:\s*~\s*@?({CASE_ID}))?")
+TAG_TOKEN = re.compile(r"@(\S+)")
 PHASE_HEADING = re.compile(r"^## Phase \d+:\s*(.*)$")
 REFERENCE = re.compile(r"^`([^`]+)`\s*§\s*(.+)$")
 COVERAGE_HEADING = re.compile(r"^### 介面覆蓋[((](.+?)[))]")
@@ -77,55 +77,103 @@ C_COVER = "必須覆蓋的介面元素都在介面覆蓋表上"
 C_ROW = "介面覆蓋表的每一列都有存在、且 ⚙ 列了該元素的實作與測試任務"
 C_SC = "每條 SC 都在 SC 量測表上,量測任務存在、量測條件有寫"
 C_STEP = "故事與全域任務都標了步驟,不標步驟的只在 Setup"
-C_PAIR = "每個行為測試案例都有同一個三位數的紅燈 a 與綠燈 b"
-C_MEASURE = "每個量測案例都有量測任務"
+C_PAIR = "每個 `@案例ID` 都有同一個三位數的紅燈 a 與綠燈 b"
+C_MEASURE = "每個 `@人工` 案例都有量測任務"
 C_REFACTOR = "每個有綠燈任務的節,最後一個綠燈之後有重構任務,每個重構任務前面都有綠燈"
-C_FLASK = "步驟任務都有 🧪,引用的案例都在 testplan.md 裡"
-C_GREEN_FILE = "綠燈寫出測試檔"
-CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_ROW, C_SC]
-PLAN_CHECKS = [C_STEP, C_PAIR, C_MEASURE, C_REFACTOR, C_FLASK, C_GREEN_FILE]
+C_FLASK = "步驟任務都有 🧪,引用的案例都在 features/ 與 spec.md 裡"
+C_GREEN_FILE = "紅燈寫出 Step Definition 檔,紅綠都寫出同一個 Feature File 與 @案例ID"
+CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_ROW, C_SC, C_STEP, C_PAIR, C_MEASURE, C_REFACTOR, C_FLASK, C_GREEN_FILE]
 
 
-def read_cases(text: str) -> dict[str, str]:
-    """回傳 testplan.md 每個案例 ID 的驗證方式:measure(驗證方式含 📏)或 behavior。"""
-    cases: dict[str, str] = {}
-    for line in text.splitlines():
-        row = CASE_ROW.match(line)
-        if row:
-            cells = [cell.strip() for cell in row.group(2).split("|")]
-            # 非功能案例與全域案例的第三欄是驗證方式;功能案例那一欄是假如,不會出現 📏
-            cases[row.group(1)] = "measure" if len(cells) > 1 and "📏" in cells[1] else "behavior"
+def read_cases(features: Path) -> dict[str, dict]:
+    """回傳 features/ 每個案例 ID 的資料:files 是它出現的 Feature File(寫成 features/<端點>/<檔名>.feature),
+    kind 是 measure(它的每個 tag 行都帶 @人工)或 behavior。acceptance 資料夾的 Feature File 以 @旅程N 當案例 ID,
+    其他資料夾的 @旅程N 只是追溯用的標籤,不算案例 ID。"""
+    cases: dict[str, dict] = {}
+    for path in sorted(features.rglob("*.feature")):
+        relative = path.relative_to(features)
+        rel = "features/" + relative.as_posix()
+        in_acceptance = relative.parts[0] == "acceptance"
+        for line in read_text(path).splitlines():
+            if not line.strip().startswith("@"):
+                continue
+            tags = TAG_TOKEN.findall(line)
+            manual = "人工" in tags
+            for tag in tags:
+                if not CASE_TAG.fullmatch(tag):
+                    continue
+                if tag.startswith("旅程") != in_acceptance:
+                    continue
+                info = cases.setdefault(tag, {"files": set(), "manual": []})
+                info["files"].add(rel)
+                info["manual"].append(manual)
+    for info in cases.values():
+        info["kind"] = "measure" if all(info["manual"]) else "behavior"
     return cases
 
 
-def expand_cases(text: str, known: dict[str, str]) -> tuple[list[str], list[str]]:
-    """把 🧪 的引用展開成案例 ID;回傳(找得到的,找不到的)。"""
+def case_number(case_id: str) -> tuple[str, int]:
+    """把案例 ID 拆成(前綴, 數字):US1-BE-08 是 (US1-BE-, 8)、旅程2 是 (旅程, 2)。"""
+    match = re.fullmatch(r"(.*?)(\d+)", case_id)
+    return match.group(1), int(match.group(2))
+
+
+def expand_cases(text: str, known: set[str]) -> tuple[list[str], list[str], bool]:
+    """把 🧪 § 後面的引用展開成案例 ID;回傳(找得到的,找不到的,有沒有寫範圍)。
+    X~Y 的範圍取 known 裡同一個前綴、數字落在兩端之間的每個 ID,兩端都要在 known 裡。"""
     found: list[str] = []
     missing: list[str] = []
+    ranged = False
     for match in CASE_REF.finditer(text):
         first, last = match.group(1), match.group(2)
         if not last:
             (found if first in known else missing).append(first)
             continue
-        prefix, start = first.rsplit("-", 1)
-        prefix_end, end = last.rsplit("-", 1)
+        ranged = True
+        for end in (first, last):
+            if end not in known:
+                missing.append(end)
+        prefix, start = case_number(first)
+        prefix_end, stop = case_number(last)
         if prefix != prefix_end:
             missing.append(f"{first}~{last}")
             continue
-        for number in range(int(start), int(end) + 1):
-            case = f"{prefix}-{number:02d}"
-            (found if case in known else missing).append(case)
-    return found, missing
+        found += [k for k in sorted(known, key=case_number) if case_number(k)[0] == prefix and start <= case_number(k)[1] <= stop]
+    return found, missing, ranged
 
 
-def red_test_file(text: str) -> str | None:
-    """回傳紅燈任務描述裡的測試檔路徑:反引號裡第一個檔名含 test 或 .spec. 的路徑,沒有時取第一個路徑含 test 的。"""
-    paths = [token for token in re.findall(r"`([^`\s]+)`", text) if "/" in token or re.search(r"\.\w+$", token)]
-    for path in paths:
-        name = path.rsplit("/", 1)[-1].lower()
-        if "test" in name or ".spec." in name:
-            return path
-    return next((path for path in paths if "test" in path.lower()), None)
+def step_definition_file(text: str) -> str | None:
+    """回傳紅燈任務描述裡的 Step Definition 檔路徑:反引號裡第一個路徑含 step 的檔案。"""
+    for token in re.findall(r"`([^`\s]+)`", text):
+        if ("/" in token or re.search(r"\.\w+$", token)) and "step" in token.lower():
+            return token
+    return None
+
+
+def read_flask(text: str, cases: dict[str, dict], spec_text: str) -> tuple[list[str], list[str], str | None]:
+    """讀 🧪 的內容,寫成 `檔案` § 案例;回傳(案例 ID 或 SC、NFR 編號,問題,引用的 Feature File 路徑)。
+    Feature File 的路徑要在 features/ 裡;單一案例要出現在那個檔裡;X~Y 範圍只檢查兩端都在 features/ 裡。"""
+    parsed = REFERENCE.match(text.strip())
+    if not parsed:
+        return [], ["🧪 沒有寫成 `檔案` § 案例"], None
+    name, rest = parsed.group(1).strip(), parsed.group(2)
+    problems: list[str] = []
+    if name.endswith(".feature"):
+        known_files = {file for info in cases.values() for file in info["files"]}
+        if not any(name.endswith(file) for file in known_files):
+            problems.append(f"🧪 指到 `{name}`,features/ 裡沒有這個 Feature File 的案例")
+        found, missing, ranged = expand_cases(rest, set(cases))
+        problems += [f"🧪 引用 {case},features/ 裡沒有這個案例" for case in missing]
+        if not ranged:
+            problems += [f"🧪 引用 {case},但它不在 `{name}` 裡" for case in found if not any(name.endswith(file) for file in cases[case]["files"])]
+        return found, problems, name
+    if Path(name).name == "spec.md":
+        ids = re.findall(r"\b((?:SC|NFR)-\d{3})\b", rest)
+        problems += [f"🧪 引用 {item},spec.md 裡沒有這一條" for item in ids if not re.search(rf"\*\*{item}\*\*", spec_text)]
+        if not ids:
+            problems.append("🧪 指到 spec.md,但 § 後面沒有 SC-編號 或 NFR-編號")
+        return ids, problems, None
+    return [], [f"🧪 指到 `{name}`;🧪 只能指 features/ 的 Feature File 或 spec.md 的 SC、NFR"], None
 
 
 def next_task_ids(previous: str | None) -> list[str]:
@@ -358,7 +406,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tasks", required=True, type=Path, help="要檢查的 tasks.md 的路徑")
     parser.add_argument("--package", required=True, type=Path, help="spec package 的路徑(spec.md 所在的資料夾)")
-    parser.add_argument("--testplan", type=Path, help="testplan.md 的路徑;給了才檢查步驟標記、紅綠成對、量測、重構、🧪 引用與綠燈測試檔,SC 改由 testplan 涵蓋")
+    parser.add_argument("--features", required=True, type=Path, help="features/ 資料夾的路徑(底下是 dsl-refine 產出的 <端點>/ 與 acceptance/ 的 Feature File);從 tag 行讀案例 ID")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
@@ -370,15 +418,17 @@ def main() -> int:
     if not (args.package / "spec.md").is_file():
         print(f"錯誤: {args.package} 底下沒有 spec.md。--package 要給 spec.md 所在的資料夾。", file=sys.stderr)
         return 2
-    if args.testplan and not args.testplan.is_file():
-        print(f"錯誤: 找不到 {args.testplan}。--testplan 要給 testplan.md 的路徑。", file=sys.stderr)
+    if not args.features.is_dir():
+        print(f"錯誤: 找不到 {args.features}。--features 要給 features/ 資料夾的路徑。", file=sys.stderr)
         return 2
-    cases = read_cases(read_text(args.testplan)) if args.testplan else {}
-    checks_used = CHECKS + PLAN_CHECKS if args.testplan else CHECKS
+    cases = read_cases(args.features)
+    if not cases:
+        print(f"錯誤: {args.features} 底下的 Feature File 沒有任何 @案例ID(例如 @US1-BE-01)或 acceptance 的 @旅程N。先跑 dsl-refine。", file=sys.stderr)
+        return 2
 
     required, anchors, message_schemas = collect(args.package)
     docs = {name: read_text(args.package / name) for name in ("spec.md", "research.md", "plan.md") if (args.package / name).is_file()}
-    violations: dict[str, list[dict]] = {check: [] for check in CHECKS + PLAN_CHECKS}
+    violations: dict[str, list[dict]] = {check: [] for check in CHECKS}
 
     def bad(check: str, line: int, text: str, reason: str) -> None:
         violations[check].append({"line": line, "text": text, "reason": reason})
@@ -530,7 +580,7 @@ def main() -> int:
         bad(C_COVER, 0, f"{file} § {anchor}", "這個介面元素沒有出現在任何一張介面覆蓋表上")
 
     spec_scs = sorted(set(re.findall(r"^\s*- \*\*(SC-\d{3})\*\*", docs.get("spec.md", ""), re.MULTILINE)))
-    for sc in ([] if args.testplan else spec_scs):
+    for sc in spec_scs:
         if sc not in sc_rows:
             bad(C_SC, 0, sc, "這條 SC 不在 `## SC 量測` 表上;補一列量測任務與量測條件,沒有量到它的任務就加一個")
             continue
@@ -544,78 +594,81 @@ def main() -> int:
         if not condition.strip():
             bad(C_SC, number, sc, f"{sc} 的量測條件是空的;照抄 SC 寫的樣本、環境與門檻")
 
-    if args.testplan:
-        refs: dict[str, list[str]] = {}
-        for task_id in order:
-            info = tasks[task_id]
-            if info["story"] and not info["step"]:
-                bad(C_STEP, info["line"], info["text"][:60], f"{task_id} 是 [{info['story']}] 的任務,卻沒有標 🔴 /tdd 紅燈、🟢 /tdd 綠燈、🔵 /tdd 重構或 📏 量測")
-            if not info["story"] and not info["step"] and "Setup" not in info["phase"]:
-                bad(C_STEP, info["line"], info["text"][:60], f"{task_id} 沒有標步驟,但不在 Setup;不標步驟的只限 Setup 的工具鏈設定、原樣複製規格檔、CI 設定")
-            if not info["step"]:
-                continue
-            if not info["flask"]:
-                bad(C_FLASK, info["line"], info["text"][:60], f"{task_id} 標了步驟,底下卻沒有 🧪 指到 testplan.md 的案例")
-                refs[task_id] = []
-                continue
-            found, missing = expand_cases(info["flask"][1], cases)
-            refs[task_id] = found
-            for case in missing:
-                bad(C_FLASK, info["flask"][0], info["flask"][1][:60], f"{task_id} 的 🧪 引用 {case},testplan.md 裡沒有這個案例")
-            if not found and not missing:
-                bad(C_FLASK, info["flask"][0], info["flask"][1][:60], f"{task_id} 的 🧪 沒有寫任何案例 ID")
-            if info["step"] in ("red", "green"):
-                suffix = "a" if info["step"] == "red" else "b"
-                if not task_id.endswith(suffix):
-                    bad(C_PAIR, info["line"], task_id, f"{task_id} 是{'紅燈' if suffix == 'a' else '綠燈'},編號要以 {suffix} 結尾")
-                if len(found) > 1:
-                    bad(C_PAIR, info["flask"][0], info["flask"][1][:60], f"{task_id} 的 🧪 指到 {len(found)} 個案例;一組紅綠只對應一個案例")
-        greens_checked = 0
-        for task_id in order:
-            if tasks[task_id]["step"] != "green" or not task_id.endswith("b"):
-                continue
-            red_id = task_id[:-1] + "a"
-            if red_id not in tasks or tasks[red_id]["step"] != "red":
-                continue
-            greens_checked += 1
-            test_file = red_test_file(tasks[red_id]["text"])
-            if not test_file:
-                bad(C_GREEN_FILE, tasks[red_id]["line"], red_id, f"{red_id} 的描述沒有用反引號寫出測試檔路徑,{task_id} 無從對照;在紅燈描述寫「在 `<測試檔路徑>` 寫 …」")
-            elif f"`{test_file}`" not in tasks[task_id]["text"]:
-                bad(C_GREEN_FILE, tasks[task_id]["line"], task_id, f"{task_id} 的描述沒有寫出同一組紅燈 {red_id} 的測試檔 `{test_file}`;改成「執行 `{test_file}` 確認通過」")
-        for case, kind in cases.items():
-            if kind == "measure":
-                if not any(tasks[t]["step"] == "measure" and case in refs.get(t, []) for t in order):
-                    bad(C_MEASURE, 0, case, "這個量測案例沒有 📏 量測任務的 🧪 指到它")
-                continue
-            reds = [t for t in order if tasks[t]["step"] == "red" and refs.get(t) == [case]]
-            pair = [t for t in reds if t[:-1] + "b" in tasks and tasks[t[:-1] + "b"]["step"] == "green" and refs.get(t[:-1] + "b") == [case]]
-            if not pair:
-                bad(C_PAIR, 0, case, "這個行為測試案例沒有同一個三位數的 🔴 a 與 🟢 b 任務,兩個的 🧪 都只指到它")
-        sections: dict[str, list[str]] = {}
-        for task_id in order:
-            sections.setdefault(tasks[task_id]["section"], []).append(task_id)
-        for name, ids in sections.items():
-            greens = [t for t in ids if tasks[t]["step"] == "green"]
-            refactors = [t for t in ids if tasks[t]["step"] == "refactor"]
-            if not greens:
-                for t in refactors:
-                    bad(C_REFACTOR, tasks[t]["line"], t, f"「{name}」沒有任何綠燈任務,不該有重構任務 {t}")
-                continue
-            # 照檔案順序走:每個重構任務前面要有還沒被重構過的綠燈;最後一個綠燈之後要有重構任務。
-            # 補任務時,節尾會接一組新的紅綠燈與一個新的重構任務,所以一節可以有不只一個重構任務
-            pending = 0
-            for t in ids:
-                if tasks[t]["step"] == "green":
-                    pending += 1
-                elif tasks[t]["step"] == "refactor":
-                    if pending == 0:
-                        bad(C_REFACTOR, tasks[t]["line"], t, f"{t} 前面沒有還沒重構過的綠燈任務;「{name}」的重構任務要接在一組綠燈之後")
-                    pending = 0
-            if pending:
-                bad(C_REFACTOR, tasks[greens[-1]]["line"], name, f"「{name}」最後一個綠燈 {greens[-1]} 之後沒有重構任務")
+    refs: dict[str, list[str]] = {}
+    feature_paths: dict[str, str | None] = {}
+    for task_id in order:
+        info = tasks[task_id]
+        if info["story"] and not info["step"]:
+            bad(C_STEP, info["line"], info["text"][:60], f"{task_id} 是 [{info['story']}] 的任務,卻沒有標 🔴 /bdd Red、🟢 /bdd Green、🔵 /bdd Refactor 或 📏 量測")
+        if not info["story"] and not info["step"] and "Setup" not in info["phase"]:
+            bad(C_STEP, info["line"], info["text"][:60], f"{task_id} 沒有標步驟,但不在 Setup;不標步驟的只限 Setup 的工具鏈設定、原樣複製規格檔、CI 設定")
+        if not info["step"]:
+            continue
+        if not info["flask"]:
+            bad(C_FLASK, info["line"], info["text"][:60], f"{task_id} 標了步驟,底下卻沒有 🧪 指到 Feature File 的案例或 spec.md 的 SC、NFR")
+            refs[task_id] = []
+            continue
+        found, problems, feature_path = read_flask(info["flask"][1], cases, docs.get("spec.md", ""))
+        refs[task_id] = found
+        feature_paths[task_id] = feature_path
+        for problem in problems:
+            bad(C_FLASK, info["flask"][0], info["flask"][1][:60], f"{task_id} 的 {problem}")
+        if not found and not problems:
+            bad(C_FLASK, info["flask"][0], info["flask"][1][:60], f"{task_id} 的 🧪 沒有寫任何案例 ID")
+        if info["step"] in ("red", "green"):
+            suffix = "a" if info["step"] == "red" else "b"
+            if not task_id.endswith(suffix):
+                bad(C_PAIR, info["line"], task_id, f"{task_id} 是{'紅燈' if suffix == 'a' else '綠燈'},編號要以 {suffix} 結尾")
+            if len(found) > 1:
+                bad(C_PAIR, info["flask"][0], info["flask"][1][:60], f"{task_id} 的 🧪 指到 {len(found)} 個案例;一組紅綠只對應一個 @案例ID")
+            if not feature_path:
+                bad(C_FLASK, info["flask"][0], info["flask"][1][:60], f"{task_id} 的 🧪 要指到 features/ 的 Feature File 與 @案例ID")
+    for task_id in order:
+        info = tasks[task_id]
+        if info["step"] not in ("red", "green"):
+            continue
+        if info["step"] == "red" and not step_definition_file(info["text"]):
+            bad(C_GREEN_FILE, info["line"], task_id, f"{task_id} 的描述沒有用反引號寫出 Step Definition 檔路徑(路徑含 step);在紅燈描述寫「在 `<Step Definition 檔路徑>` 寫 …」")
+        found = refs.get(task_id) or []
+        path = feature_paths.get(task_id)
+        if len(found) == 1 and path:
+            if f"@{found[0]}" not in info["text"]:
+                bad(C_GREEN_FILE, info["line"], task_id, f"{task_id} 的描述沒有寫出執行用的 @{found[0]}(例如 `--tags=@{found[0]}`)")
+            if path not in info["text"]:
+                bad(C_GREEN_FILE, info["line"], task_id, f"{task_id} 的描述沒有寫出 🧪 的 Feature File 路徑 `{path}`;執行指令要帶它")
+    for case, data in cases.items():
+        if data["kind"] == "measure":
+            if not any(tasks[t]["step"] == "measure" and case in refs.get(t, []) for t in order):
+                bad(C_MEASURE, 0, case, "這個 @人工 案例沒有 📏 量測任務的 🧪 指到它")
+            continue
+        reds = [t for t in order if tasks[t]["step"] == "red" and refs.get(t) == [case]]
+        pair = [t for t in reds if t[:-1] + "b" in tasks and tasks[t[:-1] + "b"]["step"] == "green" and refs.get(t[:-1] + "b") == [case]]
+        if not pair:
+            bad(C_PAIR, 0, case, "這個 @案例ID 沒有同一個三位數的 🔴 a 與 🟢 b 任務,兩個的 🧪 都只指到它")
+    sections: dict[str, list[str]] = {}
+    for task_id in order:
+        sections.setdefault(tasks[task_id]["section"], []).append(task_id)
+    for name, ids in sections.items():
+        greens = [t for t in ids if tasks[t]["step"] == "green"]
+        refactors = [t for t in ids if tasks[t]["step"] == "refactor"]
+        if not greens:
+            for t in refactors:
+                bad(C_REFACTOR, tasks[t]["line"], t, f"「{name}」沒有任何綠燈任務,不該有重構任務 {t}")
+            continue
+        # 照檔案順序走:每個重構任務前面要有還沒被重構過的綠燈;最後一個綠燈之後要有重構任務。
+        # 補任務時,節尾會接一組新的紅綠燈與一個新的重構任務,所以一節可以有不只一個重構任務
+        pending = 0
+        for t in ids:
+            if tasks[t]["step"] == "green":
+                pending += 1
+            elif tasks[t]["step"] == "refactor":
+                if pending == 0:
+                    bad(C_REFACTOR, tasks[t]["line"], t, f"{t} 前面沒有還沒重構過的綠燈任務;「{name}」的重構任務要接在一組綠燈之後")
+                pending = 0
+        if pending:
+            bad(C_REFACTOR, tasks[greens[-1]]["line"], name, f"「{name}」最後一個綠燈 {greens[-1]} 之後沒有重構任務")
 
-    behavior = sum(1 for k in cases.values() if k == "behavior")
+    behavior = sum(1 for data in cases.values() if data["kind"] == "behavior")
     measure = len(cases) - behavior
     evidence = {
         C_IDS: f"{len(order)} 個任務的編號從 T001 到 {max(order, key=lambda t: (int(t[1:4]), t[4:])) if order else 'T000'} 不跳號、不重複",
@@ -626,14 +679,12 @@ def main() -> int:
         C_ROW: f"{len(coverage)} 列介面覆蓋的實作與測試任務都存在且 ⚙ 列了該元素",
         C_SC: f"{len(spec_scs)} 條 SC 都有量測任務與量測條件",
         C_STEP: f"{sum(1 for t in tasks.values() if t['step'])} 個任務標了步驟,其餘 {sum(1 for t in tasks.values() if not t['step'])} 個都在 Setup",
-        C_PAIR: f"testplan.md 的 {behavior} 個行為測試案例都有一組紅綠任務",
-        C_MEASURE: f"testplan.md 的 {measure} 個量測案例都有量測任務",
+        C_PAIR: f"features/ 的 {behavior} 個 @案例ID 都有一組紅綠任務",
+        C_MEASURE: f"features/ 的 {measure} 個 @人工 案例都有量測任務",
         C_REFACTOR: "每個有綠燈任務的節,最後一個綠燈之後都有重構任務,每個重構任務前面都有綠燈",
-        C_FLASK: "每個步驟任務的 🧪 都指到 testplan.md 裡的案例",
-        C_GREEN_FILE: "每個綠燈任務都寫出同一組紅燈的測試檔",
+        C_FLASK: "每個步驟任務的 🧪 都指到 features/ 的案例或 spec.md 的 SC、NFR",
+        C_GREEN_FILE: "每個紅燈任務都寫出 Step Definition 檔,紅綠任務都寫出 @案例ID 與 Feature File 路徑",
     }
-    if args.testplan:
-        evidence[C_SC] = "給了 --testplan,SC 由 testplan.md 的案例涵蓋,不檢查 `## SC 量測` 表"
     checks = [
         {
             "check": check,
@@ -643,11 +694,11 @@ def main() -> int:
             else evidence[check],
             "violations": violations[check],
         }
-        for check in checks_used
+        for check in CHECKS
     ]
     passed = not any(violations.values())
     print(f"檢查了 {len(order)} 個任務、{len(coverage)} 列介面覆蓋,{sum(len(v) for v in violations.values())} 個不符項", file=sys.stderr)
-    json.dump({"tasks": str(args.tasks), "package": str(args.package), "passed": passed, "checks": checks}, sys.stdout, ensure_ascii=False, indent=2)
+    json.dump({"tasks": str(args.tasks), "package": str(args.package), "features": str(args.features), "passed": passed, "checks": checks}, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     return 0 if passed else 1
 
