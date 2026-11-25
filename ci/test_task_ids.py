@@ -19,6 +19,7 @@ CHECK_TASKS = ROOT / "tasks" / "scripts" / "check_tasks.py"
 PLAN_SCOPE = ROOT / "implement" / "scripts" / "plan_scope.py"
 
 SPEC = "# 規格\n\n- **FR-001** 範例需求\n"
+FEATURE = "# language: zh-TW\n功能: 範例\n\n  @US1-BE-01\n  場景: 範例\n    當 什麼都不做\n"
 PLAN = "# Plan\n\n## 待決問題\n\n| 編號 | 步驟 | 問題 | 卡住 | 決定 |\n|---|---|---|---|---|\n"
 
 
@@ -41,6 +42,8 @@ class TaskIdTest(unittest.TestCase):
         self.package = Path(self.dir.name)
         (self.package / "spec.md").write_text(SPEC, encoding="utf-8")
         (self.package / "plan.md").write_text(PLAN, encoding="utf-8")
+        (self.package / "features" / "backend").mkdir(parents=True)
+        (self.package / "features" / "backend" / "範例.feature").write_text(FEATURE, encoding="utf-8")
         self.tasks = self.package / "tasks.md"
 
     def tearDown(self) -> None:
@@ -51,7 +54,7 @@ class TaskIdTest(unittest.TestCase):
         self.tasks.write_text(text, encoding="utf-8")
 
     def ids_check(self) -> dict:
-        _, result = run(CHECK_TASKS, "--tasks", str(self.tasks), "--package", str(self.package))
+        _, result = run(CHECK_TASKS, "--tasks", str(self.tasks), "--package", str(self.package), "--features", str(self.package / "features"))
         return next(c for c in result.get("checks", []) if c["check"].startswith("任務編號"))
 
     # check_phase.py
