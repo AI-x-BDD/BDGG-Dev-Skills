@@ -2,10 +2,11 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""跑一個 Plan 的前置檢查:核對 Truth 變更清單,再轉交同層 specify、system-analysis、tasks(有 testplan.md 時加 testplan)的檢查腳本,彙整結果。
+"""跑一個 Plan 的前置檢查:核對 Truth 變更清單,再轉交同層 specify、spec-by-example、system-analysis、tasks(有 testplan.md 時加 testplan)的檢查腳本,彙整結果。
 
   truth-changes.md  本 skill 的 scripts/check_truth_changes.py(帶 --require-ch-coverage:清單和 git 一致、每條 CH 都已落實)
   spec.md           specify/scripts/check_spec.py(帶 --truth <專案根目錄>/specs/truth)
+  features/acceptance/*.feature  spec-by-example/scripts/check_acceptance.py(每個檔一筆,帶 --spec;spec.md 後來補的 CH 有沒有進檔頭與旅程標籤在這裡擋)
   plan.md           system-analysis/scripts/check_plan.py(帶 --spec 與 --repo)
   testplan.md       testplan/scripts/check_testplan.py(帶 --contracts <專案根目錄>/specs/truth/contracts,資料夾存在時)
   tasks.md          tasks/scripts/check_tasks.py(帶 --plan 與 --repo;這次的範圍由 truth-changes.md 決定)
@@ -41,8 +42,13 @@ def checks_for(plan: Path, repo: Path) -> list[tuple[str, Path, list[str]]]:
         ("plan.md", SKILLS / "system-analysis" / "scripts" / "check_plan.py", ["--plan", str(plan / "plan.md"), "--spec", str(spec), "--repo", str(repo)]),
         ("tasks.md", SKILLS / "tasks" / "scripts" / "check_tasks.py", ["--tasks", str(plan / "tasks.md"), "--plan", str(plan), "--repo", str(repo)]),
     ]
+    acceptance = sorted((plan / "features" / "acceptance").glob("*.feature"))
+    checks[2:2] = [
+        (f"features/acceptance/{feature.name}", SKILLS / "spec-by-example" / "scripts" / "check_acceptance.py", ["--feature", str(feature), "--spec", str(spec)])
+        for feature in acceptance
+    ]
     if testplan.is_file():
-        checks.insert(3, ("testplan.md", SKILLS / "testplan" / "scripts" / "check_testplan.py", testplan_args))
+        checks.insert(len(checks) - 1, ("testplan.md", SKILLS / "testplan" / "scripts" / "check_testplan.py", testplan_args))
     return checks
 
 
@@ -88,7 +94,7 @@ def main() -> int:
         if not script.is_file():
             print(
                 f"找不到 {target} 的檢查腳本:{script}。"
-                "check_truth_changes.py 在本 skill 的 scripts/,其餘要和 analyze 放在同一個 skills 資料夾底下(specify、system-analysis、tasks,有 testplan.md 時加 testplan);請先安裝那支 skill,或把它們放到同一層後重跑。",
+                "check_truth_changes.py 在本 skill 的 scripts/,其餘要和 analyze 放在同一個 skills 資料夾底下(specify、spec-by-example、system-analysis、tasks,有 testplan.md 時加 testplan);請先安裝那支 skill,或把它們放到同一層後重跑。",
                 file=sys.stderr,
             )
             return 2

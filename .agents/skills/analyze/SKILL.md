@@ -7,7 +7,7 @@ description: /tasks 交出 tasks.md 之後、開始實作之前,要交叉檢查�
 
 ## Phase 1: 取得前置檢查結果
 1. Read **要分析的 Plan**:使用者沒有指定時,用 `specs/plans/` 底下狀態不是「已交付」、編號最大的那一個。
-2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/preflight.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得前置檢查的結果**(Truth 變更清單與 git、CH 的核對,以及 spec.md、plan.md、tasks.md 的結構檢查);若有不過 → 跳至 Phase 3 Step 3。
+2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/preflight.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得前置檢查的結果**(Truth 變更清單與 git、CH 的核對,以及 spec.md、總驗收、plan.md、tasks.md 的結構檢查);若有不過 → 跳至 Phase 3 Step 3。
 
 ## Phase 2: 列出跨檔問題
 1. Read **全部產出物與憲法**:Plan 的 spec.md(含 CH)、research.md、plan.md、truth-changes.md、plan.md Documentation 樹列在 Plan 底下的原型與其他檔、`features/acceptance/` 的 Feature Files 與 dsl.md、tasks.md(舊流程留下 testplan.md 時一併讀);Truth 只讀 truth-changes.md 列到的檔,以及判斷一致性必須對照的鄰近內容(同一個檔沒改的部分、描述同一個行為的其他 Feature File、同一個端點的 dsl.md 與契約);`<專案根目錄>/constitution/` 底下的條文,以及既有的 analysis.md。
