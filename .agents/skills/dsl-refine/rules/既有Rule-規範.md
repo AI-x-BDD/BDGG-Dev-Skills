@@ -39,7 +39,8 @@
 # Rule 2 [must] - 修改與刪除既有的 Rule 只依 CH
 - 每一個 MODIFY 與 DELETE 都要對得到 spec.md「對既有行為的變更」的一條 CH;CH 寫 MODIFY 就修改、寫 DELETE 就刪除
 - 改既有 Rule 的標題、改它既有的 Example(步驟、資料、預期結果)都算修改;單純新增 Rule 不需要 CH
-- 展開時發現某條既有的 Rule 會因為這次需求不再成立、spec.md 卻沒有對應的 CH 時,不自行改或刪:列給使用者問要不要改,同意後轉交 `specify` 補一條 CH,再回來做
+- 展開時發現某條既有的 Rule 會因為這次需求不再成立、spec.md 卻沒有對應的 CH 時,不自行改或刪:轉交 clarify 問使用者要不要改,同意後轉交 `specify` 補一條 CH,再回來做
+- 改 dsl.md 的句型或共用定義也一樣:`find_truth_impact.py` 回報「定義改變 + 超出」的命中,讀過那條 Rule 的 Example,期望結果在新定義下不再成立(意思會變)時,和上面一樣先問,不順手改;期望結果仍成立的只是 Step Definition 要跟著改實作,不需要 CH,也不問
 - 為什麼:CH 是使用者在 specify 確認過的行為變更;沒有 CH 就改既有的 Rule,等於替使用者決定推翻哪個已經交付的行為,其他改 Truth 的 Skill(契約、資料)與下游也不會知道有這個變更
 
 ## good example
@@ -70,6 +71,34 @@
 - 邊界:同一條 Rule,覺得「只是補一個前置」就**自己改了 Example 與標題**;變更清單上這一列沒有 CH 可以寫,`check_truth_changes.py` 會擋下,使用者也不知道 002 交付的這條行為被改了條件
 ```
 動作:直接在 `backend/傳送訊息.feature` 把標題改成「對局開始後,送出的訊息必須同時送給雙方並標明發話者」,Example 加上 Given `"Alice" 已開始對局`
+```
+
+## good example
+- 邊界:這次要把後端 dsl.md 的共用定義「聊天訊息」改成開局後才廣播,影響範圍回報它波及不在 CH 裡的 `backend/對戰中聊天.feature`;那個檔的 Example 都已經開局,**期望結果在新定義下仍成立,判成跟著改實作**,不問、不補 CH,那條 Rule 也不動
+```
+影響範圍:`features/backend/dsl.md` 共用定義「聊天訊息」→ `backend/對戰中聊天.feature` § Rule「對局進行中,不論輪到誰,雙方都必須能傳訊息」(kind:定義改變,scope:超出)
+判讀:Given 已開始對局,Then "挑戰者" 收到 "房主" 的聊天訊息 "嗨",開局後才廣播之後仍成立 → 跟著改實作
+動作:就地改共用定義,影響表的類別寫「跟著改實作」
+```
+
+## bad example
+- 邊界:同一個命中,**看到「超出」就停下來要使用者補 CH**;那條 Rule 的意思沒有變,CH 會多出一條指不出任何行為變更的項目
+```
+轉交 clarify:共用定義「聊天訊息」會波及 `backend/對戰中聊天.feature` 的 Rule,spec.md 沒有對應的 CH。要不要補一條 CH?
+```
+
+## good example
+- 邊界:這次要把共用定義「聊天訊息」的發話者從 `by`(`host`、`challenger`)改成顯示名稱;同一條 Rule 的 Then 斷言收到「房主」的訊息,**期望結果不再成立,判成意思會變,先停下轉交 clarify**,共用定義與那條 Rule 都先不改
+```
+影響範圍:`features/backend/dsl.md` 共用定義「聊天訊息」→ `backend/對戰中聊天.feature` § Rule「對局進行中,不論輪到誰,雙方都必須能傳訊息」(kind:定義改變,scope:超出)
+判讀:Then "挑戰者" 收到 "房主" 的聊天訊息 "嗨",發話者改成顯示名稱後不再成立 → 意思會變
+轉交 clarify:發話者改成顯示名稱,會改到上面這條 Rule 的意思,spec.md 沒有對應的 CH。要不要一起改?同意的話我轉交 specify 補一條 CH 再回來改。
+```
+
+## bad example
+- 邊界:同一個命中,**當成只要跟著改實作,改了共用定義,也順手把那條 Rule 的 Then 改成顯示名稱**;那條 Rule 沒有 CH,使用者不知道 002 交付的對戰中聊天被改了期望結果
+```
+動作:就地改 `features/backend/dsl.md` 的共用定義「聊天訊息」,並把 `backend/對戰中聊天.feature` 那條 Rule 的 Then 改成 "挑戰者" 收到 "Alice" 的聊天訊息 "嗨"
 ```
 
 # Rule 3 [must] - 既有的 Rule 就地修改,只留現況

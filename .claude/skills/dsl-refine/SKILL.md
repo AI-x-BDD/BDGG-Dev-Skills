@@ -15,21 +15,25 @@ description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成
 ## Phase 2: 寫出各端點的 Feature File
 1. Think 依 `rules/展開-規範.md` 把 acceptance 的每個旅程**拆成原子 Rule 與單一 When 的 Example**,分給各端點。
 2. Think 依 `rules/既有Rule-規範.md` 對照每個端點既有的 Rule,**判定每條 Rule 是新增、修改或刪除**:新增的寫明放進哪個既有的 Feature File 或開新檔,修改與刪除的寫明依哪一條 CH。
-3. Ask **要不要改沒有 CH 的既有 Rule**:列出這次需求會讓它不再成立、spec.md 卻沒有對應 CH 的每一條;若沒有這種 Rule → 跳至 Phase 2 Step 5。
-4. Delegate 把使用者同意修改或刪除的既有 Rule 轉交 specify **補上對應的 CH**,補完重讀 spec.md 的「對既有行為的變更」;使用者不同意的維持原樣,留到交付時回報。
-5. Write 依骨架 `templates/端點功能.feature` 與範例 `templates/端點功能.example.feature` 在 `specs/truth/features/<端點>/` **就地新增、修改、刪除 Rule**。
+3. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --element "<Truth 檔>|<元素>|<動作>"` **取得每項 Rule 變更波及的既有 Rule**:每條要 MODIFY 或 DELETE 的 Rule 一個 `--element`。
+4. Think 依 `rules/變更清單-共通.md` **判讀命中的意思變不變**:「定義改變 + 超出」的命中以 Feature File × 來源元素逐列分成跟著改實作或意思會變。
+5. Delegate 轉交 `clarify`,**問要不要改沒有 CH 的既有 Rule**:列出這次需求會讓它不再成立、spec.md 卻沒有對應 CH 的每一條,以及判成意思會變的命中和影響表;若沒有這種 Rule → 跳至 Phase 2 Step 7。
+6. Delegate 把使用者同意修改或刪除的既有 Rule 轉交 specify **補上對應的 CH**,補完重讀 spec.md 的「對既有行為的變更」;使用者不同意的維持原樣,留到交付時回報;若補上了 CH → 跳至 Phase 2 Step 2。
+7. Write 依骨架 `templates/端點功能.feature` 與範例 `templates/端點功能.example.feature` 在 `specs/truth/features/<端點>/` **就地新增、修改、刪除 Rule**。
 
 ## Phase 3: 寫出各端點的 dsl.md
 1. Think 依 `rules/dsl-規範.md` 為每個端點**定出 Given、When、Then 句型**與測試撰寫語意。
-2. Write 依骨架 `templates/dsl.md` 與範例 `templates/dsl.example.md` 就地合併**每個端點的 dsl.md**:每個端點只有 `specs/truth/features/<端點>/dsl.md` 一份,這次的句型、列舉值與定義併進去,沒有步驟用到的刪掉。
-3. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/check_dsl.py --features <Truth 的端點資料夾>`(專案憲法對引號、dsl.md 欄位或 tag 有約定時加 `--conventions <約定 JSON 的路徑>`)**取得 gherkin-and-dsl 腳本的必修項**;若有必修 → 跳至 Phase 3 Step 1。
+2. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --element "<Truth 檔>|<元素>|<動作>"` **取得 dsl.md 變更波及的既有 Rule**:每個要 MODIFY 或 DELETE 的句型、列舉值、共用定義與情境結束檢查一個 `--element`。
+3. Think 照 Phase 2 Step 4 的準則**判讀 dsl.md 命中的意思變不變**;若有意思會變的命中 → 跳至 Phase 2 Step 5。
+4. Write 依骨架 `templates/dsl.md` 與範例 `templates/dsl.example.md` 就地合併**每個端點的 dsl.md**:每個端點只有 `specs/truth/features/<端點>/dsl.md` 一份,這次的句型、列舉值與定義併進去,沒有步驟用到的刪掉。
+5. Delegate 執行 `uv run scripts/check_dsl.py --features <Truth 的端點資料夾>`(專案憲法對引號、dsl.md 欄位或 tag 有約定時加 `--conventions <約定 JSON 的路徑>`)**取得 gherkin-and-dsl 腳本的必修項**;若有必修 → 跳至 Phase 3 Step 1。
 
 ## Phase 4: 交出追溯過關的展開結果
 1. Write 依 `rules/變更清單-規範.md` **把每一項變更登記進 truth-changes.md**:Plan 資料夾底下的那一份,只追加或更新 dsl-refine 自己的列。
 2. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --require-ch-coverage` **取得變更清單與實際改動的核對結果**;若有不過 → 跳至 Phase 2 Step 2。
 3. Delegate 執行 `uv run scripts/check_trace.py --plan <Plan 資料夾的路徑> --endpoints <Truth 的端點資料夾>` **取得旅程追溯與單一 When 的檢查結果**;若有不過 → 跳至 Phase 2 Step 1。
 4. Write 依骨架 `templates/退回清單.md` 與範例 `templates/退回清單.example.md` **把展不開的步驟寫成退回清單**,放進 Plan 的 `features/退回清單.md`;沒有退回的步驟時退回清單只寫「沒有」。
-5. Report **交出各端點的檔案與退回清單**:這次新增、修改、刪除的 Rule 與 dsl.md 的變更、使用者沒有同意修改的既有 Rule,並提醒下一步另外跑 gherkin-and-dsl 的完整評審。
+5. Report **交出各端點的檔案與退回清單**:這次新增、修改、刪除的 Rule 與 dsl.md 的變更、使用者沒有同意修改的既有 Rule,並提醒下一步另外跑 gherkin-and-dsl 的完整評審;影響範圍的命中附影響表,含類別欄(跟著改實作或意思會變)。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
@@ -48,16 +52,22 @@ flowchart TD
     subgraph P2["Phase 2: 寫出各端點的 Feature File"]
         P2S1["1. Think：拆成原子 Rule<br/>與單一 When 的 Example"]
         P2S2["2. Think：判定每條 Rule<br/>是新增、修改或刪除"]
-        P2S3["3. Ask：要不要改沒有 CH 的既有 Rule"]
-        G_P2S3_1{"沒有這種 Rule？"}
-        P2S4["4. Delegate：補上對應的 CH"]
-        P2S5["5. Write：就地新增、修改、刪除 Rule"]
+        P2S3["3. Delegate：取得每項<br/>Rule 變更波及的既有 Rule"]
+        P2S4["4. Think：判讀命中的意思變不變"]
+        P2S5["5. Delegate：問要不要<br/>改沒有 CH 的既有 Rule"]
+        G_P2S5_1{"沒有這種 Rule？"}
+        P2S6["6. Delegate：補上對應的 CH"]
+        G_P2S6_1{"補上了 CH？"}
+        P2S7["7. Write：就地新增、修改、刪除 Rule"]
     end
     subgraph P3["Phase 3: 寫出各端點的 dsl.md"]
         P3S1["1. Think：定出 Given、<br/>When、Then 句型"]
-        P3S2["2. Write：每個端點的 dsl.md"]
-        P3S3["3. Delegate：取得<br/>gherkin-and-dsl 腳本的必修項"]
-        G_P3S3_1{"有必修？"}
+        P3S2["2. Delegate：取得 dsl.md<br/>變更波及的既有 Rule"]
+        P3S3["3. Think：判讀 dsl.md<br/>命中的意思變不變"]
+        G_P3S3_1{"有意思會變的命中？"}
+        P3S4["4. Write：每個端點的 dsl.md"]
+        P3S5["5. Delegate：取得<br/>gherkin-and-dsl 腳本的必修項"]
+        G_P3S5_1{"有必修？"}
     end
     subgraph P4["Phase 4: 交出追溯過關的展開結果"]
         P4S1["1. Write：把每一項變更<br/>登記進 truth-changes.md"]
@@ -80,16 +90,24 @@ flowchart TD
     G_P1S5_1 -->|否| P2S1
     P2S1 --> P2S2
     P2S2 --> P2S3
-    P2S3 --> G_P2S3_1
-    G_P2S3_1 -->|是| P2S5
-    G_P2S3_1 -->|否| P2S4
+    P2S3 --> P2S4
     P2S4 --> P2S5
-    P2S5 --> P3S1
+    P2S5 --> G_P2S5_1
+    G_P2S5_1 -->|是| P2S7
+    G_P2S5_1 -->|否| P2S6
+    P2S6 --> G_P2S6_1
+    G_P2S6_1 -->|是| P2S2
+    G_P2S6_1 -->|否| P2S7
+    P2S7 --> P3S1
     P3S1 --> P3S2
     P3S2 --> P3S3
     P3S3 --> G_P3S3_1
-    G_P3S3_1 -->|是| P3S1
-    G_P3S3_1 -->|否| P4S1
+    G_P3S3_1 -->|是| P2S5
+    G_P3S3_1 -->|否| P3S4
+    P3S4 --> P3S5
+    P3S5 --> G_P3S5_1
+    G_P3S5_1 -->|是| P3S1
+    G_P3S5_1 -->|否| P4S1
     P4S1 --> P4S2
     P4S2 --> G_P4S2_1
     G_P4S2_1 -->|是| P2S2
@@ -105,16 +123,17 @@ flowchart TD
 sequenceDiagram
     actor User
     participant Main as dsl-refine
-    participant Sub_1 as specify 補上對應的 CH
-    Note over User,Sub_1: Phase 1: 定出端點與介面依據
+    participant Sub_1 as `clarify`
+    participant Sub_2 as specify 補上對應的 CH
+    Note over User,Sub_2: Phase 1: 定出端點與介面依據
     Main->>User: 4. Ask：補問缺少的測試資訊
     User-->>Main: 回覆確認
-    Note over User,Sub_1: Phase 2: 寫出各端點的 Feature File
-    Main->>User: 3. Ask：要不要改沒有 CH 的既有 Rule
-    User-->>Main: 回覆確認
-    Main->>Sub_1: 4. Delegate：補上對應的 CH
+    Note over User,Sub_2: Phase 2: 寫出各端點的 Feature File
+    Main->>Sub_1: 5. Delegate：問要不要改沒有 CH 的既有 Rule
     Sub_1-->>Main: 完成並交回產出
-    Note over User,Sub_1: Phase 4: 交出追溯過關的展開結果
+    Main->>Sub_2: 6. Delegate：補上對應的 CH
+    Sub_2-->>Main: 完成並交回產出
+    Note over User,Sub_2: Phase 4: 交出追溯過關的展開結果
     Main->>User: 5. Report：交出各端點的檔案與退回清單
 ```
 </details>

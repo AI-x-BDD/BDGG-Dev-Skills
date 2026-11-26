@@ -18,15 +18,17 @@ description: 要依功能規格開始規劃實作、需要先研究技術選型�
 3. Delegate 轉交 specify **把改變的需求與 CH 改進 spec.md**。
 4. Think 依 `rules/憲法-規範.md` **決定每個研究項的方案**,以及考慮過但否決的替代方案與原因;若方案依賴 Phase 2 Step 1 沒有取得證據的技術事實(SDK 或函式庫呼叫的行為、既有程式碼做了什麼) → 跳至 Phase 2 Step 1。
 5. Write 依骨架 `templates/research.template.md` 與範例 `templates/research.template.example.md` 在 spec.md 所在的資料夾**寫出 research.md**。
-6. Write 依 `rules/技術堆疊-規範.md`、骨架 `templates/techstack.template.md` 與範例 `templates/techstack.template.example.md` **就地修改 `specs/truth/techstack.md`**:新增列、改既有列的用途或版本、刪掉被這次推翻的列與項目,只留現況;檔案不存在就建立它。
-7. Write 依 `rules/變更清單-規範.md` **把每一項變更登記進 truth-changes.md**:Plan 資料夾裡的那一份,登記者寫 `technical-research`,依據寫研究項。
+6. Think 依 `rules/變更清單-共通.md` **列出要查影響範圍的元素**:這次 techstack.md 不相容的 MODIFY 與 DELETE 的每一列與每一項。
+7. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --element "<Truth 檔>|<元素>|<動作>"` **取得每項變更的影響表**:每個元素一個 `--element`,命中不擋,影響表附在研究摘要。
+8. Write 依 `rules/技術堆疊-規範.md`、骨架 `templates/techstack.template.md` 與範例 `templates/techstack.template.example.md` **就地修改 `specs/truth/techstack.md`**:新增列、改既有列的用途或版本、刪掉被這次推翻的列與項目,只留現況;檔案不存在就建立它。
+9. Write 依 `rules/變更清單-規範.md` **把每一項變更登記進 truth-changes.md**:Plan 資料夾裡的那一份,登記者寫 `technical-research`,依據寫研究項。
 
 ## Phase 3: 驗收 research.md、techstack.md 與變更清單
 1. Delegate 執行 `uv run scripts/check_research.py --research <research.md 的路徑>` **取得 research.md 的結構檢查結果**;若有不過 → 跳至 Phase 2 Step 5。
-2. Delegate 執行 `uv run scripts/check_techstack.py --techstack <specs/truth/techstack.md 的路徑> --plan <Plan 資料夾的路徑>` **取得 techstack.md 的結構檢查結果**;若有不過 → 跳至 Phase 2 Step 6。
-3. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得變更清單的核對結果**;若有不過 → 跳至 Phase 2 Step 7。
+2. Delegate 執行 `uv run scripts/check_techstack.py --techstack <specs/truth/techstack.md 的路徑> --plan <Plan 資料夾的路徑>` **取得 techstack.md 的結構檢查結果**;若有不過 → 跳至 Phase 2 Step 8。
+3. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得變更清單的核對結果**;若有不過 → 跳至 Phase 2 Step 9。
 4. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 2 Step 5。
-5. Ask **提出研究摘要**,附上憲法的對照結果,問使用者是否同意;若使用者要修改 → 跳至 Phase 2 Step 4。
+5. Ask **提出研究摘要**,附上憲法的對照結果與影響範圍的影響表,問使用者是否同意;若使用者要修改 → 跳至 Phase 2 Step 4。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
@@ -50,8 +52,10 @@ flowchart TD
         P2S4["4. Think：決定每個研究項的方案"]
         G_P2S4_1{"方案依賴 Phase 2 Step 1<br/>沒有取得證據的技術事實<br/>(SDK 或函式庫呼叫的行為、<br/>既有程式碼做了什麼)？"}
         P2S5["5. Write：寫出 research.md"]
-        P2S6["6. Write：就地修改<br/>specs/truth/techstack.md"]
-        P2S7["7. Write：把每一項變更<br/>登記進 truth-changes.md"]
+        P2S6["6. Think：列出要查影響範圍的元素"]
+        P2S7["7. Delegate：取得每項變更的影響表"]
+        P2S8["8. Write：就地修改<br/>specs/truth/techstack.md"]
+        P2S9["9. Write：把每一項變更<br/>登記進 truth-changes.md"]
     end
     subgraph P3["Phase 3: 驗收 research.md、techstack.md 與變更清單"]
         P3S1["1. Delegate：取得<br/>research.md 的結構檢查結果"]
@@ -85,15 +89,17 @@ flowchart TD
     G_P2S4_1 -->|否| P2S5
     P2S5 --> P2S6
     P2S6 --> P2S7
-    P2S7 --> P3S1
+    P2S7 --> P2S8
+    P2S8 --> P2S9
+    P2S9 --> P3S1
     P3S1 --> G_P3S1_1
     G_P3S1_1 -->|是| P2S5
     G_P3S1_1 -->|否| P3S2
     P3S2 --> G_P3S2_1
-    G_P3S2_1 -->|是| P2S6
+    G_P3S2_1 -->|是| P2S8
     G_P3S2_1 -->|否| P3S3
     P3S3 --> G_P3S3_1
-    G_P3S3_1 -->|是| P2S7
+    G_P3S3_1 -->|是| P2S9
     G_P3S3_1 -->|否| P3S4
     P3S4 --> G_P3S4_1
     G_P3S4_1 -->|是| P2S5

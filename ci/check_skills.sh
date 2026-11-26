@@ -42,5 +42,12 @@ for dir in .claude/skills/*/; do
     [ -d ".agents/skills/$name" ] || { echo "不過 .agents/skills/$name 不存在(兩份要同步)"; fail=1; }
 done
 
+# 共用檔:shared/ 的正本與各支 Skill 裡的複本要逐位元相同(對照表在 shared/manifest.json)
+if ! out=$(python3 ci/sync_shared.py 2>&1); then
+    echo "不過 共用檔同步(改正本後跑 python3 ci/sync_shared.py --write)"
+    echo "$out" | grep '^不過' | head -40
+    fail=1
+fi
+
 [ "$fail" -eq 0 ] && echo "全部通過"
 exit "$fail"

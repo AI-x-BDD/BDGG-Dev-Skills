@@ -1,0 +1,131 @@
+{
+  "_說明": "共用檔的正本與複本對照。正本路徑相對 repo 根;每份複本在 .agents/skills/<skill>/<path> 與 .claude/skills/<skill>/<path> 兩處都要和正本逐位元相同。改共用檔只改正本,再跑 python3 ci/sync_shared.py --write。",
+  "files": {
+    "shared/scripts/check_truth_changes.py": [
+      {
+        "skill": "analyze",
+        "path": "scripts/check_truth_changes.py"
+      },
+      {
+        "skill": "api-plan",
+        "path": "scripts/check_truth_changes.py"
+      },
+      {
+        "skill": "data-plan",
+        "path": "scripts/check_truth_changes.py"
+      },
+      {
+        "skill": "dsl-refine",
+        "path": "scripts/check_truth_changes.py"
+      },
+      {
+        "skill": "implement",
+        "path": "scripts/check_truth_changes.py"
+      },
+      {
+        "skill": "system-analysis",
+        "path": "scripts/check_truth_changes.py"
+      },
+      {
+        "skill": "tasks",
+        "path": "scripts/check_truth_changes.py"
+      },
+      {
+        "skill": "technical-research",
+        "path": "scripts/check_truth_changes.py"
+      }
+    ],
+    "shared/scripts/check_tasks.py": [
+      {
+        "skill": "implement",
+        "path": "scripts/check_tasks.py"
+      },
+      {
+        "skill": "tasks",
+        "path": "scripts/check_tasks.py"
+      }
+    ],
+    "shared/scripts/constitution_rules.py": [
+      {
+        "skill": "api-plan",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "clarify-over-specs",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "data-plan",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "deploy-plan",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "specify",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "system-analysis",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "tasks",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "technical-research",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "testplan",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "ui-plan",
+        "path": "scripts/constitution_rules.py"
+      }
+    ],
+    "shared/scripts/find_truth_impact.py": [
+      {
+        "skill": "api-plan",
+        "path": "scripts/find_truth_impact.py"
+      },
+      {
+        "skill": "data-plan",
+        "path": "scripts/find_truth_impact.py"
+      },
+      {
+        "skill": "dsl-refine",
+        "path": "scripts/find_truth_impact.py"
+      },
+      {
+        "skill": "technical-research",
+        "path": "scripts/find_truth_impact.py"
+      },
+      {
+        "skill": "tasks",
+        "path": "scripts/find_truth_impact.py"
+      }
+    ],
+    "shared/rules/變更清單-共通.md": [
+      {
+        "skill": "api-plan",
+        "path": "rules/變更清單-共通.md"
+      },
+      {
+        "skill": "data-plan",
+        "path": "rules/變更清單-共通.md"
+      },
+      {
+        "skill": "dsl-refine",
+        "path": "rules/變更清單-共通.md"
+      },
+      {
+        "skill": "technical-research",
+        "path": "rules/變更清單-共通.md"
+      }
+    ]
+  }
+}
