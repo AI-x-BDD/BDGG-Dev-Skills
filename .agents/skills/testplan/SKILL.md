@@ -1,6 +1,6 @@
 ---
 name: testplan
-description: 跑完 /system-analysis、要在 /tasks 之前替功能規格定好測試計劃時,用這支 Skill 照 plan.md 的端點盤點與規格檔列出待測端點,再以使用者故事為單位、依端點與跨端點驗收寫出 FR 與 NFR 的假如/當/則測試案例,跨故事的 NFR 整理成全域測試區,交出通過需求覆蓋檢查、可交給 /tasks 的 specs/<功能>/testplan.md;使用者提到 testplan、測試計劃、測試計畫、test plan、測試情境、測試案例、test case、NFR 驗證、先規劃測試時使用。
+description: 已由 spec-by-example 與 dsl-refine 取代,不要用在 `specs/plans/` 與 `specs/truth/` 分區的專案;測試案例改寫成 Feature File,由 /tasks 直接排成 phase。舊結構(`specs/<功能>/`)的專案才用:跑完 /system-analysis、要在 /tasks 之前替功能規格定好測試計劃時,用這支 Skill 照 plan.md 的端點盤點與規格檔列出待測端點,再以使用者故事為單位、依端點與跨端點驗收寫出 FR 與 NFR 的假如/當/則測試案例,跨故事的 NFR 整理成全域測試區,交出通過需求覆蓋檢查、可交給 /tasks 的 specs/<功能>/testplan.md;使用者提到 testplan、測試計劃、測試計畫、test plan、測試情境、測試案例、test case、NFR 驗證、先規劃測試時使用。
 ---
 
 # SOP
@@ -17,7 +17,7 @@ description: 跑完 /system-analysis、要在 /tasks 之前替功能規格定好
 2. Write 依 `rules/測試案例-規範.md` 把跨端點驗收、全域測試區的測試案例與每個端點節的位置**寫成 testplan.md 的骨架**。
 3. Delegate 執行 `uv run scripts/assemble_testplan.py --skeleton <骨架的路徑> --parts <端點節檔案的資料夾> --out <testplan.md 的路徑>` **把端點節接進 testplan.md**。
 4. Write 把端點節交回的待決問題**登記到 plan.md 的待決問題**。
-5. Delegate 執行 `uv run scripts/check_plan.py --plan <plan.md 的路徑> --spec <spec.md 的路徑>`(spec.md 註明建立在前一次迭代之上時,再加 `--previous-plan <前一次迭代的 plan.md 的路徑>`)**取得待決問題表的檢查結果**;若有不過 → 跳至 Phase 2 Step 4。
+5. Delegate 執行 `uv run scripts/check_plan.py --plan <plan.md 的路徑> --spec <spec.md 的路徑>`**取得待決問題表的檢查結果**;若有不過 → 跳至 Phase 2 Step 4。
 6. Delegate 執行 `uv run scripts/check_testplan.py --spec <spec.md 的路徑> --plan <testplan.md 的路徑> --contracts <spec package 的 contracts 資料夾>` **取得覆蓋檢查的結果**;若端點節的案例有不過 → 跳至 Phase 2 Step 1;若其他有不過 → 跳至 Phase 2 Step 2。
 7. Think 依 `rules/憲法-規範.md` **逐條對照憲法的條文**;若有不過 → 跳至 Phase 2 Step 2。
 8. Ask **提出測試計劃**、新登記的待決問題與會碰到正式資料或共用服務的實跑案例,問使用者是否同意照它交給 `/tasks`、每一題怎麼決定、這些案例可不可以照寫的護欄執行;若使用者要修改 → 跳至 Phase 2 Step 1。

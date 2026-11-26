@@ -163,7 +163,7 @@ def select_phases(phases: list[dict], scope: str) -> tuple[list[int], set[str]]:
             hit = [i for i, p in enumerate(phases) if any(t["id"] == wanted for t in p["tasks"])]
         else:
             fail(f"--scope 裡的「{token}」看不懂。可以寫 `Phase 2`、`US1`、`T030`、`Setup`、`NFR 重構`、`跨端點`、`全域測試區`、"
-                 "Feature File 路徑(例如 `features/backend/傳送訊息.feature`),多個用逗號分開;省略代表全部。")
+                 "Feature File 路徑(例如 `features/backend/傳送訊息.feature`),多個用逗號分開;省略或寫 `全部` 代表全部。")
         if not hit and not re.fullmatch(r"us\d+", compact):
             known = ", ".join(f"Phase {p['number']}" for p in phases)
             fail(f"--scope 的「{token}」在 tasks.md 裡找不到。這份 tasks.md 有:{known}。")
@@ -256,9 +256,11 @@ def main() -> int:
     parser.add_argument("--tasks", required=True, type=Path, help="tasks.md 的路徑")
     parser.add_argument("--plan", required=True, type=Path, help="Plan 資料夾的路徑(例如 specs/plans/004-chat-after-start),裡面有 truth-changes.md 與 features/acceptance/")
     parser.add_argument("--repo", required=True, type=Path, help="專案根目錄(底下有 specs/truth);phase 的 Runner(`cd backend && …` 這種寫法)在這裡執行")
-    parser.add_argument("--scope", help="這次要做的範圍,寫法同 plan_scope.py:`Phase 2`、`US1`、`T030`、`NFR 重構`、`跨端點`、Feature File 路徑,多個用逗號分開;省略代表全部")
+    parser.add_argument("--scope", help="這次要做的範圍,寫法同 plan_scope.py:`Phase 2`、`US1`、`T030`、`NFR 重構`、`跨端點`、Feature File 路徑,多個用逗號分開;省略或寫 `全部` 代表全部")
     parser.add_argument("--timeout", type=int, default=1800, help="每一條 Runner 最多跑幾秒,預設 1800")
     args = parser.parse_args()
+    if args.scope and args.scope.strip() == "全部":
+        args.scope = None
 
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")

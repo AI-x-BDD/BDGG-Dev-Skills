@@ -58,7 +58,7 @@ CELL_SPLIT = re.compile(r"(?<!\\)\|")  # Markdown 表格裡跳脫的 \| 是內�
 UNDECIDED = {"", "—", "-", "–", "待決"}
 CROSS = "跨端點"
 SCOPE_HELP = ("可以寫 `Phase 2`、`US1`、`T030`、`T001a`、`Setup`、`NFR 重構`、`跨端點`、`全域測試區`、"
-              "Feature File 路徑(例如 `features/backend/傳送訊息.feature`),多個用逗號分開;省略代表全部。")
+              "Feature File 路徑(例如 `features/backend/傳送訊息.feature`),多個用逗號分開;省略或寫 `全部` 代表全部。")
 
 
 def fail(message: str) -> None:
@@ -499,6 +499,8 @@ def main() -> int:
     parser.add_argument("--repo", type=Path, default=Path.cwd(), help="專案根目錄(底下有 specs/truth),用來找 phase 標題的 Feature File;預設為目前的工作目錄")
     parser.add_argument("--scope", help="這次要做的範圍:" + SCOPE_HELP)
     args = parser.parse_args()
+    if args.scope and args.scope.strip() == "全部":
+        args.scope = None
 
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
