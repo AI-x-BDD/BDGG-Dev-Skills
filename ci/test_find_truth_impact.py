@@ -5,6 +5,7 @@ fixture 是暫存目錄裡的小 git repo,dsl.md 與 Feature File 擷取、縮�
 涵蓋:共用定義 MODIFY 命中不在 CH 的既有 Rule → 超出;命中 CH 的目標 → CH 範圍內;新的 Rule → CH 範圍內;
 多走一層定義 → 可能波及(不算進 out_of_scope);來源是契約、techstack 的命中一律可能波及;ADD 的元素不追蹤;
 句型元素可帶 Given/When/Then 前綴、契約元素可帶反引號;summary 的 by_file 與 possible_files;
+反方向 depends_on:MODIFY、DELETE 的 Rule 依賴的句型、列舉值、共用定義、情境結束檢查(DELETE 與改名的 MODIFY 從分支起點讀回);
 DELETE Rule → shared_sentences 以句型列出其他使用的 Rule(被刪的 Rule 從分支起點讀回,不放進 hits);列舉值直接搜步驟;契約元素走介面來源;
 情境結束檢查略過單元情境;--from-changes;找不到的元素回 unresolved;參數與檔案錯誤 exit 2。
 用法:python3 -m unittest ci.test_find_truth_impact(只用標準函式庫與 git)
@@ -202,7 +203,8 @@ class FindTruthImpactTest(unittest.TestCase):
         git(repo, "commit", "-q", "-m", "起點")
         base = git(repo, "rev-parse", "HEAD")
         # 分支起點之後:刪掉「順序」那條 Rule、在房間關閉的檔新增一條 Rule
-        write(truth / SEND, "Feature: 傳送訊息\n\n" + RULE_SEND + "\n" + RULE_ALONE)
+        # CH-001 MODIFY 的 Rule 在工作目錄已經改了拒絕原因;depends_on 要讀改之前(分支起點)的版本
+        write(truth / SEND, "Feature: 傳送訊息\n\n" + RULE_SEND + "\n" + RULE_ALONE.replace('"挑戰者還沒加入"', '"不在房間裡"'))
         write(truth / CLOSED, CLOSED_FEATURE + NEW_RULE)
         cls.plan = repo / "specs" / "plans" / "004-聊天規則"
         write(cls.plan / "spec.md", f"# 功能規格\n\n**分支起點**:`{base}`\n\n## 對既有行為的變更\n\n"
@@ -340,6 +342,37 @@ class FindTruthImpactTest(unittest.TestCase):
         # 答案格式也經由共用定義「聊天訊息」多走一層被可能波及
         self.assertEqual(summary["possible_files"], [UNIT])
 
+
+    def depends(self, raw: str) -> dict:
+        return {d["name"]: d for d in self.element(raw)["depends_on"]}
+
+    def test_depends_on_of_deleted_rule(self) -> None:
+        deps = self.depends(f"{SEND}|Rule「{RULE_ORDER_TITLE}」|DELETE")
+        self.assertIn('句型「"{玩家}" 傳訊息 "{內容}"」', deps)
+        self.assertIn('句型「"{玩家}" 已傳訊息 "{內容}"」', deps)
+        self.assertEqual(deps["共用定義「聊天訊息」"]["kind"], "共用定義")
+        self.assertIn("情境結束檢查「E3」", deps)
+        self.assertEqual({d["dsl"] for d in deps.values()}, {"features/backend/dsl.md"})
+        self.assertNotIn("共用定義「伺服器」", deps, "句型沒提到的共用定義不算")
+
+    def test_depends_on_enum_from_step_parameter(self) -> None:
+        deps = self.depends(f"{SEND}|Rule「{RULE_ALONE_TITLE}」|MODIFY")
+        self.assertEqual(deps["列舉值「原因/挑戰者還沒加入」"]["kind"], "列舉值")
+        self.assertIn("參數 原因", deps["列舉值「原因/挑戰者還沒加入」"]["via"])
+        self.assertNotIn("列舉值「原因/不在房間裡」", deps, "工作目錄改過的版本不算,要讀改之前的")
+
+    def test_depends_on_renamed_rule_reads_base_by_old_title(self) -> None:
+        deps = self.depends(f"{SEND}|Rule「改過的標題」(原「{RULE_ALONE_TITLE}」)|MODIFY")
+        self.assertIn("列舉值「原因/挑戰者還沒加入」", deps)
+
+    def test_depends_on_skips_unit_and_add(self) -> None:
+        deps = self.depends(f"{UNIT}|Rule「答案必須是 4 位不重複的數字」|MODIFY")
+        self.assertIn('句型「系統檢查 "{答案}" 是不是合法的答案」', deps)
+        self.assertNotIn("情境結束檢查「E3」", deps, "單元情境不跑情境結束檢查")
+        self.assertEqual(self.element(f"{CLOSED}|Rule「{NEW_RULE_TITLE}」|ADD")["depends_on"], [])
+        code, report = self.run_script("--from-changes")
+        self.assertEqual(report["summary"]["depends_on"], sum(len(r["depends_on"]) for r in report["elements"]))
+        self.assertGreater(report["summary"]["depends_on"], 0)
 
     def test_modify_rule_has_no_hits(self) -> None:
         code, report = self.run_script("--from-changes")

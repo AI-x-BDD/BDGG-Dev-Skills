@@ -24,6 +24,10 @@ Truth 檔相對於 specs/truth,例如 `features/backend/dsl.md|共用定義「�
 - Feature File 的 Rule:只有 DELETE 才追蹤:被刪 Rule(工作目錄裡已刪掉時改讀分支起點的版本)的步驟對到的句型,
   還被哪些其他 Rule 使用,以句型為單位寫進元素的 shared_sentences(告訴 tasks 哪些 Step Definition 要留著),不放進 hits。
   MODIFY、ADD 的 Rule 不產生命中。Feature File 整個檔 DELETE 時對它的每一條 Rule 都這樣查。
+- 反方向(Feature File 的 Rule 是 MODIFY 或 DELETE 時):那條 Rule 改之前(分支起點那一版,用舊標題;讀不到才讀工作目錄)
+  依賴 dsl.md 的哪些定義,寫進元素的 depends_on:步驟對到的句型、步驟裡出現的列舉值(依句型參數或 Data Table 欄標的列舉型別,
+  Scenario Outline 取 Examples 表的值)、這些句型整列直接提到的共用定義、以雙引號或「」寫出的列舉值、提到的情境結束檢查編號,
+  以及寫明「一律執行」的每一項情境結束檢查。dsl-refine 拿它逐項判讀「這個定義在這次的新行為下還成立嗎」。
 
 動作是 ADD 的元素不追蹤(新增的元素沒有既有的使用者),hits 為空陣列。
 
@@ -39,8 +43,9 @@ scope:命中的 (Feature File, Rule) 是 spec.md 某條 CH 的目標(`- **CH-001
 並在 stderr 與 notes 說明。
 
 輸出:stdout 一份 JSON:{plan, repo, base, mode, notes, elements: [{truth_file, element, action, hits: [{feature, rule, example_tags, via,
-kind, scope, scope_reason, ch}], shared_sentences: [{sentence, used_by: [{feature, rule}]}], unresolved, notes}],
-summary: {elements, hits, definition_changed, possible, out_of_scope, in_scope, shared_sentences, unresolved, by_file, possible_files}}。
+kind, scope, scope_reason, ch}], shared_sentences: [{sentence, used_by: [{feature, rule}]}],
+depends_on: [{kind(句型/列舉值/共用定義/情境結束檢查), dsl, name(truth-changes.md 的元素寫法), via}], unresolved, notes}],
+summary: {elements, hits, definition_changed, possible, out_of_scope, in_scope, shared_sentences, depends_on, unresolved, by_file, possible_files}}。
 out_of_scope、in_scope 只算 kind 為「定義改變」的命中;possible 是「可能波及」的命中數。
 by_file:kind 為「定義改變」、所在 Feature File 沒有出現在 truth-changes.md 的命中,依「Feature File × 來源元素」彙總成
 [{feature, source: {truth_file, element}, rules: [...], scope}](有任一條超出即「超出」);possible_files:kind 為「可能波及」、
@@ -110,7 +115,8 @@ def mentions(text: str, term: str) -> bool:
 # ---------- Feature File ----------
 
 def parse_feature(text: str, path: str) -> list[dict]:
-    """把一份 Feature File 拆成 Example 清單:{feature, rule, name, tags, steps: [(type, text)], cells}。Background 的步驟併進每個 Example。"""
+    """把一份 Feature File 拆成 Example 清單:{feature, rule, name, tags, steps: [(type, text, table)], cells, outline}。
+    table 是步驟底下 Data Table 的列(沒有時為 None);outline 是 Examples 表「欄名 → 各列的值」;Background 的步驟併進每個 Example。"""
     examples: list[dict] = []
     tags: list[str] = []
     rule = None
@@ -119,6 +125,9 @@ def parse_feature(text: str, path: str) -> list[dict]:
     target = None  # "feature_bg" | "rule_bg" | dict(example)
     last_type = "Given"
     in_doc = None
+    last_step = None
+    examples_header: list[str] | None = None
+    in_examples = False
     for raw in text.splitlines():
         line = raw.strip()
         if in_doc:
@@ -152,24 +161,34 @@ def parse_feature(text: str, path: str) -> list[dict]:
             last_type, tags = "Given", []
             continue
         if kind == "scenario":
-            target = {"feature": path, "rule": rule, "name": title, "tags": tags, "steps": list(feature_bg) + list(rule_bg), "cells": []}
+            target = {"feature": path, "rule": rule, "name": title, "tags": tags, "steps": list(feature_bg) + list(rule_bg), "cells": [], "outline": {}}
             examples.append(target)
-            last_type, tags = "Given", []
+            last_type, tags, last_step, in_examples = "Given", [], None, False
             continue
         if kind == "examples":
             if isinstance(target, dict):
                 target["tags"] = target["tags"] + tags
-            tags = []
+            tags, in_examples, examples_header, last_step = [], True, None, None
             continue
         if line.startswith("|"):
+            row = cells(line)
             if isinstance(target, dict):
-                target["cells"] += [c for c in cells(line) if c]
+                target["cells"] += [c for c in row if c]
+            if in_examples and isinstance(target, dict):
+                if examples_header is None:
+                    examples_header = row
+                else:
+                    for name, value in zip(examples_header, row):
+                        target["outline"].setdefault(name, []).append(value)
+            elif last_step is not None:
+                last_step[2].append(row)
             continue
         for word, step_type in STEP_WORDS.items():
             if line.startswith(word) and (not word.isascii() or line[len(word):len(word) + 1] == " "):
                 rest = line[len(word):].strip()
                 last_type = step_type or last_type
-                step = (last_type, rest)
+                step = (last_type, rest, [])
+                last_step = step
                 if target == "feature_bg":
                     feature_bg.append(step)
                 elif target == "rule_bg":
@@ -219,7 +238,10 @@ def parse_dsl(text: str) -> dict:
             cases = [c.strip().lstrip("@") for c in re.split(r"[、,]", row.get("用到它的案例", "")) if c.strip()]
             body = " ".join(v for k, v in row.items() if k != "用到它的案例")
             sentences.append({"type": step_type, "text": sentence, "cases": cases, "body": body,
-                              "semantics": row.get("測試撰寫語意", ""), "regex": sentence_regex(sentence)})
+                              "semantics": row.get("測試撰寫語意", ""), "regex": sentence_regex(sentence),
+                              "capture": sentence_capture(sentence),
+                              "enum_params": dict(ENUM_PARAM.findall(row.get("Gherkin 參數", ""))),
+                              "enum_columns": dict(ENUM_PARAM.findall(row.get("Data Table", "")))})
 
     def table(name: str) -> dict:
         return sections.get(name, {"intro": [], "rows": [], "header": None})
@@ -234,7 +256,25 @@ def sentence_regex(sentence: str) -> re.Pattern:
     return re.compile(rf"^{out}$")
 
 
-def step_sentences(dsl: dict, step: tuple[str, str]) -> list[dict]:
+ENUM_PARAM = re.compile(r"`([^`]+)`(?:\([^)]*\))?:列舉\(([^)]+)\)")
+
+
+def sentence_capture(sentence: str) -> tuple[re.Pattern, dict[str, str]]:
+    """和 sentence_regex 相同,但每個參數各是一個群組;回傳 (regex, 群組名 → 參數名)。"""
+    parts = re.split(r'("\{[^}]*\}"|\{[^}]*\})', sentence)
+    names: dict[str, str] = {}
+    out = []
+    for p in parts:
+        if p.startswith('"{') or p.startswith("{"):
+            group = f"p{len(names)}"
+            names[group] = p.strip('"')[1:-1]
+            out.append(f'"(?P<{group}>[^"]*)"' if p.startswith('"') else f"(?P<{group}>.+?)")
+        else:
+            out.append(re.escape(p))
+    return re.compile(rf"^{''.join(out)}$"), names
+
+
+def step_sentences(dsl: dict, step: tuple) -> list[dict]:
     return [s for s in dsl["sentences"] if s["type"] == step[0] and s["regex"].match(step[1])]
 
 
@@ -350,7 +390,7 @@ def trace_dsl(project: Project, endpoint_key: str, element: str, hits: Hits, not
         for sentence, via, kind in sentences_mentioning(dsl, value, hop=False):
             hit_sentence(hits, endpoint, sentence, via, kind, notes=notes)
         for ex in endpoint["examples"]:
-            if any(f'"{value}"' in text for _, text in ex["steps"]):
+            if any(f'"{value}"' in st[1] for st in ex["steps"]):
                 hits.add(ex, f"步驟裡有 \"{value}\"", KIND_DEF)
             elif value in ex["cells"]:
                 hits.add(ex, f"Data Table 或 Examples 表的格子是 {value}", KIND_DEF)
@@ -439,29 +479,57 @@ def trace_interface(project: Project, truth_file: str, element: str, hits: Hits,
     return None
 
 
+def rule_titles_of(element: str) -> tuple[str, str] | None:
+    """`Rule「新標題」(原「舊標題」)` → (新標題, 舊標題);沒改標題時兩個相同;不是 Rule 的元素回傳 None。標題裡可以有「」。"""
+    if not element.startswith("Rule「"):
+        return None
+    body = element[len("Rule「"):]
+    if "」(原「" in body and body.endswith("」)"):
+        cut = body.rindex("」(原「")
+        return body[:cut], body[cut + len("」(原「"):-2]
+    return (body[:-1], body[:-1]) if body.endswith("」") else None
+
+
+def load_rule(project: Project, truth_file: str, element: str, base_first: bool, notes: list[str]) -> tuple[list[dict], str | None] | str:
+    """讀出元素指到的 Rule 底下的 Example(整個檔時是全部),回傳 (Example 清單, 標題);找不到時回傳說明。
+    base_first:先讀分支起點那一版(用舊標題),找不到再讀工作目錄(用新標題);否則反過來。"""
+    titles = (None, None) if element == WHOLE_FILE else rule_titles_of(element)
+    if titles is None:
+        return f"看不懂 Feature File 的元素「{element}」;寫 Rule「標題」、Rule「新標題」(原「舊標題」)或 {WHOLE_FILE}"
+    new, old = titles
+    path = project.truth / truth_file
+
+    def from_tree() -> list[dict]:
+        found = parse_feature(path.read_text(encoding="utf-8"), truth_file) if path.is_file() else []
+        return [ex for ex in found if new is None or ex["rule"] == new]
+
+    def from_base() -> list[dict]:
+        text = project.base_text(truth_file)
+        found = parse_feature(text, truth_file) if text else []
+        return [ex for ex in found if old is None or ex["rule"] == old]
+
+    order = [("分支起點那一版", from_base), ("工作目錄", from_tree)]
+    if not base_first:
+        order.reverse()
+    for i, (label, load) in enumerate(order):
+        examples = load()
+        if examples:
+            if i == 1:
+                notes.append(f"{order[0][0]}找不到這條 Rule,改讀{label}的步驟")
+            return examples, new
+    where = "工作目錄與分支起點" if project.base else "工作目錄(spec.md 沒有分支起點,無法讀舊版)"
+    return f"{where}都找不到 {truth_file} 的 {element}"
+
+
 def trace_rule_delete(project: Project, truth_file: str, element: str, shared: list[dict], notes: list[str]) -> str | None:
     endpoint_key = "/".join(truth_file.split("/")[:2])
     endpoint = project.endpoints.get(endpoint_key)
     if endpoint is None:
         return f"specs/truth/{endpoint_key}/dsl.md 不存在,無法對句型"
-    m = re.fullmatch(r"Rule「(.*)」", element)
-    if element != WHOLE_FILE and not m:
-        return f"看不懂 Feature File 的元素「{element}」;寫 Rule「標題」或 {WHOLE_FILE}"
-    title = m.group(1) if m else None
-    path = project.truth / truth_file
-
-    def pick(examples: list[dict]) -> list[dict]:
-        return [ex for ex in examples if title is None or ex["rule"] == title]
-
-    deleted = pick(parse_feature(path.read_text(encoding="utf-8"), truth_file)) if path.is_file() else []
-    if not deleted:
-        old = project.base_text(truth_file)
-        deleted = pick(parse_feature(old, truth_file)) if old else []
-        if deleted:
-            notes.append("被刪的 Rule 在工作目錄已不存在,改讀分支起點那一版的步驟")
-    if not deleted:
-        where = "工作目錄與分支起點" if project.base else "工作目錄(spec.md 沒有分支起點,無法讀舊版)"
-        return f"{where}都找不到 {truth_file} 的 {element}"
+    loaded = load_rule(project, truth_file, element, base_first=False, notes=notes)
+    if isinstance(loaded, str):
+        return loaded
+    deleted, title = loaded
 
     def is_deleted(ex: dict) -> bool:
         return ex["feature"] == truth_file and (title is None or ex["rule"] == title)
@@ -477,6 +545,84 @@ def trace_rule_delete(project: Project, truth_file: str, element: str, shared: l
     for sentence in used.values():
         users = {(ex["feature"], ex["rule"]): None for ex, _ in sentence_examples(endpoint, sentence) if not is_deleted(ex)}
         shared.append({"sentence": sentence["text"], "used_by": [{"feature": f, "rule": r} for f, r in sorted(users, key=lambda k: (k[0], k[1] or ""))]})
+    return None
+
+
+DEP_ORDER = {"句型": 0, "列舉值": 1, "共用定義": 2, "情境結束檢查": 3}
+
+
+def trace_dependencies(project: Project, truth_file: str, element: str, depends: list[dict], notes: list[str]) -> str | None:
+    """反方向追蹤:被 MODIFY、DELETE 的 Rule 依賴 dsl.md 的哪些定義(讀分支起點那一版,也就是改之前的 Rule)。
+    步驟對到的句型、步驟裡出現的列舉值(依句型參數或 Data Table 欄標的列舉型別;Scenario Outline 取 Examples 表的值)、
+    這些句型的整列直接提到的共用定義、以雙引號或「」寫出的列舉值、提到的情境結束檢查編號,以及寫明一律執行的情境結束檢查。"""
+    endpoint_key = "/".join(truth_file.split("/")[:2])
+    endpoint = project.endpoints.get(endpoint_key)
+    if endpoint is None:
+        return f"specs/truth/{endpoint_key}/dsl.md 不存在,無法對句型"
+    loaded = load_rule(project, truth_file, element, base_first=True, notes=notes)
+    if isinstance(loaded, str):
+        return loaded
+    examples, _ = loaded
+    dsl = endpoint["dsl"]
+    dsl_path = f"{endpoint_key}/dsl.md"
+    enums = {(r.get("參數", ""), r.get("值", "")) for r in dsl["enums"]}
+    found: dict[str, dict] = {}
+
+    def add(kind: str, name: str, via: str) -> None:
+        dep = found.setdefault(name, {"kind": kind, "dsl": dsl_path, "name": name, "via": []})
+        if via not in dep["via"]:
+            dep["via"].append(via)
+
+    def add_enum(param: str, value: str, outline: dict, via: str) -> None:
+        values = outline.get(value[1:-1], []) if value.startswith("<") and value.endswith(">") else [value]
+        for v in values:
+            if (param, v) in enums:
+                add("列舉值", f"列舉值「{param}/{v}」", via)
+
+    used: dict[str, dict] = {}
+    unit = [s for s in dsl["sentences"] if UNIT_MARK in s["semantics"]]
+    non_unit = False
+    for ex in examples:
+        # 單元情境:有一個步驟對到語意寫「不用伺服器」的句型(和正向追蹤的判法相同)
+        non_unit = non_unit or not any(s in unit for st in ex["steps"] for s in step_sentences(dsl, st))
+        for step in ex["steps"]:
+            matched = step_sentences(dsl, step)
+            if not matched:
+                notes.append(f"步驟「{step[0]} {step[1]}」對不到 dsl.md 的任何句型")
+            for s in matched:
+                via = f"步驟「{step[0]} {step[1]}」"
+                add("句型", f"句型「{s['text']}」", via)
+                used[s["text"]] = s
+                regex, groups = s["capture"]
+                m = regex.match(step[1])
+                for group, param in groups.items():
+                    if m and param in s["enum_params"]:
+                        add_enum(s["enum_params"][param], m.group(group), ex["outline"], f"{via}的參數 {param}")
+                if step[2] and s["enum_columns"]:
+                    header = step[2][0]
+                    for row in step[2][1:]:
+                        for col, value in zip(header, row):
+                            if col in s["enum_columns"] and value:
+                                add_enum(s["enum_columns"][col], value, ex["outline"], f"{via}的 Data Table 欄 {col}")
+    for s in used.values():
+        via = f"句型 `{s['text']}` 的定義提到"
+        for d in dsl["definitions"]:
+            name = d.get("詞", "")
+            if name and mentions(s["body"], name):
+                add("共用定義", f"共用定義「{name}」", f"{via}「{name}」")
+        for param, value in enums:
+            if f'"{value}"' in s["body"] or f"「{value}」" in s["body"]:
+                add("列舉值", f"列舉值「{param}/{value}」", f"{via} \"{value}\"")
+        for row in dsl["checks"]["rows"]:
+            number = row.get("#", "")
+            if number and mentions(s["body"], number):
+                add("情境結束檢查", f"情境結束檢查「{number}」", f"{via} {number}")
+    if non_unit and any("一律執行" in line for line in dsl["checks"]["intro"]):
+        for row in dsl["checks"]["rows"]:
+            if row.get("#"):
+                add("情境結束檢查", f"情境結束檢查「{row['#']}」", "情境結束檢查寫明每個非單元情境一律執行")
+    for dep in sorted(found.values(), key=lambda d: (DEP_ORDER[d["kind"]], d["name"])):
+        depends.append({**dep, "via": ";".join(dep["via"])})
     return None
 
 
@@ -523,23 +669,25 @@ def parse_element(raw: str) -> tuple[str, str, str | None]:
     return parts[0].strip().strip("`"), parts[1].strip(), None
 
 
-def trace(project: Project, truth_file: str, element: str, action: str | None) -> tuple[Hits, list[dict], str | None, list[str]]:
-    hits, shared, notes = Hits(), [], []
+def trace(project: Project, truth_file: str, element: str, action: str | None) -> tuple[Hits, list[dict], list[dict], str | None, list[str]]:
+    hits, shared, depends, notes = Hits(), [], [], []
     if action == "ADD":
-        return hits, shared, None, ["新增的元素沒有既有的使用者,不追蹤"]
+        return hits, shared, depends, None, ["新增的元素沒有既有的使用者,不追蹤"]
     if truth_file.startswith("features/") and truth_file.endswith("/dsl.md"):
         unresolved = trace_dsl(project, truth_file.rsplit("/", 1)[0], element, hits, notes)
     elif truth_file.startswith("features/") and truth_file.endswith(".feature"):
+        unresolved = None
+        if action in ("MODIFY", "DELETE"):
+            unresolved = trace_dependencies(project, truth_file, element, depends, notes)
         if action == "DELETE":
-            unresolved = trace_rule_delete(project, truth_file, element, shared, notes)
+            unresolved = trace_rule_delete(project, truth_file, element, shared, notes) or unresolved
         else:
-            unresolved = None
             notes.append("Feature File 的 Rule 只有 DELETE 才追蹤共用句型;MODIFY、ADD 不影響其他 Rule" + ("(--element 要查刪除的影響時在最後加 |DELETE)" if action is None else ""))
     elif truth_file.startswith(("contracts/", "data/")) or truth_file == "techstack.md":
         unresolved = trace_interface(project, truth_file, element, hits, notes)
     else:
         unresolved = f"不支援的 Truth 檔 {truth_file};支援 features/<端點>/dsl.md、features/<端點>/*.feature、contracts/*、data/*、techstack.md"
-    return hits, shared, unresolved, list(dict.fromkeys(notes))
+    return hits, shared, depends, unresolved, list(dict.fromkeys(notes))
 
 
 def main() -> int:
@@ -583,13 +731,13 @@ def main() -> int:
     project = Project(args.repo, base)
     results = []
     for truth_file, element, action in targets:
-        hits, shared, unresolved, notes = trace(project, truth_file, element, action)
+        hits, shared, depends, unresolved, notes = trace(project, truth_file, element, action)
         out = []
         for hit in hits.items.values():
             scope, reason, ch = judge_scope(project, hit, ch_targets, registered)
             out.append({**hit, "via": ";".join(hit["via"]), "scope": scope, "scope_reason": reason, "ch": ch})
         out.sort(key=lambda h: (h["kind"] != KIND_DEF, h["scope"] != OUT_SCOPE, h["feature"], h["rule"] or ""))
-        results.append({"truth_file": truth_file, "element": element, "action": action, "hits": out, "shared_sentences": shared, "unresolved": unresolved, "notes": notes})
+        results.append({"truth_file": truth_file, "element": element, "action": action, "hits": out, "shared_sentences": shared, "depends_on": depends, "unresolved": unresolved, "notes": notes})
 
     hits_all = [h for r in results for h in r["hits"]]
     summary = {"elements": len(results), "hits": len(hits_all),
@@ -598,6 +746,7 @@ def main() -> int:
                "out_of_scope": sum(1 for h in hits_all if h["kind"] == KIND_DEF and h["scope"] == OUT_SCOPE),
                "in_scope": sum(1 for h in hits_all if h["kind"] == KIND_DEF and h["scope"] == IN_SCOPE),
                "shared_sentences": sum(len(r["shared_sentences"]) for r in results),
+               "depends_on": sum(len(r["depends_on"]) for r in results),
                "unresolved": sum(1 for r in results if r["unresolved"])}
     listed = {row["path"] for row in registered}
     by_file: dict[tuple, dict] = {}
@@ -620,7 +769,7 @@ def main() -> int:
     report = {"plan": args.plan.as_posix(), "repo": args.repo.as_posix(), "base": base, "mode": "from-changes" if args.from_changes else "element",
               "notes": general_notes, "elements": results, "summary": summary}
     print(f"{summary['elements']} 個元素,命中 {summary['hits']} 條 Rule(定義改變 {summary['definition_changed']}、可能波及 {summary['possible']}),"
-          f"定義改變中超出 {summary['out_of_scope']} 條,共用句型 {summary['shared_sentences']} 個,找不到 {summary['unresolved']} 個", file=sys.stderr)
+          f"定義改變中超出 {summary['out_of_scope']} 條,共用句型 {summary['shared_sentences']} 個,依賴定義 {summary['depends_on']} 項,找不到 {summary['unresolved']} 個", file=sys.stderr)
     json.dump(report, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     return 0
