@@ -19,12 +19,12 @@
   - ⚙:這個檔要做出來或測到的介面元素,至少照 dsl.md「介面來源」表正式欄的規格錨點寫;Truth 的檔寫成從專案根目錄起的路徑(`specs/truth/contracts/…`、`specs/truth/data/…`),這次 Plan 的原型寫成相對於 Plan 的路徑(`ui/…`);`truth-changes.md` 在契約與資料檔登記的每一列,都要出現在某個 phase 的 ⚙
   - 📎:要對照的依據,取自 Feature File 帶這次 plan 編號的 tag(`@<plan 編號>-FR-`、`-NFR-`、`-SC-`,寫的時候去掉前綴)、`truth-changes.md` 在這個檔每一列依據的 CH,以及 `research.md` § R、`plan.md` § Q;清單改到這個端點 dsl.md 的既有定義時,寫 `specs/truth/features/<端點>/dsl.md` § 清單的元素
 - **此刻應綠範圍**:〈端點〉表這個 Endpoint 的「回歸」,扣掉這次同一個 Endpoint 還有任務沒勾的其他 phase 的 Feature File(Truth 在規劃時就改好了,那些檔這次的 Example 要等它的 phase 做完才會綠),加上這個 phase 的 Feature File;清單由 `/implement` 依勾選狀態算出
-- **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠(整個檔,既有的 Scenario 不能被改壞);🔵 與 🗑 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
+- **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠(整個檔,既有的 Scenario 不能被改壞),〈影響〉表去處是這個 phase、類別是「跟著改實作」的被波及檔也全綠;🔵 與 🗑 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
 - **任務**:`[ID] [步驟] Description`,編號從 T001 起連號
   - 🔴 `/bdd Red`:寫出 Step Definition 檔;對這次範圍裡每個還沒做的 Scenario 依序呼叫 `/bdd Red`,直到每個 Scenario 都有紅燈證據(Scenario 的 Given 要靠同一個檔前面的 Scenario 🟢 之後才成立時,`/implement` 會把 🔴 與 🟢 交錯著做,兩個任務照樣各勾各的);既有的檔寫出這次範圍的 `@案例ID`,dsl.md 改到既有定義時寫出要跟著改的既有 Step Definition 檔;已經被既有程式或同一個 Endpoint 前面的 phase 做到的 Scenario,列出 `@案例ID` 與做到它的位置,寫成對照組
-  - 🟢 `/bdd Green`:寫出要改的實作檔;對這次範圍的每個 Scenario 依序呼叫 `/bdd Green`,只寫剛好讓它通過的程式碼,直到 Runner 全綠
+  - 🟢 `/bdd Green`:寫出要改的實作檔;對這次範圍的每個 Scenario 依序呼叫 `/bdd Green`,只寫剛好讓它通過的程式碼,直到 Runner 與〈影響〉表指到這個 phase 的被波及檔全綠;有被波及檔時寫出它們的路徑
   - 🔵 `/bdd Refactor`:呼叫一次 `/bdd Refactor`,在此刻應綠範圍全綠下整理重構清單,每改一小步執行此刻應綠範圍,變紅就撤回那一步;任務裡只寫重構的範圍
-  - 🗑 移除:清單在這個檔有 DELETE 時排在這個 phase 的最後;寫出要刪的 Step Definition 檔與不再需要的實作檔,刪之前搜過還在的 Feature File 有沒有用到同一個句型,還有人用的寫出誰在用、留著不刪;每刪一步執行此刻應綠範圍,變紅就撤回那一步
+  - 🗑 移除:清單在這個檔有 DELETE 時排在這個 phase 的最後;寫出要刪的 Step Definition 檔與不再需要的實作檔,還有人用的句型取自 `find_truth_impact.py` 的 `shared_sentences`,寫出誰在用、留著不刪;每刪一步執行此刻應綠範圍,變紅就撤回那一步
   - 🔵 NFR 重構:所有 Feature File 都綠之後,為了補上某條 NFR 的缺口重構既有程式;📎 指到那條 NFR,寫出要改的檔,以及重構完由哪個 Scenario 證明缺口補上了
   - 📏 量測:照 spec.md 的 SC、NFR 自動量測(腳本或瀏覽器自動化),記下數字與門檻比較;🧪 指到它量的 SC、NFR
   - 需要人工判定的事不排任務,免得開發流程卡在等人:`@人工` 案例由「資料夾 Runner」的指令排除,和只能人工量的 SC、NFR 一起由 `/implement` 的完成報告列為待人工驗證
@@ -41,6 +41,15 @@
 |---|---|---|---|
 | {{E 編號與端點名稱,照 plan.md 端點盤點}} | `{{specs/truth/features/ 底下的端點資料夾}}/` | `{{只跑這個端點資料夾的指令,帶 --tags "not @人工",以 specs/truth/features/端點資料夾 結尾}}` | `{{這個端點回歸測試的指令,跑 specs/truth/features/端點資料夾 的全部 Feature File,不排除 @人工}}`({{這個指令涵蓋的範圍}}) |
 | 跨端點 | `acceptance/` | `{{以 acceptance 專用的設定只跑這次 Plan 的 acceptance 資料夾的指令,帶 --tags "not @人工",以 Plan 資料夾/features/acceptance 結尾}}` | 無({{acceptance 不進回歸的說明}}) |
+
+
+## 影響
+
+| 被波及的 Feature File | 來自哪一列變更 | 類別 | 意思會變的 Rule | 去處 |
+|---|---|---|---|---|
+| `features/{{端點資料夾}}/{{find_truth_impact 的 by_file 列出、不在變更清單裡的 Feature 檔名}}.feature` | `{{造成它的那一列變更的 Truth 檔,相對於 specs/truth}}` § {{那一列變更的元素原文}} | {{跟著改實作、意思會變,或 不受影響:理由}} | {{意思會變時寫出期望結果不再成立的 Rule「標題」,用、分隔;其他類別寫 —}} | {{跟著改實作寫 Phase 序號、意思會變寫 plan.md 的 Q 題號、不受影響寫 —}} |
+
+可能波及:{{possible_files 的個數}} 個檔({{possible_files 的每個 Feature File 路徑,用反引號包住、用、分隔}}),不逐列判讀
 
 ---
 
@@ -94,7 +103,7 @@
 - 📎 `spec.md` § {{這次範圍的 tag 的 FR、NFR、SC 編號(去掉前綴)與清單在這個檔依據的 CH,多個用、分隔}};`specs/truth/features/{{端點資料夾}}/dsl.md` § {{清單在這個端點 dsl.md 登記的 MODIFY、DELETE 元素原文,這個 phase 第一個用到它才寫,沒有就刪掉這個引用}}
 
 - [ ] T{{三位數任務編號}} 🔴 /bdd Red:在 `{{Step Definition 檔的路徑,多個用、分隔}}` 寫這個檔這次範圍的 Step Definition(`{{這次範圍的案例 ID,帶 plan 編號的前綴,多個用、分隔}}`),每個 Scenario 都有紅燈證據;{{dsl.md 改到的定義}}改了,`{{照舊定義寫、要跟著改的既有 Step Definition 檔,多個用、分隔}}` 裡{{哪些步驟}}跟著改
-- [ ] T{{下一個任務編號}} 🟢 /bdd Green:在 `{{實作檔的路徑,多個用、分隔}}` 讓這個檔全綠
+- [ ] T{{下一個任務編號}} 🟢 /bdd Green:在 `{{實作檔的路徑,多個用、分隔}}` 讓這個檔全綠,直到 phase 的 Runner 與被波及的 `specs/truth/features/{{端點資料夾}}/{{〈影響〉表去處是這個 phase、類別是跟著改實作的 Feature 檔名,多個用、分隔}}.feature` 全綠
 - [ ] T{{下一個任務編號}} 🔵 /bdd Refactor:範圍限 `{{重構限定的程式碼目錄,多個用、分隔}}`
 
 ---
@@ -106,7 +115,7 @@
 - **Runner**:`{{〈端點〉表「資料夾 Runner」的指令,路徑換成這個檔;整個檔被刪掉時刪掉這一行}}`
 - 📎 `spec.md` § {{清單在這個檔依據的 CH,多個用、分隔}}
 
-- [ ] T{{三位數任務編號}} 🗑 移除:刪掉 `{{要刪的 Step Definition 檔或實作檔的路徑,多個用、分隔}}` 裡{{只有被刪的 Rule 用到的 Step Definition 與不再需要的實作}};{{被刪的 Rule 用到的句型還有哪個 Feature File 在用、哪個 Step Definition 因此留著,都沒有人用就寫搜過哪個資料夾}}
+- [ ] T{{三位數任務編號}} 🗑 移除:刪掉 `{{要刪的 Step Definition 檔或實作檔的路徑,多個用、分隔}}` 裡{{只有被刪的 Rule 用到的 Step Definition 與不再需要的實作}};{{shared_sentences 列出的句型還有哪個 Feature File 在用、哪個 Step Definition 因此留著,shared_sentences 是空的就寫沒有其他 Rule 在用}}
 
 ---
 

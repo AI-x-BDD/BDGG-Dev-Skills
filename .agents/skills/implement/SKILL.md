@@ -16,7 +16,7 @@ description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時
 8. Write 把使用者的決定**寫回 plan.md 的待決問題**。
 
 ## Phase 2: 做完一個時段
-1. Delegate 執行 `uv run scripts/plan_scope.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope <範圍>` **取得這個時段的 phase 與此刻應綠範圍**:`ready` 是這個時段,`green_scope` 是每個 phase 的此刻應綠範圍。
+1. Delegate 執行 `uv run scripts/plan_scope.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope <範圍>` **取得這個時段的 phase 與此刻應綠範圍**:`ready` 是這個時段,`green_scope` 是每個 phase 的此刻應綠範圍,`affected` 是 🟢 要和 Runner 一起全綠的被波及檔。
 2. Read **這個時段的任務依據**:每個 phase 標題的 Feature File、phase 層 ⚙ 指到的規格元素與 📎 指到的段落。
 3. Delegate 執行 `uv run scripts/check_features.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope <這個時段的 phase,例如 Phase 4, Phase 6>` **取得要做的 Scenario 清單**:每個檔的 `scenarios`,只列這次迭代的;若這個時段只有主 agent 做的 phase → 跳至 Phase 2 Step 9。
 4. Delegate 依 `rules/worktree-規範.md`、骨架 `templates/端點指示.md` 與範例 `templates/端點指示.example.md` 把這個時段 Endpoint 是 E<序號> 的每個 phase 交給一個 subagent **在各自的 worktree 平行實作**。

@@ -1,0 +1,148 @@
+"""shared/scripts/check_tasks.py 的「影響」檢查:find_truth_impact 在變更清單外的命中都要在 tasks.md〈影響〉表有一列、去處對得上。
+
+fixture 是暫存目錄裡的最小 Plan / Truth:tasks.md 直接用 tasks skill 的 templates/tasks.example.md(002-in-game-chat),
+truth-changes.md 只登記 `features/backend/訊息內容限制.feature`;--impact 是手寫的 find_truth_impact --from-changes 輸出,
+summary.by_file 和範例〈影響〉表的一列相同,另加一列落在清單裡的檔(不進表);possible_files 一個檔,對上範例的摘要行。
+只看「影響」這一項的結果,其他項目不在這裡測。
+涵蓋:範例原樣 → 過;拿掉一列(對照組)→ 不過;沒給 --impact → 未檢查;🟢 沒寫被波及的檔、多出 by_file 以外的列 → 不過;
+不受影響沒理由 → 不過、有理由 → 過;意思會變沒寫 Rule 或 Q 在 plan.md 找不到 → 不過、都有 → 過;
+摘要行缺少或檔數和 possible_files 不同 → 不過;by_file 是空的時寫「沒有」→ 過,有列卻寫「沒有」→ 不過;沒有 by_file 的舊輸出 → exit 2。
+用法:uv run --with pyyaml --with 'pydbml>=1.1,<2' --with 'gherkin-official>=43.0.0,<44' python -m unittest ci.test_check_tasks_impact
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+# CHECK_TASKS 環境變數可以指到別的版本,拿改壞的腳本當對照組
+SCRIPT = Path(os.environ.get("CHECK_TASKS", ROOT / "shared" / "scripts" / "check_tasks.py"))
+EXAMPLE = ROOT / ".agents" / "skills" / "tasks" / "templates" / "tasks.example.md"
+
+SPEC = "# 規格\n\n### 使用者故事 1\n\n- **FR-002** 訊息內容限制\n- **NFR-003** 純文字顯示\n- **CH-001** 範例\n"
+PLAN = "# Plan\n\n## 待決問題\n\n| 編號 | 提出的步驟 | 問題 | 擋住 | 決定 |\n|---|---|---|---|---|\n| Q1 | system-analysis | 範例 | — | 已決 |\n"
+CHANGES = ("| Truth 檔 | 元素 | 動作 | 登記者 | 依據 |\n|---|---|---|---|---|\n"
+           "| `features/backend/訊息內容限制.feature` | (整個檔) | ADD | dsl-refine | FR-002 |\n"
+           "| `features/backend/dsl.md` | 列舉值「原因」 | MODIFY | dsl-refine | FR-002 |\n")
+FEATURE = "# language: zh-TW\n功能: 訊息內容限制\n\n  @002-US1-BE-04\n  場景: 空白訊息\n    當 \"房主\" 傳訊息 \"\"\n"
+ROW_ENTER = "| `features/backend/進入房間.feature` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作 | — | Phase 3 |\n"
+SUMMARY = "可能波及:1 個檔(`features/backend/開始對局.feature`),不逐列判讀"
+GREEN = "讓這個檔全綠,直到 phase 的 Runner 與被波及的 `specs/truth/features/backend/進入房間.feature` 全綠"
+SOURCE = {"truth_file": "features/backend/dsl.md", "element": "列舉值「原因」"}
+
+
+def by_file(feature: str, rules: list[str]) -> dict:
+    return {"feature": feature, "source": SOURCE, "rules": rules, "scope": "超出"}
+
+
+def impact(rows: list[dict], possible: list[str]) -> dict:
+    return {"plan": "specs/plans/002-in-game-chat", "repo": ".", "base": None, "mode": "from-changes", "notes": [], "elements": [],
+            "summary": {"by_file": rows, "possible_files": possible}}
+
+
+EXAMPLE_ROWS = [
+    by_file("features/backend/進入房間.feature", ["房號不是 4 位數字時必須被拒絕"]),
+    by_file("features/backend/訊息內容限制.feature", ["訊息必須有內容"]),  # 在清單裡,由自己的 phase 跑,不進表
+]
+POSSIBLE = ["features/backend/開始對局.feature"]
+
+
+class ImpactCheckTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = tempfile.TemporaryDirectory()
+        self.repo = Path(self.dir.name)
+        self.plan = self.repo / "specs" / "plans" / "002-in-game-chat"
+        self.plan.mkdir(parents=True)
+        (self.plan / "spec.md").write_text(SPEC, encoding="utf-8")
+        (self.plan / "plan.md").write_text(PLAN, encoding="utf-8")
+        (self.plan / "truth-changes.md").write_text(CHANGES, encoding="utf-8")
+        truth = self.repo / "specs" / "truth" / "features" / "backend"
+        truth.mkdir(parents=True)
+        (truth / "訊息內容限制.feature").write_text(FEATURE, encoding="utf-8")
+        self.tasks = self.plan / "tasks.md"
+        self.example = EXAMPLE.read_text(encoding="utf-8")
+        self.impact = self.repo / "impact.json"
+
+    def tearDown(self) -> None:
+        self.dir.cleanup()
+
+    def run_check(self, tasks: str, rows: list[dict] | None = None, possible: list[str] | None = None, report: dict | None = None) -> tuple[int, dict]:
+        self.tasks.write_text(tasks, encoding="utf-8")
+        args = [sys.executable, str(SCRIPT), "--tasks", str(self.tasks), "--plan", str(self.plan), "--repo", str(self.repo)]
+        if rows is not None or report is not None:
+            data = report if report is not None else impact(rows, POSSIBLE if possible is None else possible)
+            self.impact.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            args += ["--impact", str(self.impact)]
+        done = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
+        try:
+            return done.returncode, json.loads(done.stdout)
+        except json.JSONDecodeError:
+            return done.returncode, {"stdout": done.stdout, "stderr": done.stderr}
+
+    def impact_check(self, tasks: str, rows: list[dict] | None = None, possible: list[str] | None = None) -> dict:
+        _, result = self.run_check(tasks, rows, possible)
+        return next(c for c in result.get("checks", []) if c["check"].startswith("〈影響〉表"))
+
+    def test_example_passes(self) -> None:
+        for text in (ROW_ENTER, SUMMARY, GREEN):
+            self.assertIn(text, self.example)
+        check = self.impact_check(self.example, EXAMPLE_ROWS)
+        self.assertEqual(check["result"], "過", check["evidence"])
+
+    def test_missing_row_fails(self) -> None:
+        check = self.impact_check(self.example.replace(ROW_ENTER, ""), EXAMPLE_ROWS)
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("進入房間.feature", check["evidence"])
+
+    def test_without_impact_is_unchecked(self) -> None:
+        self.assertEqual(self.impact_check(self.example)["result"], "未檢查")
+
+    def test_green_without_affected_file_fails(self) -> None:
+        check = self.impact_check(self.example.replace(GREEN, "讓這個檔全綠"), EXAMPLE_ROWS)
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("🟢", check["evidence"])
+
+    def test_extra_row_fails(self) -> None:
+        extra = "| `features/backend/開始對局.feature` | `features/backend/dsl.md` § 列舉值「原因」 | 不受影響:沒有用到「原因」 | — | — |\n"
+        self.assertEqual(self.impact_check(self.example.replace(ROW_ENTER, ROW_ENTER + extra), EXAMPLE_ROWS)["result"], "不過")
+
+    def test_unaffected_needs_reason(self) -> None:
+        row = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", "| 不受影響 | — | — |")
+        self.assertEqual(self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)["result"], "不過")
+        row = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", "| 不受影響:只斷言 `code`,這次只新增錯誤碼 | — | — |")
+        check = self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)
+        self.assertEqual(check["result"], "過", check["evidence"])
+
+    def test_meaning_change_needs_rule_and_question(self) -> None:
+        no_rule = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", "| 意思會變 | — | Q2 |")
+        changed = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", "| 意思會變 | Rule「房號不是 4 位數字時必須被拒絕」 | Q2 |")
+        (self.plan / "plan.md").write_text(PLAN + "| Q2 | tasks | `進入房間.feature` 意思會變,退回 specify 補 CH | Phase 3 | 待決 |\n", encoding="utf-8")
+        self.assertEqual(self.impact_check(self.example.replace(ROW_ENTER, no_rule), EXAMPLE_ROWS)["result"], "不過")
+        check = self.impact_check(self.example.replace(ROW_ENTER, changed), EXAMPLE_ROWS)
+        self.assertEqual(check["result"], "過", check["evidence"])
+        (self.plan / "plan.md").write_text(PLAN, encoding="utf-8")
+        self.assertEqual(self.impact_check(self.example.replace(ROW_ENTER, changed), EXAMPLE_ROWS)["result"], "不過")
+
+    def test_summary_line_counts_possible_files(self) -> None:
+        self.assertEqual(self.impact_check(self.example.replace(SUMMARY + "\n", ""), EXAMPLE_ROWS)["result"], "不過")
+        check = self.impact_check(self.example, EXAMPLE_ROWS, possible=POSSIBLE + ["features/backend/進入房間.feature"])
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("possible_files", check["evidence"])
+
+    def test_none_row(self) -> None:
+        tasks = self.example.replace(ROW_ENTER, "| 沒有 | — | — | — | — |\n")
+        check = self.impact_check(tasks, EXAMPLE_ROWS[1:])
+        self.assertEqual(check["result"], "過", check["evidence"])
+        self.assertEqual(self.impact_check(tasks, EXAMPLE_ROWS)["result"], "不過")
+
+    def test_old_report_exits_2(self) -> None:
+        code, _ = self.run_check(self.example, report={"mode": "from-changes", "elements": [], "summary": {"hits": 0}})
+        self.assertEqual(code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

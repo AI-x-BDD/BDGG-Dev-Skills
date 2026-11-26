@@ -19,12 +19,12 @@
   - ⚙:這個檔要做出來或測到的介面元素,至少照 dsl.md「介面來源」表正式欄的規格錨點寫;Truth 的檔寫成從專案根目錄起的路徑(`specs/truth/contracts/…`、`specs/truth/data/…`),這次 Plan 的原型寫成相對於 Plan 的路徑(`ui/…`);`truth-changes.md` 在契約與資料檔登記的每一列,都要出現在某個 phase 的 ⚙
   - 📎:要對照的依據,取自 Feature File 帶這次 plan 編號的 tag(`@<plan 編號>-FR-`、`-NFR-`、`-SC-`,寫的時候去掉前綴)、`truth-changes.md` 在這個檔每一列依據的 CH,以及 `research.md` § R、`plan.md` § Q;清單改到這個端點 dsl.md 的既有定義時,寫 `specs/truth/features/<端點>/dsl.md` § 清單的元素
 - **此刻應綠範圍**:〈端點〉表這個 Endpoint 的「回歸」,扣掉這次同一個 Endpoint 還有任務沒勾的其他 phase 的 Feature File(Truth 在規劃時就改好了,那些檔這次的 Example 要等它的 phase 做完才會綠),加上這個 phase 的 Feature File;清單由 `/implement` 依勾選狀態算出
-- **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠(整個檔,既有的 Scenario 不能被改壞);🔵 與 🗑 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
+- **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠(整個檔,既有的 Scenario 不能被改壞),〈影響〉表去處是這個 phase、類別是「跟著改實作」的被波及檔也全綠;🔵 與 🗑 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
 - **任務**:`[ID] [步驟] Description`,編號從 T001 起連號
   - 🔴 `/bdd Red`:寫出 Step Definition 檔;對這次範圍裡每個還沒做的 Scenario 依序呼叫 `/bdd Red`,直到每個 Scenario 都有紅燈證據(Scenario 的 Given 要靠同一個檔前面的 Scenario 🟢 之後才成立時,`/implement` 會把 🔴 與 🟢 交錯著做,兩個任務照樣各勾各的);既有的檔寫出這次範圍的 `@案例ID`,dsl.md 改到既有定義時寫出要跟著改的既有 Step Definition 檔;已經被既有程式或同一個 Endpoint 前面的 phase 做到的 Scenario,列出 `@案例ID` 與做到它的位置,寫成對照組
-  - 🟢 `/bdd Green`:寫出要改的實作檔;對這次範圍的每個 Scenario 依序呼叫 `/bdd Green`,只寫剛好讓它通過的程式碼,直到 Runner 全綠
+  - 🟢 `/bdd Green`:寫出要改的實作檔;對這次範圍的每個 Scenario 依序呼叫 `/bdd Green`,只寫剛好讓它通過的程式碼,直到 Runner 與〈影響〉表指到這個 phase 的被波及檔全綠;有被波及檔時寫出它們的路徑
   - 🔵 `/bdd Refactor`:呼叫一次 `/bdd Refactor`,在此刻應綠範圍全綠下整理重構清單,每改一小步執行此刻應綠範圍,變紅就撤回那一步;任務裡只寫重構的範圍
-  - 🗑 移除:清單在這個檔有 DELETE 時排在這個 phase 的最後;寫出要刪的 Step Definition 檔與不再需要的實作檔,刪之前搜過還在的 Feature File 有沒有用到同一個句型,還有人用的寫出誰在用、留著不刪;每刪一步執行此刻應綠範圍,變紅就撤回那一步
+  - 🗑 移除:清單在這個檔有 DELETE 時排在這個 phase 的最後;寫出要刪的 Step Definition 檔與不再需要的實作檔,還有人用的句型取自 `find_truth_impact.py` 的 `shared_sentences`,寫出誰在用、留著不刪;每刪一步執行此刻應綠範圍,變紅就撤回那一步
   - 🔵 NFR 重構:所有 Feature File 都綠之後,為了補上某條 NFR 的缺口重構既有程式;📎 指到那條 NFR,寫出要改的檔,以及重構完由哪個 Scenario 證明缺口補上了
   - 📏 量測:照 spec.md 的 SC、NFR 自動量測(腳本或瀏覽器自動化),記下數字與門檻比較;🧪 指到它量的 SC、NFR
   - 需要人工判定的事不排任務,免得開發流程卡在等人:`@人工` 案例由「資料夾 Runner」的指令排除,和只能人工量的 SC、NFR 一起由 `/implement` 的完成報告列為待人工驗證
@@ -42,6 +42,15 @@
 | E1 前端畫面與互動 | `frontend/` | `cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend` | `cd frontend && npx bddgen && npx playwright test`(Truth 前端的全部 Feature File) |
 | E2 後端 WebSocket 訊息協定 | `backend/` | `cd backend && uv run behave --tags="not @人工" ../specs/truth/features/backend` | `cd backend && uv run behave`(Truth 後端的全部 Feature File) |
 | 跨端點 | `acceptance/` | `cd frontend && npx bddgen -c playwright.acceptance.config.ts --tags "not @人工" && npx playwright test -c playwright.acceptance.config.ts specs/plans/002-in-game-chat/features/acceptance` | 無(各次迭代的 acceptance 只在那次迭代的 Acceptance Gate 跑,不進回歸) |
+
+
+## 影響
+
+| 被波及的 Feature File | 來自哪一列變更 | 類別 | 意思會變的 Rule | 去處 |
+|---|---|---|---|---|
+| `features/backend/進入房間.feature` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作 | — | Phase 3 |
+
+可能波及:1 個檔(`features/backend/開始對局.feature`),不逐列判讀
 
 ---
 
@@ -74,10 +83,10 @@
 - **Story**:US1(P1)
 - **Runner**:`cd backend && uv run behave --tags="not @人工" ../specs/truth/features/backend/訊息內容限制.feature`
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendError`、`components.schemas.Error`
-- 📎 `spec.md` § FR-002、NFR-003
+- 📎 `spec.md` § FR-002、NFR-003;`specs/truth/features/backend/dsl.md` § 列舉值「原因」
 
-- [ ] T005 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`、`backend/features/steps/聊天/_聊天_內容寫法.py` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
-- [ ] T006 🟢 /bdd Green:在 `src/room.ts`、`src/server.ts` 讓這個檔全綠
+- [ ] T005 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`、`backend/features/steps/聊天/_聊天_內容寫法.py` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據;列舉值「原因」多了「訊息不可空白」「訊息太長」,`backend/features/steps/共用/_共用_列舉.py` 的原因對照跟著加
+- [ ] T006 🟢 /bdd Green:在 `src/room.ts`、`src/server.ts` 讓這個檔全綠,直到 phase 的 Runner 與被波及的 `specs/truth/features/backend/進入房間.feature` 全綠
 - [ ] T007 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
 
 ---
@@ -184,7 +193,7 @@
 - **Runner**:`cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend/配對並開始對局`
 - 📎 `spec.md` § CH-002
 
-- [ ] T026 🗑 移除:刪掉 `frontend/src/steps/房間/進入房間.ts` 裡斷言房間畫面沒有聊天區的 Step Definition;句型「房間畫面只顯示房號與玩家」搜過 `specs/truth/features/frontend/` 沒有其他 Feature File 在用,`public/index.html` 沒有只為它存在的程式
+- [ ] T026 🗑 移除:刪掉 `frontend/src/steps/房間/進入房間.ts` 裡斷言房間畫面沒有聊天區的 Step Definition;句型「房間畫面只顯示房號與玩家」`shared_sentences` 沒有其他 Rule 在用,`public/index.html` 沒有只為它存在的程式
 
 ---
 

@@ -1,7 +1,7 @@
 """tasks.md 任務編號帶小寫字尾(T001a、T001b,homelab-rebuild R66)時,implement 與 tasks 的腳本要認得。
 
 apps/service-template 的 spec-tasks CI 已接受 `T[0-9]{3}[[:lower:]]?`;這裡確認 check_phase.py、check_tasks.py、
-plan_scope.py 和它一致。用法:python3 ci/test_task_ids.py(要裝 pyyaml);
+plan_scope.py 和它一致;另外確認 plan_scope.py 從〈影響〉表帶出 phase 的被波及檔 affected 與只跑那個檔的指令。用法:python3 ci/test_task_ids.py(要裝 pyyaml);
 SKILLS_ROOT 環境變數可以指到別的 .agents/skills 目錄,拿修改前的腳本當對照組。
 check_tasks.py 要 gherkin-official;本機用 `uv run --with pyyaml --with 'pydbml>=1.1,<2' --with 'gherkin-official>=43.0.0,<44' python ci/test_task_ids.py`。
 """
@@ -107,6 +107,39 @@ class TaskIdTest(unittest.TestCase):
         ids = [t["id"] for p in result["phases"] for t in p["tasks"]]
         self.assertEqual(ids, ["T001a", "T001b", "T002"])
         self.assertEqual(result["extended"], ["T001b", "T002"])
+
+    def test_scope_lists_affected_files(self) -> None:
+        text = (
+            "# Tasks\n\n## 端點\n\n| Endpoint | `features/` 資料夾 | 資料夾 Runner(排除 `@人工`) | 回歸(不排除 `@人工`) |\n|---|---|---|---|\n"
+            "| E1 前端畫面與互動 | `frontend/` | `cd frontend && npx bddgen --tags \"not @人工\" && npx playwright test specs/truth/features/frontend` | `cd frontend && npx playwright test` |\n"
+            "| E2 後端 | `backend/` | `cd backend && uv run behave --tags=\"not @人工\" ../specs/truth/features/backend` | `cd backend && uv run behave` |\n\n"
+            "## 影響\n\n| 被波及的 Feature File | 來自哪一列變更 | 類別 | 意思會變的 Rule | 去處 |\n|---|---|---|---|---|\n"
+            "| `features/backend/進入房間.feature` | `contracts/x.yaml` § `E` | 跟著改實作 | — | Phase 1 |\n"
+            "| `features/backend/進入房間.feature` | `features/backend/dsl.md` § 共用定義「甲」 | 跟著改實作 | — | Phase 1 |\n"
+            "| `features/frontend/對手離開.feature` | `contracts/x.yaml` § `E` | 跟著改實作 | — | Phase 1 |\n"
+            "| `features/backend/開始對局.feature` | `contracts/x.yaml` § `E` | 不受影響:沒用到 | — | — |\n"
+            "| `features/backend/判定勝負.feature` | `contracts/x.yaml` § `E` | 意思會變 | Rule「丁」 | Q1 |\n"
+            "| `features/frontend/聊天區.feature` | `contracts/x.yaml` § `E` | 跟著改實作 | — | Phase 2 |\n\n"
+            "可能波及:0 個檔,不逐列判讀\n\n"
+            "## Phase 1: `features/backend/範例.feature`\n\n- **Endpoint**:E2 後端\n"
+            "- **Runner**:`cd backend && uv run behave --tags=\"not @人工\" ../specs/truth/features/backend/範例.feature`\n\n"
+            "- [ ] T001 🔴 /bdd Red:在 `backend/features/steps/範例.py` 寫\n- [ ] T002 🟢 /bdd Green:在 `src/a.ts` 讓這個檔全綠\n"
+            "- [ ] T003 🔵 /bdd Refactor:範圍限 `src/`\n\n"
+            "## Phase 2: `features/frontend/範例.feature`\n\n- **Endpoint**:E1 前端畫面與互動\n"
+            "- **Runner**:`cd frontend && npx bddgen --tags \"not @人工\" && npx playwright test specs/truth/features/frontend/範例`\n\n"
+            "- [ ] T004 🔴 /bdd Red:在 `frontend/src/steps/範例.ts` 寫\n"
+        )
+        self.tasks.write_text(text, encoding="utf-8")
+        code, result = run(PLAN_SCOPE, "--tasks", str(self.tasks), "--plan", str(self.package / "plan.md"), "--repo", str(self.repo))
+        self.assertEqual(code, 0, result)
+        affected = {p["number"]: p["affected"] for p in result["phases"]}
+        self.assertEqual(affected[1], [
+            {"feature_file": "features/backend/進入房間.feature", "sources": ["`contracts/x.yaml` § `E`", "`features/backend/dsl.md` § 共用定義「甲」"],
+             "command": 'cd backend && uv run behave --tags="not @人工" ../specs/truth/features/backend/進入房間.feature'},
+            {"feature_file": "features/frontend/對手離開.feature", "sources": ["`contracts/x.yaml` § `E`"],
+             "command": 'cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend/對手離開'},
+        ])
+        self.assertEqual([a["feature_file"] for a in affected[2]], ["features/frontend/聊天區.feature"])
 
 
 if __name__ == "__main__":

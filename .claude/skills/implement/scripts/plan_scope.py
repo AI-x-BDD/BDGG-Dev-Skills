@@ -19,6 +19,10 @@ phase 欄位:Feature File phase 底下的 `- **Endpoint**:`、`- **依賴**:`、
           Feature File 在 specs/truth/features/<端點>/ 時,回歸指令只跑資料夾裡「tasks.md 沒有排 phase 的檔」(regression_files):
           指令裡寫了那個資料夾就換成這些檔,沒寫(靠 runner 設定檔找檔)就照第三欄寫資料夾的寫法把這些檔接在指令最後;
           這次要新增或修改的檔在它的 phase 做完之前本來就是紅的,不算進回歸
+被波及檔 affected:tasks.md `## 影響` 表(一列是一個被波及的 Feature File × 一列來源變更)裡去處是這個 phase(`Phase N`)、
+          類別是「跟著改實作」的 Feature File,每個檔一筆 {feature_file, sources, command},sources 是「來自哪一列變更」欄的原文;command 照 green_scope 的寫法,把〈端點〉表那個檔所在資料夾的「資料夾 Runner」裡的資料夾
+          換成這個檔(同一個 Endpoint 的 Runner 不寫 .feature 時也不寫);🟢 要這個 phase 的 Runner 與每個 command 都全綠才算做完。
+          找不到資料夾 Runner 時 command 是 null,stderr 提醒
 Feature File 的位置:phase 標題的路徑依序當成相對於 --repo、<--repo>/specs/truth、Plan 資料夾(--plan)來找,先找到的算;
           整個檔被刪掉的 phase(只有 🗑 移除任務、沒有 Runner)找不到檔是正常的,它的端點資料夾照標題的路徑推出來
 任務步驟 step:🔴 red、🟢 green、🔵 refactor、🔵 NFR 重構 nfr-refactor、📏 measure、🗑 移除 remove,不標步驟的是 null
@@ -41,6 +45,9 @@ STEP_MARK = re.compile(r"^(?:🔴|🟢|🔵|📏|🗑\ufe0f?)[^::]*[::]\s*")
 CLIP = re.compile(r"^(\s*)- 📎 (.*)$")
 CHECKPOINT = re.compile(r"^\*\*Checkpoint\*\*:\s*(.*)$")
 ENDPOINT_HEADING = re.compile(r"^## 端點\s*$")
+IMPACT_HEADING = re.compile(r"^## 影響\s*$")
+IMPACT_FEATURE = re.compile(r"^`(features/[^`]+\.feature)`$")
+IMPACT_PHASE = re.compile(r"^Phase\s*(\d+)$")
 ENDPOINT_ID = re.compile(r"^(E\d+)\b")
 STORY_ID = re.compile(r"US\d+")
 CODE = re.compile(r"`([^`]+)`")
@@ -157,6 +164,62 @@ def parse_endpoints(text: str) -> dict[str, dict]:
                       "feature_command": feature[0] if feature else None,
                       "regression_command": regression[0] if regression else None}
     return table
+
+
+def parse_impact(text: str) -> dict[int, list[dict]]:
+    """讀 `## 影響` 表:類別是「跟著改實作」、去處是 `Phase N` 的列,依 phase 編號整理成 [{feature_file, sources}](同一個檔合併成一筆)。"""
+    result: dict[int, list[dict]] = {}
+    inside = False
+    for line in text.splitlines():
+        if IMPACT_HEADING.match(line):
+            inside = True
+            continue
+        if inside and line.startswith("## "):
+            break
+        if not inside or not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in CELL_SPLIT.split(line.strip().strip("|"))]
+        if len(cells) != 5 or not cells[2].startswith("跟著改實作"):
+            continue
+        hit, phase = IMPACT_FEATURE.match(cells[0]), IMPACT_PHASE.match(cells[4])
+        if not hit or not phase:
+            continue
+        entries = result.setdefault(int(phase.group(1)), [])
+        entry = next((e for e in entries if e["feature_file"] == hit.group(1)), None)
+        if entry is None:
+            entry = {"feature_file": hit.group(1), "sources": []}
+            entries.append(entry)
+        if cells[1] not in entry["sources"]:
+            entry["sources"].append(cells[1])
+    return result
+
+
+def affected_files(index: int, phases: list[dict], endpoints: dict[str, dict], impact: dict[int, list[dict]], where: dict) -> list[dict]:
+    """這個 phase 的被波及檔與只跑那個檔的指令:〈端點〉表裡資料夾和它相同的那一列「資料夾 Runner」,資料夾換成這個檔。"""
+    p = phases[index]
+    result = []
+    for entry in impact.get(p["number"], []):
+        relative = Path(entry["feature_file"]).relative_to("features")
+        folder = relative.parts[0] if len(relative.parts) > 1 else ""
+        row = next((r for r in endpoints.values() if r["folder"].strip("`").rstrip("/") == folder), None)
+        command = None
+        if row and row["feature_command"]:
+            target = f"specs/truth/features/{folder}"
+            tokens, hits = folder_tokens(row["feature_command"], target)
+            if hits:
+                runners = [q["runner"] for q in phases if q["kind"] == "feature" and q["runner"] and q["endpoint_key"] == endpoint_key(row["endpoint"])]
+                name = Path(*relative.parts[1:]).as_posix()
+                if runners and not any(r.rstrip().endswith(".feature") for r in runners):
+                    name = name[:-len(".feature")]
+                for i in hits:
+                    quote = tokens[i][0] if tokens[i][0] in "\"'" else ""
+                    base = tokens[i].strip("\"'").rstrip("/")
+                    tokens[i] = f"{quote}{base}/{name}{quote}"
+                command = " ".join(tokens)
+        if command is None:
+            print(f"提醒: Phase {p['number']} 的被波及檔 `{entry['feature_file']}` 在〈端點〉表找不到 features/{folder}/ 的資料夾 Runner,沒有可以只跑它的指令。", file=sys.stderr)
+        result.append({**entry, "command": command})
+    return result
 
 
 def parse_tasks(text: str) -> list[dict]:
@@ -469,7 +532,8 @@ def green_scope(index: int, phases: list[dict], endpoints: dict[str, dict], wher
             "commands": commands, "method": method}
 
 
-def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], endpoints: dict[str, dict], chosen: set[int], where: dict) -> dict:
+def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], endpoints: dict[str, dict], chosen: set[int], where: dict,
+               impact: dict[int, list[dict]]) -> dict:
     p = phases[i]
     by_feature = {q["feature_file"]: q["number"] for q in phases if q["feature_file"]}
     return {
@@ -487,6 +551,7 @@ def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], en
         "checkpoint": p["checkpoint"],
         "done": p["done"],
         "green_scope": green_scope(i, phases, endpoints, where),
+        "affected": affected_files(i, phases, endpoints, impact, where) if p["kind"] == "feature" else [],
         "questions": [f"Q{q}" for q in sorted(p["questions"])],
         "tasks": [{k: t[k] for k in ("id", "step", "checked", "paused", "files", "scopes", "questions")} for t in p["tasks"]],
     }
@@ -510,6 +575,7 @@ def main() -> int:
     if not phases:
         fail(f"{args.tasks} 裡沒有任何 `## Phase N:` 標題。--tasks 要給 tasks skill 產出的 tasks.md。")
     endpoints = parse_endpoints(text)
+    impact = parse_impact(text)
     plan_md = args.plan / "plan.md" if args.plan.is_dir() else args.plan
     questions = parse_questions(read_text(plan_md, "--plan 要給 Plan 資料夾(裡面有 plan.md)或 plan.md 的路徑。"))
     if not questions:
@@ -604,7 +670,7 @@ def main() -> int:
         "scope": args.scope or "全部",
         "endpoints": list(endpoints.values()),
         "lanes": lanes,
-        "phases": [phase_view(i, phases, prereq, endpoints, chosen_set, where) for i in involved],
+        "phases": [phase_view(i, phases, prereq, endpoints, chosen_set, where, impact) for i in involved],
         "waves": [[phases[i]["number"] for i in wave] for wave in waves],
         "ready": [phases[i]["number"] for i in waves[0]] if waves else [],
         "end": {"phase": end["number"], "kind": end["kind"], "checkpoint": end["checkpoint"],
