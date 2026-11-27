@@ -1,6 +1,6 @@
 ---
 name: implement
-description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時,用這支 Skill 確認範圍與待決問題,照 Endpoint 車道與依賴把 Feature File phase 排成時段,每個 phase 交給一個 subagent 在自己的 worktree 以 bdd 逐個 Scenario 走 Red、Green,再以此刻應綠範圍做 Refactor,逐一驗收、勾選、commit 並合併,只在寫了 Checkpoint 的 phase 或有待決問題、停下的任務、未驗證項目時停下交報告,交出完成報告前以 Acceptance Gate 重跑每個 Feature File 的 Runner、比對 Scenario 數並列出 @人工 案例,任務都做完時再核對 Truth 變更清單、跑這次的 acceptance 與 Truth 全部回歸,問使用者是否交付這次迭代,同意才把 spec.md 標成已交付並提交,不合併也不 push;使用者提到 implement、實作、開始寫程式、照 tasks 做、執行任務、交付、speckit implement、開發這個功能時使用。(未驗證)
+description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時,用這支 Skill 確認範圍與待決問題,照 Endpoint 車道與依賴把 Feature File phase 排成時段,每個 phase 交給一個 subagent 在自己的 worktree 以 bdd 逐個 Scenario 走 Red、Green,再以此刻應綠範圍做 Refactor,逐一驗收、勾選、commit 並合併,只在寫了 Checkpoint 的 phase 或有待決問題、停下的任務、未驗證項目時停下交報告,交出完成報告前以 Acceptance Gate 重跑每個 Feature File 的 Runner、比對 Scenario 數並列出 @人工 案例,任務都做完時再核對 Truth 變更清單、跑這次的 acceptance 與比對 Scenario 數的 Truth 全部回歸,問使用者是否交付這次迭代,同意才把 spec.md 標成已交付並提交,不合併也不 push;使用者提到 implement、實作、開始寫程式、照 tasks 做、執行任務、交付、speckit implement、開發這個功能時使用。(未驗證)
 ---
 
 # SOP
@@ -8,12 +8,13 @@ description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時
 ## Phase 1: 確認執行計畫
 1. Read **開工的依據**:使用者指定的範圍,Plan 資料夾的 spec.md(含「對既有行為的變更」的 CH)、research.md、tasks.md、plan.md 的待決問題與 truth-changes.md,以及 `specs/truth/techstack.md` 和變更清單列到的 Truth Feature Files 與 dsl.md。
 2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --require-ch-coverage` **取得變更清單的核對結果**;若有不過 → 結束。
-3. Delegate 執行 `uv run scripts/check_tasks.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得錨點、覆蓋與依賴的檢查結果**;若有不過 → 結束。
-4. Read Plan 資料夾裡 **analysis.md 最新一輪的判定**:沒有 analysis.md 就沒有判定;若判定是 ⛔ 不能進 `/implement` → 結束。
-5. Delegate 執行 `uv run scripts/plan_scope.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope <範圍>` **取得範圍內的 phase、時段與待決問題**。
-6. Think 依 `rules/執行計畫-規範.md` **排出執行計畫**:每個時段的 phase、由主 agent 還是哪個 Endpoint 的 subagent 做、在哪裡停下交報告。
-7. Ask 依骨架 `templates/執行計畫.md` 與範例 `templates/執行計畫.example.md` **提出執行計畫與還沒決定的待決問題**,問使用者每一題怎麼決定、計畫要不要修改;若計畫要修改 → 跳至 Phase 1 Step 6。
-8. Write 把使用者的決定**寫回 plan.md 的待決問題**。
+3. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --from-changes` **取得此刻被波及的 Feature File**:輸出存到 session 暫存區的 `impact.json`,不沿用 tasks 當時的那一份。
+4. Delegate 執行 `uv run scripts/check_tasks.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --impact <session 暫存區的 impact.json>` **取得錨點、覆蓋、依賴與影響的檢查結果**;若有不過 → 結束。
+5. Read Plan 資料夾裡 **analysis.md 最新一輪的判定**:沒有 analysis.md 就沒有判定;若判定是 ⛔ 不能進 `/implement` → 結束。
+6. Delegate 執行 `uv run scripts/plan_scope.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope <範圍>` **取得範圍內的 phase、時段與待決問題**。
+7. Think 依 `rules/執行計畫-規範.md` **排出執行計畫**:每個時段的 phase、由主 agent 還是哪個 Endpoint 的 subagent 做、在哪裡停下交報告。
+8. Ask 依骨架 `templates/執行計畫.md` 與範例 `templates/執行計畫.example.md` **提出執行計畫與還沒決定的待決問題**,問使用者每一題怎麼決定、計畫要不要修改;若計畫要修改 → 跳至 Phase 1 Step 7。
+9. Write 把使用者的決定**寫回 plan.md 的待決問題**。
 
 ## Phase 2: 做完一個時段
 1. Delegate 執行 `uv run scripts/plan_scope.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope <範圍>` **取得這個時段的 phase 與此刻應綠範圍**:`ready` 是這個時段,`green_scope` 是每個 phase 的此刻應綠範圍,`affected` 是 🟢 要和 Runner 一起全綠的被波及檔。
@@ -41,10 +42,10 @@ description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時
 3. Delegate 執行 `uv run scripts/deliver_plan.py --plan <Plan 資料夾的路徑> --check` **取得交付的前置條件**:spec.md 的狀態還不是已交付、tasks.md 沒有沒勾也沒延後的任務;若有前置條件不過 → 跳至 Phase 4 Step 4。
 4. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --require-ch-coverage` **核對變更清單與實際改到的 Truth**;若有不過 → 跳至 Phase 2 Step 1。
 5. Delegate 執行 `uv run scripts/check_features.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope 跨端點` **重跑這次 Plan 的 acceptance**;若有沒對上的 Feature File → 跳至 Phase 2 Step 1。
-6. Read 依 `rules/交付-規範.md` 在專案根目錄執行 tasks.md〈端點〉表每個 Endpoint 的回歸指令,**取得 Truth 全部回歸的結果**;若有不是全綠的回歸 → 跳至 Phase 2 Step 1。
+6. Delegate 執行 `uv run scripts/check_regression.py --tasks <tasks.md 的路徑> --repo <專案根目錄>` **取得 Truth 全部回歸的結果**:〈端點〉表每個 Endpoint 的回歸指令,通過數要等於那個端點資料夾的 Scenario 數;若有不過的端點 → 跳至 Phase 2 Step 1。
 
 ## Phase 4: 交付並交出完成報告
-1. Ask 依骨架 `templates/交付確認.md` 與範例 `templates/交付確認.example.md` **問使用者是否交付這次迭代**;若使用者不交付 → 跳至 Phase 4 Step 4。
+1. Ask 依 `rules/交付-規範.md`、骨架 `templates/交付確認.md` 與範例 `templates/交付確認.example.md` **問使用者是否交付這次迭代**;若使用者不交付 → 跳至 Phase 4 Step 4。
 2. Delegate 執行 `uv run scripts/deliver_plan.py --plan <Plan 資料夾的路徑>` **把 spec.md 的狀態改成已交付**。
 3. Delegate 轉交 git-conventional-commit **commit 交付這次迭代的變更**。
 4. Report 依骨架 `templates/完成報告.md` 與範例 `templates/完成報告.example.md` **交出完成報告**,`## 未驗證` 照貼 `check_features.py` 的 `manual_lines`。
@@ -58,15 +59,16 @@ flowchart TD
         P1S1["1. Read：開工的依據"]
         P1S2["2. Delegate：取得變更清單的核對結果"]
         G_P1S2_1{"有不過？"}
-        P1S3["3. Delegate：取得錨點、<br/>覆蓋與依賴的檢查結果"]
-        G_P1S3_1{"有不過？"}
-        P1S4["4. Read：analysis.md 最新一輪的判定"]
-        G_P1S4_1{"判定是 ⛔ 不能進<br/>/implement？"}
-        P1S5["5. Delegate：取得範圍內<br/>的 phase、時段與待決問題"]
-        P1S6["6. Think：排出執行計畫"]
-        P1S7["7. Ask：提出執行計畫<br/>與還沒決定的待決問題"]
-        G_P1S7_1{"計畫要修改？"}
-        P1S8["8. Write：寫回 plan.md 的待決問題"]
+        P1S3["3. Delegate：取得此刻<br/>被波及的 Feature File"]
+        P1S4["4. Delegate：取得錨點、覆<br/>蓋、依賴與影響的檢查結果"]
+        G_P1S4_1{"有不過？"}
+        P1S5["5. Read：analysis.md 最新一輪的判定"]
+        G_P1S5_1{"判定是 ⛔ 不能進<br/>/implement？"}
+        P1S6["6. Delegate：取得範圍內<br/>的 phase、時段與待決問題"]
+        P1S7["7. Think：排出執行計畫"]
+        P1S8["8. Ask：提出執行計畫<br/>與還沒決定的待決問題"]
+        G_P1S8_1{"計畫要修改？"}
+        P1S9["9. Write：寫回 plan.md 的待決問題"]
     end
     subgraph P2["Phase 2: 做完一個時段"]
         P2S1["1. Delegate：取得這個時段<br/>的 phase 與此刻應綠範圍"]
@@ -107,8 +109,8 @@ flowchart TD
         G_P3S4_1{"有不過？"}
         P3S5["5. Delegate：重跑這次<br/>Plan 的 acceptance"]
         G_P3S5_1{"有沒對上的<br/>Feature File？"}
-        P3S6["6. Read：取得 Truth 全部回歸的結果"]
-        G_P3S6_1{"有不是全綠的回歸？"}
+        P3S6["6. Delegate：取得<br/>Truth 全部回歸的結果"]
+        G_P3S6_1{"有不過的端點？"}
     end
     subgraph P4["Phase 4: 交付並交出完成報告"]
         P4S1["1. Ask：問使用者是否交付這次迭代"]
@@ -122,18 +124,19 @@ flowchart TD
     P1S2 --> G_P1S2_1
     G_P1S2_1 -->|是| End
     G_P1S2_1 -->|否| P1S3
-    P1S3 --> G_P1S3_1
-    G_P1S3_1 -->|是| End
-    G_P1S3_1 -->|否| P1S4
+    P1S3 --> P1S4
     P1S4 --> G_P1S4_1
     G_P1S4_1 -->|是| End
     G_P1S4_1 -->|否| P1S5
-    P1S5 --> P1S6
+    P1S5 --> G_P1S5_1
+    G_P1S5_1 -->|是| End
+    G_P1S5_1 -->|否| P1S6
     P1S6 --> P1S7
-    P1S7 --> G_P1S7_1
-    G_P1S7_1 -->|是| P1S6
-    G_P1S7_1 -->|否| P1S8
-    P1S8 --> P2S1
+    P1S7 --> P1S8
+    P1S8 --> G_P1S8_1
+    G_P1S8_1 -->|是| P1S7
+    G_P1S8_1 -->|否| P1S9
+    P1S9 --> P2S1
     P2S1 --> P2S2
     P2S2 --> P2S3
     P2S3 --> G_P2S3_1
@@ -203,7 +206,7 @@ sequenceDiagram
     participant Sub_3 as git-conventional-commit commit 寫回決定的 plan.md
     participant Sub_4 as git-conventional-commit commit 交付這次迭代的變更
     Note over User,Sub_4: Phase 1: 確認執行計畫
-    Main->>User: 7. Ask：提出執行計畫與還沒決定的待決問題
+    Main->>User: 8. Ask：提出執行計畫與還沒決定的待決問題
     User-->>Main: 回覆確認
     Note over User,Sub_4: Phase 2: 做完一個時段
     Main->>Sub_1: 7. Delegate：commit 驗收過的任務

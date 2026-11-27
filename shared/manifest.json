@@ -107,6 +107,10 @@
       {
         "skill": "tasks",
         "path": "scripts/find_truth_impact.py"
+      },
+      {
+        "skill": "implement",
+        "path": "scripts/find_truth_impact.py"
       }
     ],
     "shared/rules/變更清單-共通.md": [
