@@ -51,6 +51,10 @@
         "path": "scripts/constitution_rules.py"
       },
       {
+        "skill": "bdd",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
         "skill": "clarify-over-specs",
         "path": "scripts/constitution_rules.py"
       },
@@ -60,6 +64,22 @@
       },
       {
         "skill": "deploy-plan",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "dsl-refine",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "gherkin-and-dsl",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "implement",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "spec-by-example",
         "path": "scripts/constitution_rules.py"
       },
       {
