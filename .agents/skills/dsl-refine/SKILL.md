@@ -28,7 +28,7 @@ description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成
 3. Think 為每個端點**定出 Given、When、Then 句型**與測試撰寫語意,含 Phase 3 Step 1 判成不成立、要 MODIFY 的定義。
 4. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --element "<Truth 檔>|<元素>|<動作>"` **取得 dsl.md 變更波及的既有 Rule**:每個要 MODIFY 或 DELETE 的句型、列舉值、共用定義與情境結束檢查一個 `--element`。
 5. Think 照 Phase 2 Step 4 的準則**判讀 dsl.md 命中的意思變不變**;若有意思會變的命中 → 跳至 Phase 2 Step 5。
-6. Write 依骨架 `templates/dsl.md` 與範例 `templates/dsl.example.md` 就地合併**每個端點的 dsl.md**:每個端點只有 `specs/truth/features/<端點>/dsl.md` 一份,這次的句型、列舉值與定義併進去,沒有步驟用到的刪掉。
+6. Write 依骨架 `templates/dsl.md` 與範例 `templates/dsl.example.md` 就地合併**每個端點的 dsl.md**:每個端點只有 `specs/truth/features/<端點>/dsl.md` 一份,這次的句型、列舉值與定義併進去,沒有步驟用到的刪掉,改掉的值在同一份 dsl.md 與這次改到的 Feature File 的每個出現處一起改。
 7. Delegate 執行 `uv run scripts/check_dsl.py --features <Truth 的端點資料夾>` **取得 gherkin-and-dsl 腳本的必修項**;若有必修 → 跳至 Phase 3 Step 3。
 8. Think **逐條對照憲法的條文**:只對照這次新增與修改的 Rule、Example 與 dsl.md 定義,既有的違反列成清單;若 Feature File 有不過 → 跳至 Phase 2 Step 7;若 dsl.md 有不過 → 跳至 Phase 3 Step 6。
 
