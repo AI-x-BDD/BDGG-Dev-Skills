@@ -15,13 +15,18 @@ phase 欄位:Feature File phase 底下的 `- **Endpoint**:`、`- **Story**:`、`
 範圍對齊:範圍碰到的 phase 一律整個納入,因此多出來的任務列在 extended;範圍的前置裡還沒做完(任務沒有都勾)的 phase
           列在 extended_phases 並寫出原因,它們沒勾的任務照執行順序列在 pending_before
 時段 waves:範圍與前置要做的 phase,從目前的勾選狀態起,前置都做完的同一批算一個時段;ready 是第一個時段
+段 segments:subagent 車道上要做的 phase 照編號切成段,一段交給一個 subagent 連著做:滿 --max-phases 個就切;下一個 phase 要等的 phase
+          不在這一段裡、也不是這一段開工前就會做完的(第一個 phase 的前置),也切。每段 {lane, phases, waits_for, ready}:
+          waits_for 是第一個 phase 還沒做完的前置,ready 是 waits_for 為空、現在就能開工;phase 的 segment 是它所在段的序號(從 1 起)
 此刻應綠範圍 green_scope:〈端點〉表這個 Endpoint 的回歸指令(標題含「回歸」的那一欄,沒有時取第四欄),加上同一個 Endpoint 編號較小、
-          任務都勾的 phase 的 Feature File 與這個 phase 的 Feature File;commands 是依序執行、完整可貼上的指令。
+          任務都勾的 phase(同一段裡排在它前面的 phase 當成已經做完)的 Feature File 與這個 phase 的 Feature File;commands 是依序執行、完整可貼上的指令;
+          command_files 和 commands 一一對應,是那一條指令跑的 phase Feature File(回歸那一條是 null),check_evidence.py 用它算預期的通過數。
           Feature File 在 specs/truth/features/<端點>/ 時,回歸指令只跑資料夾裡「tasks.md 沒有排 phase 的檔」(regression_files):
           指令裡寫了那個資料夾就換成這些檔,沒寫(靠 runner 設定檔找檔)就照第三欄寫資料夾的寫法把這些檔接在指令最後;
           這次要新增或修改的檔在它的 phase 做完之前本來就是紅的,不算進回歸
 被波及檔 affected:tasks.md `## 影響` 表(一列是一個被波及的 Feature File × 一列來源變更)裡去處是這個 phase(`Phase N`)、
-          類別是「跟著改實作」的 Feature File,每個檔一筆 {feature_file, sources, command},sources 是「來自哪一列變更」欄的原文;command 照 green_scope 的寫法,把〈端點〉表那個檔所在資料夾的「資料夾 Runner」裡的資料夾
+          類別是「跟著改實作」的 Feature File,每個檔一筆 {feature_file, sources, mutate, compatible, command},sources 是「來自哪一列變更」欄的原文,
+          mutate 是其中要做突變的來源,compatible 是類別寫「跟著改實作(相容擴充):<理由>」、不做突變的來源;command 照 green_scope 的寫法,把〈端點〉表那個檔所在資料夾的「資料夾 Runner」裡的資料夾
           換成這個檔(同一個 Endpoint 的 Runner 不寫 .feature 時也不寫);🟢 要這個 phase 的 Runner 與每個 command 都全綠才算做完。
           找不到資料夾 Runner 時 command 是 null,stderr 提醒
 Feature File 的位置:phase 標題的路徑依序當成相對於 --repo、<--repo>/specs/truth、Plan 資料夾(--plan)來找,先找到的算;
@@ -29,6 +34,8 @@ Feature File 的位置:phase 標題的路徑依序當成相對於 --repo、<--re
 任務步驟 step:🔴 red、🟢 green、🔵 refactor、🔵 NFR 重構 nfr-refactor、📏 measure、🗑 移除 remove,不標步驟的是 null
 同檔任務:這次要做的任務還沒勾、描述裡寫了同一個檔案路徑的,列在 shared_files,寫出用到它的車道;以 / 結尾的是範圍,不算檔
 待決問題:這次要做的 phase 與任務的 📎 引用 plan.md § Q,而 plan.md 待決問題表的「決定」欄是「待決」、— 或空白的,列在 open_questions
+指令改寫 --rewrite:輸出裡的每一條指令(runner、green_scope 的 commands 與 regression、affected 的 command)照給的 `<原字串>=<新字串>` 依序取代,
+          用來換成指向 worktree 的寫法(例如 `uv run behave=PYTHONPATH=$PWD uv run --no-sync behave`);run_evidence.py 照輸出的指令原文執行
 結果以 JSON 寫到 stdout;範圍寫錯、檔案讀不到、依賴指到沒有 phase 的 Feature File 或依賴有循環時 exit code 是 2。
 """
 
@@ -49,6 +56,7 @@ ENDPOINT_HEADING = re.compile(r"^## 端點\s*$")
 IMPACT_HEADING = re.compile(r"^## 影響\s*$")
 IMPACT_FEATURE = re.compile(r"^`(features/[^`]+\.feature)`$")
 IMPACT_PHASE = re.compile(r"^Phase\s*(\d+)$")
+COMPATIBLE = re.compile(r"^跟著改實作\s*[((]\s*相容擴充\s*[))]")
 ENDPOINT_ID = re.compile(r"^(E\d+)\b")
 STORY_ID = re.compile(r"US\d+")
 CODE = re.compile(r"`([^`]+)`")
@@ -168,7 +176,7 @@ def parse_endpoints(text: str) -> dict[str, dict]:
 
 
 def parse_impact(text: str) -> dict[int, list[dict]]:
-    """讀 `## 影響` 表:類別是「跟著改實作」、去處是 `Phase N` 的列,依 phase 編號整理成 [{feature_file, sources}](同一個檔合併成一筆)。"""
+    """讀 `## 影響` 表:類別是「跟著改實作」、去處是 `Phase N` 的列,依 phase 編號整理成 [{feature_file, sources, mutate, compatible}](同一個檔合併成一筆)。"""
     result: dict[int, list[dict]] = {}
     inside = False
     for line in text.splitlines():
@@ -188,10 +196,11 @@ def parse_impact(text: str) -> dict[int, list[dict]]:
         entries = result.setdefault(int(phase.group(1)), [])
         entry = next((e for e in entries if e["feature_file"] == hit.group(1)), None)
         if entry is None:
-            entry = {"feature_file": hit.group(1), "sources": []}
+            entry = {"feature_file": hit.group(1), "sources": [], "mutate": [], "compatible": []}
             entries.append(entry)
         if cells[1] not in entry["sources"]:
             entry["sources"].append(cells[1])
+            entry["compatible" if COMPATIBLE.match(cells[2]) else "mutate"].append(cells[1])
     return result
 
 
@@ -469,6 +478,30 @@ def waves_of(todo: set[int], phases: list[dict], prereq: dict[int, dict[int, str
     return waves
 
 
+def segments_of(todo: set[int], phases: list[dict], prereq: dict[int, dict[int, str]], max_phases: int) -> list[list[int]]:
+    """把 subagent 車道上要做的 phase 照編號切成段:滿 max_phases 個,或下一個 phase 要等這一段開工時還湊不齊的 phase,就切。"""
+    finished = {i for i, p in enumerate(phases) if p["done"] and i not in todo}
+    lanes: dict[str, list[int]] = {}
+    for i in sorted(todo, key=lambda k: phases[k]["number"]):
+        if phases[i]["lane"].startswith("subagent"):
+            lanes.setdefault(phases[i]["lane"], []).append(i)
+    result: list[list[int]] = []
+    for lane in sorted(lanes):
+        current: list[int] = []
+        allowed: set[int] = set()
+        for i in lanes[lane]:
+            outside = {j for j in prereq[i] if j not in finished and j not in current}
+            if current and len(current) < max_phases and outside <= allowed:
+                current.append(i)
+                continue
+            if current:
+                result.append(current)
+            current, allowed = [i], closure([i], prereq)
+        if current:
+            result.append(current)
+    return result
+
+
 def file_token(base: str, runner: str) -> tuple[int, int, str] | None:
     """runner 是把 base 裡的資料夾路徑接長成檔案路徑時,回傳 base 裡那個路徑的起訖位置與 runner 裡的檔案路徑;對不上回傳 None。"""
     prefix = 0
@@ -533,8 +566,8 @@ def narrow_regression(command: str, feature_command: str | None, p: dict, where:
     return command + " " + " ".join(f"{base}/{name}" for name in files), listed
 
 
-def green_scope(index: int, phases: list[dict], endpoints: dict[str, dict], where: dict) -> dict | None:
-    """此刻應綠範圍:回歸指令,加上同 Endpoint 編號較小、任務都勾的 phase 與這個 phase 的檔,組成依序執行的指令。"""
+def green_scope(index: int, phases: list[dict], endpoints: dict[str, dict], where: dict, assume: set[int]) -> dict | None:
+    """此刻應綠範圍:回歸指令,加上同 Endpoint 編號較小、任務都勾(或同一段裡排在前面,編號在 assume)的 phase 與這個 phase 的檔,組成依序執行的指令。"""
     p = phases[index]
     if p["kind"] != "feature":
         return None
@@ -542,28 +575,50 @@ def green_scope(index: int, phases: list[dict], endpoints: dict[str, dict], wher
     if not row:
         print(f"提醒: Phase {p['number']} 的 Endpoint「{p['endpoint']}」在〈端點〉表裡找不到,此刻應綠範圍沒有回歸指令。", file=sys.stderr)
     members = [q for q in phases if q["kind"] == "feature" and q["endpoint_key"] == p["endpoint_key"]
-               and q["number"] < p["number"] and q["done"]] + [p]
+               and q["number"] < p["number"] and (q["done"] or q["number"] in assume)] + [p]
     commands: list[str] = []
+    command_files: list[list[str] | None] = []
     regression, regression_files = (narrow_regression(row["regression_command"], row["feature_command"], p, where)
                                     if row and row["regression_command"] else (None, None))
     if regression:
         commands.append(regression)
+        command_files.append(None)
     base = row["feature_command"] if row else None
     pieces = [file_token(base, q["runner"]) if base and q["runner"] else None for q in members]
     if base and all(pieces):
         start, end = pieces[0][0], pieces[0][1]
         commands.append(base[:start] + " ".join(piece[2] for piece in pieces) + base[end:])
+        command_files.append([q["feature_file"] for q in members])
         method = "本功能的指令換成這幾個檔"
     else:
         commands += [q["runner"] for q in members if q["runner"]]
+        command_files += [[q["feature_file"]] for q in members if q["runner"]]
         method = "逐檔執行 Runner"
     return {"regression": regression, "regression_files": regression_files, "feature_files": [q["feature_file"] for q in members],
-            "commands": commands, "method": method}
+            "commands": commands, "command_files": command_files, "method": method}
+
+
+def rewrite(command: str | None, rules: list[tuple[str, str]]) -> str | None:
+    """照 --rewrite 給的取代規則依序改寫一條指令;None 原樣回傳。"""
+    if command is None:
+        return None
+    for old, new in rules:
+        command = command.replace(old, new)
+    return command
 
 
 def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], endpoints: dict[str, dict], chosen: set[int], where: dict,
-               impact: dict[int, list[dict]]) -> dict:
+               impact: dict[int, list[dict]], segments: list[list[int]], rules: list[tuple[str, str]]) -> dict:
     p = phases[i]
+    segment = next((n for n, members in enumerate(segments) if i in members), None)
+    assume = {phases[j]["number"] for j in segments[segment] if phases[j]["number"] < p["number"]} if segment is not None else set()
+    scope = green_scope(i, phases, endpoints, where, assume)
+    if scope:
+        scope["commands"] = [rewrite(c, rules) for c in scope["commands"]]
+        scope["regression"] = rewrite(scope["regression"], rules)
+    affected = affected_files(i, phases, endpoints, impact, where) if p["kind"] == "feature" else []
+    for entry in affected:
+        entry["command"] = rewrite(entry["command"], rules)
     by_feature = {q["feature_file"]: q["number"] for q in phases if q["feature_file"]}
     return {
         "number": p["number"],
@@ -573,14 +628,15 @@ def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], en
         "feature_file": p["feature_file"],
         "endpoint": p["endpoint"],
         "lane": p["lane"],
+        "segment": segment + 1 if segment is not None else None,
         "depends_on": [{"feature_file": f, "phase": by_feature.get(f)} for f in p["depends_files"]],
         "waits_for": sorted(phases[j]["number"] for j in prereq[i]),
         "stories": p["stories"],
-        "runner": p["runner"],
+        "runner": rewrite(p["runner"], rules),
         "checkpoint": p["checkpoint"],
         "done": p["done"],
-        "green_scope": green_scope(i, phases, endpoints, where),
-        "affected": affected_files(i, phases, endpoints, impact, where) if p["kind"] == "feature" else [],
+        "green_scope": scope,
+        "affected": affected,
         "questions": [f"Q{q}" for q in sorted(p["questions"])],
         "tasks": [{k: t[k] for k in ("id", "step", "checked", "paused", "files", "scopes", "questions")} for t in p["tasks"]],
     }
@@ -592,9 +648,20 @@ def main() -> int:
     parser.add_argument("--plan", required=True, type=Path, help="Plan 資料夾的路徑(例如 specs/plans/004-chat-after-start),讀裡面 plan.md 的「## 待決問題」表;也可以直接給 plan.md 的路徑")
     parser.add_argument("--repo", type=Path, default=Path.cwd(), help="專案根目錄(底下有 specs/truth),用來找 phase 標題的 Feature File;預設為目前的工作目錄")
     parser.add_argument("--scope", help="這次要做的範圍:" + SCOPE_HELP)
+    parser.add_argument("--max-phases", type=int, default=3, help="一段(一個 subagent 連著做)最多幾個 phase,預設 3")
+    parser.add_argument("--rewrite", action="append", default=[], metavar="<原字串>=<新字串>",
+                        help="輸出的每一條指令照這個規則取代,可以給多次,依序套用;用來換成指向 worktree 的寫法")
     args = parser.parse_args()
     if args.scope and args.scope.strip() == "全部":
         args.scope = None
+    if args.max_phases < 1:
+        fail(f"--max-phases 收到 {args.max_phases},要是 1 以上的整數。")
+    rules: list[tuple[str, str]] = []
+    for raw in args.rewrite:
+        old, sep, new = raw.partition("=")
+        if not sep or not old:
+            fail(f"--rewrite 收到「{raw}」,要寫成 `<原字串>=<新字串>`,以第一個 = 分開,原字串不能是空的。")
+        rules.append((old, new))
 
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -647,6 +714,8 @@ def main() -> int:
     todo = before | {i for i in chosen if not phases[i]["done"]}
     waves = waves_of(todo, phases, prereq)
     order = [i for wave in waves for i in wave]
+    segments = segments_of(todo, phases, prereq, args.max_phases)
+    finished = {i for i, p in enumerate(phases) if p["done"] and i not in todo}
     involved = sorted(chosen_set | before, key=lambda k: phases[k]["number"])
 
     extended_phases = []
@@ -699,7 +768,10 @@ def main() -> int:
         "scope": args.scope or "全部",
         "endpoints": list(endpoints.values()),
         "lanes": lanes,
-        "phases": [phase_view(i, phases, prereq, endpoints, chosen_set, where, impact) for i in involved],
+        "phases": [phase_view(i, phases, prereq, endpoints, chosen_set, where, impact, segments, rules) for i in involved],
+        "segments": [{"lane": phases[members[0]]["lane"], "phases": [phases[i]["number"] for i in members],
+                      "waits_for": (waits := sorted(phases[j]["number"] for j in prereq[members[0]] if j not in finished)),
+                      "ready": not waits} for members in segments],
         "waves": [[phases[i]["number"] for i in wave] for wave in waves],
         "ready": [phases[i]["number"] for i in waves[0]] if waves else [],
         "end": {"phase": end["number"], "kind": end["kind"], "checkpoint": end["checkpoint"],
@@ -716,13 +788,14 @@ def main() -> int:
             "extended_phases": len(extended_phases),
             "pending_before": len(pending_before),
             "waves": len(waves),
+            "segments": len(segments),
             "open_questions": len(open_questions),
         },
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     s = result["summary"]
     print(f"範圍內 {s['tasks']} 個任務({s['unchecked']} 個未勾),對齊延入 {s['extended']} 個,"
-          f"前置延入 {s['extended_phases']} 個 phase({s['pending_before']} 個未勾任務),{s['waves']} 個時段,待決問題 {s['open_questions']} 題",
+          f"前置延入 {s['extended_phases']} 個 phase({s['pending_before']} 個未勾任務),{s['waves']} 個時段,{s['segments']} 段,待決問題 {s['open_questions']} 題",
           file=sys.stderr)
     return 0
 

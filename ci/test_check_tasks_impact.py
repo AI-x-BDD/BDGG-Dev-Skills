@@ -116,6 +116,14 @@ class ImpactCheckTest(unittest.TestCase):
         check = self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)
         self.assertEqual(check["result"], "過", check["evidence"])
 
+    def test_compatible_needs_reason(self) -> None:
+        """跟著改實作(相容擴充)要寫理由;有理由時和跟著改實作一樣過,括號裡寫別的不過。"""
+        for category, expected in (("跟著改實作(相容擴充)", "不過"), ("跟著改實作(大概)", "不過"),
+                                   ("跟著改實作(相容擴充):這個檔只斷言 `code`,新增的原因它沒有用到", "過")):
+            row = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", f"| {category} | — | Phase 3 |")
+            check = self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)
+            self.assertEqual(check["result"], expected, f"{category}:{check['evidence']}")
+
     def test_meaning_change_needs_rule_and_question(self) -> None:
         no_rule = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", "| 意思會變 | — | Q2 |")
         changed = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", "| 意思會變 | Rule「房號不是 4 位數字時必須被拒絕」 | Q2 |")

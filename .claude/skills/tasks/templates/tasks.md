@@ -18,7 +18,7 @@
   - ⚙:這個檔要做出來或測到的介面元素,至少照 dsl.md「介面來源」表正式欄的規格錨點寫;Truth 的檔寫成從專案根目錄起的路徑(`specs/truth/contracts/…`、`specs/truth/data/…`),這次 Plan 的原型寫成相對於 Plan 的路徑(`ui/…`);`truth-changes.md` 在契約與資料檔登記的每一列,都要出現在某個 phase 的 ⚙
   - 📎:要對照的依據,取自 Feature File 帶這次 plan 編號的 tag(`@<plan 編號>-FR-`、`-NFR-`、`-SC-`,寫的時候去掉前綴)、`truth-changes.md` 在這個檔每一列依據的 CH,以及 `research.md` § R、`plan.md` § Q;清單改到這個端點 dsl.md 的既有定義時,寫 `specs/truth/features/<端點>/dsl.md` § 清單的元素
 - **此刻應綠範圍**:〈端點〉表這個 Endpoint 的「回歸」,扣掉這次同一個 Endpoint 還有任務沒勾的其他 phase 的 Feature File(Truth 在規劃時就改好了,那些檔這次的 Example 要等它的 phase 做完才會綠),加上這個 phase 的 Feature File;清單由 `/implement` 依勾選狀態算出
-- **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠(整個檔,既有的 Scenario 不能被改壞),〈影響〉表去處是這個 phase、類別是「跟著改實作」的被波及檔也全綠;🔵 與 🗑 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
+- **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠(整個檔,既有的 Scenario 不能被改壞),〈影響〉表去處是這個 phase、類別是「跟著改實作」(含相容擴充)的被波及檔也全綠;🔵 與 🗑 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
 - **任務**:`[ID] [步驟] Description`,編號從 T001 起連號
   - 🔴 `/bdd Red`:寫出 Step Definition 檔,以及這個 phase 是同一條車道第一個用到的新句型(`new_sentences`)原文;對這次範圍裡每個還沒做的 Scenario 依序呼叫 `/bdd Red`,直到每個 Scenario 都有紅燈證據(Scenario 的 Given 要靠同一個檔前面的 Scenario 🟢 之後才成立時,`/implement` 會把 🔴 與 🟢 交錯著做,兩個任務照樣各勾各的);既有的檔寫出這次範圍的 `@案例ID`,dsl.md 改到既有定義時寫出要跟著改的既有 Step Definition 檔;已經被既有程式或同一個 Endpoint 前面的 phase 做到的 Scenario,列出 `@案例ID` 與做到它的位置,寫成對照組
   - 🟢 `/bdd Green`:寫出要改的實作檔;對這次範圍的每個 Scenario 依序呼叫 `/bdd Green`,只寫剛好讓它通過的程式碼,直到 Runner 與〈影響〉表指到這個 phase 的被波及檔全綠;有被波及檔時寫出它們的路徑
@@ -54,7 +54,7 @@
 
 | 被波及的 Feature File | 來自哪一列變更 | 類別 | 意思會變的 Rule | 去處 |
 |---|---|---|---|---|
-| `features/{{端點資料夾}}/{{find_truth_impact 的 by_file 列出的 Feature 檔名}}.feature` | `{{造成它的那一列變更的 Truth 檔,相對於 specs/truth}}` § {{那一列變更的元素原文}} | {{跟著改實作、意思會變,或 不受影響:理由}} | {{意思會變時寫出期望結果不再成立的 Rule「標題」,用、分隔;其他類別寫 —}} | {{跟著改實作寫 Phase 序號(這個檔自己有 🟢 的 phase 時寫它自己的)、意思會變寫 plan.md 的 Q 題號、不受影響寫 —}} |
+| `features/{{端點資料夾}}/{{find_truth_impact 的 by_file 列出的 Feature 檔名}}.feature` | `{{造成它的那一列變更的 Truth 檔,相對於 specs/truth}}` § {{那一列變更的元素原文}} | {{跟著改實作、跟著改實作(相容擴充):理由、意思會變,或 不受影響:理由}} | {{意思會變時寫出期望結果不再成立的 Rule「標題」,用、分隔;其他類別寫 —}} | {{跟著改實作寫 Phase 序號(這個檔自己有 🟢 的 phase 時寫它自己的)、意思會變寫 plan.md 的 Q 題號、不受影響寫 —}} |
 
 可能波及:{{possible_files 的個數}} 個檔({{possible_files 的每個 Feature File 路徑,用反引號包住、用、分隔}}),不逐列判讀
 

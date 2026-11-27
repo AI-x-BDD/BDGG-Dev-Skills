@@ -63,6 +63,7 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
                   在 `## 影響` 表恰好有一列(被波及的 Feature File、來自哪一列變更對得上);表上沒有多出 by_file 以外的列,by_file 是空的時只寫一列「沒有」;
                   類別「跟著改實作」的去處是 Phase N,那個 phase 的 🟢 任務文字寫出這個 Feature File 的路徑;被波及的檔自己有 🟢 的 phase 時,
                   去處必須是它自己的 phase(那個 phase 的 Runner 本來就跑整個檔,🟢 不必再寫路徑);
+                  類別寫「跟著改實作(相容擴充):<理由>」時要有理由(implement 對這一列的來源變更不做突變),其餘和跟著改實作相同;
                   「意思會變」寫出那幾條 Rule,去處是 Q<n>,plan.md 待決問題表有這一題;「不受影響」寫出理由(`不受影響:<理由>`),去處寫 —;
                   可能波及不逐列核對,表下要有「可能波及:<N> 個檔…」這一行,N 等於 summary.possible_files 的個數;
                   再下面要有「追不到:<N> 項」這一行,N 等於 summary.unresolved_items 的個數,每一項接一行
@@ -1360,6 +1361,13 @@ def main() -> int:
             elif not meaning and rules.strip() not in ("—", "-", "–"):
                 bad(C_IMPACT, number, feature[:60], f"類別不是意思會變,「意思會變的 Rule」寫 —,這一列寫「{rules}」")
             if category.startswith("跟著改實作"):
+                suffix = category[len("跟著改實作"):].strip()
+                compatible = re.match(r"^[((]\s*相容擴充\s*[))]\s*[::]?\s*(.*)$", suffix)
+                if suffix and not compatible:
+                    bad(C_IMPACT, number, feature[:60], f"類別「{category}」要寫成 `跟著改實作`,或 `跟著改實作(相容擴充):<理由>`")
+                elif compatible and not compatible.group(1).strip():
+                    bad(C_IMPACT, number, feature[:60], "類別是跟著改實作(相容擴充),要寫成「跟著改實作(相容擴充):<理由>」,"
+                        "寫出實作改回舊行為時這個檔既有 Example 的斷言結果為什麼都不變")
                 matched = IMPACT_PHASE.match(target)
                 phase = phase_by_number.get(int(matched.group(1))) if matched else None
                 if not matched:
@@ -1383,7 +1391,7 @@ def main() -> int:
                 if target not in ("—", "-", "–"):
                     bad(C_IMPACT, number, feature[:60], f"類別是不受影響,去處寫 —,這一列寫「{target}」")
             else:
-                bad(C_IMPACT, number, feature[:60], f"類別「{category}」要是跟著改實作、意思會變,或 不受影響:<理由>")
+                bad(C_IMPACT, number, feature[:60], f"類別「{category}」要是跟著改實作、跟著改實作(相容擴充):<理由>、意思會變,或 不受影響:<理由>")
         for key in sorted(set(needed) - set(seen_keys)):
             rules = "、".join(f"Rule「{r}」" for r in dict.fromkeys(needed[key])) or "沒有 Rule 標題"
             bad(C_IMPACT, 0, f"`{key[0]}`", f"find_truth_impact 的 by_file 有這一列(來自 `{key[1]}` § {key[2]},命中 {rules})在〈影響〉表沒有一列;判讀它是跟著改實作、意思會變還是不受影響,寫出去處")

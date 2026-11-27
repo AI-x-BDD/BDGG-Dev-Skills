@@ -115,7 +115,7 @@ class TaskIdTest(unittest.TestCase):
             "| E2 後端 | `backend/` | `cd backend && uv run behave --tags=\"not @人工\" ../specs/truth/features/backend` | `cd backend && uv run behave` |\n\n"
             "## 影響\n\n| 被波及的 Feature File | 來自哪一列變更 | 類別 | 意思會變的 Rule | 去處 |\n|---|---|---|---|---|\n"
             "| `features/backend/進入房間.feature` | `contracts/x.yaml` § `E` | 跟著改實作 | — | Phase 1 |\n"
-            "| `features/backend/進入房間.feature` | `features/backend/dsl.md` § 共用定義「甲」 | 跟著改實作 | — | Phase 1 |\n"
+            "| `features/backend/進入房間.feature` | `features/backend/dsl.md` § 共用定義「甲」 | 跟著改實作(相容擴充):這個檔沒有斷言到多出來的欄位 | — | Phase 1 |\n"
             "| `features/frontend/對手離開.feature` | `contracts/x.yaml` § `E` | 跟著改實作 | — | Phase 1 |\n"
             "| `features/backend/開始對局.feature` | `contracts/x.yaml` § `E` | 不受影響:沒用到 | — | — |\n"
             "| `features/backend/判定勝負.feature` | `contracts/x.yaml` § `E` | 意思會變 | Rule「丁」 | Q1 |\n"
@@ -135,11 +135,46 @@ class TaskIdTest(unittest.TestCase):
         affected = {p["number"]: p["affected"] for p in result["phases"]}
         self.assertEqual(affected[1], [
             {"feature_file": "features/backend/進入房間.feature", "sources": ["`contracts/x.yaml` § `E`", "`features/backend/dsl.md` § 共用定義「甲」"],
+             "mutate": ["`contracts/x.yaml` § `E`"], "compatible": ["`features/backend/dsl.md` § 共用定義「甲」"],
              "command": 'cd backend && uv run behave --tags="not @人工" ../specs/truth/features/backend/進入房間.feature'},
             {"feature_file": "features/frontend/對手離開.feature", "sources": ["`contracts/x.yaml` § `E`"],
+             "mutate": ["`contracts/x.yaml` § `E`"], "compatible": [],
              "command": 'cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend/對手離開'},
         ])
         self.assertEqual([a["feature_file"] for a in affected[2]], ["features/frontend/聊天區.feature"])
+
+    def test_segments_cut_by_size_and_cross_lane_wait(self) -> None:
+        """同一條車道連續的 phase 併成一段:滿 --max-phases 個就切;要等別條車道、開工時還湊不齊的 phase 也切。同段前面的 phase 當成已完成算此刻應綠範圍。"""
+        def phase(n: int, endpoint: str, folder: str) -> str:
+            return (f"## Phase {n}: `features/{folder}/p{n}.feature`\n\n- **Endpoint**:{endpoint}\n"
+                    f"- **Runner**:`cd backend && uv run behave ../specs/truth/features/{folder}/p{n}.feature`\n\n"
+                    f"- [ ] T{n:03d} 🔴 /bdd Red:寫 `a{n}.py`\n\n")
+        text = (
+            "# Tasks\n\n## 端點\n\n| Endpoint | `features/` 資料夾 | 資料夾 Runner | 回歸 |\n|---|---|---|---|\n"
+            "| E1 前端 | `frontend/` | `cd backend && uv run behave ../specs/truth/features/frontend` | `cd backend && uv run behave` |\n"
+            "| E2 後端 | `backend/` | `cd backend && uv run behave ../specs/truth/features/backend` | `cd backend && uv run behave` |\n\n"
+            "### 依賴矩陣\n\n| 消費端 \\ 提供端 | `features/backend/p4.feature` |\n|---|---|\n"
+            "| `features/frontend/p6.feature` | 依賴 |\n\n"
+            + "".join(phase(n, "E2 後端", "backend") for n in (1, 2, 3, 4)) + "".join(phase(n, "E1 前端", "frontend") for n in (5, 6))
+        )
+        self.tasks.write_text(text, encoding="utf-8")
+        code, result = run(PLAN_SCOPE, "--tasks", str(self.tasks), "--plan", str(self.package / "plan.md"), "--repo", str(self.repo),
+                           "--rewrite", "uv run behave=PYTHONPATH=$PWD uv run --no-sync behave")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["segments"], [
+            {"lane": "subagent E1", "phases": [5], "waits_for": [], "ready": True},
+            {"lane": "subagent E1", "phases": [6], "waits_for": [4, 5], "ready": False},
+            {"lane": "subagent E2", "phases": [1, 2, 3], "waits_for": [], "ready": True},
+            {"lane": "subagent E2", "phases": [4], "waits_for": [1, 2, 3], "ready": False},
+        ])
+        phases = {p["number"]: p for p in result["phases"]}
+        self.assertEqual(phases[3]["green_scope"]["feature_files"], [f"features/backend/p{n}.feature" for n in (1, 2, 3)])
+        self.assertEqual(phases[4]["green_scope"]["feature_files"], ["features/backend/p4.feature"])
+        self.assertEqual(len(phases[3]["green_scope"]["command_files"]), len(phases[3]["green_scope"]["commands"]))
+        self.assertTrue(phases[3]["runner"].startswith("cd backend && PYTHONPATH=$PWD uv run --no-sync behave "))
+        self.assertTrue(all("PYTHONPATH=$PWD uv run --no-sync behave" in c for c in phases[3]["green_scope"]["commands"]))
+        code, two = run(PLAN_SCOPE, "--tasks", str(self.tasks), "--plan", str(self.package / "plan.md"), "--repo", str(self.repo), "--max-phases", "2")
+        self.assertEqual([s["phases"] for s in two["segments"] if s["lane"] == "subagent E2"], [[1, 2], [3, 4]])
 
 
 if __name__ == "__main__":
