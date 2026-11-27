@@ -10,6 +10,7 @@
   條文          寫成 <產出物>〈條文名稱〉,產出物是憲法檔的檔名去掉 .md(例如 step-definition〈檔名以 _steps 結尾〉)
   結果          只能是「符合」或「不適用」;寫「不符合」或其他字都算不過
   位置或原因    符合的要有至少一個 `檔案:行號`;不適用的要寫出原因
+同一個檔還要有 `## 既有違反` 底下的表,表頭三欄照 bdd 驗收紀錄的樣板:條文、檔案、位置;沒有既有違反時留一列「無」。
 條文檔沒有任何條文時直接通過,不需要對照表。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1;條文檔或對照表讀不到時是 2。
 """
@@ -21,6 +22,8 @@ import sys
 from pathlib import Path
 
 HEADING = "## 憲法對照"
+EXISTING_HEADING = "## 既有違反"
+EXISTING_COLUMNS = ["條文", "檔案", "位置"]
 KEY = re.compile(r"^`?([\w.-]+)〈(.+)〉`?$")
 LOCATION = re.compile(r"[^\s`|:]+\.[A-Za-z0-9]+:\d+")
 PLACEHOLDER = {"", "無", "-", "—", "沒有"}
@@ -29,6 +32,21 @@ PLACEHOLDER = {"", "無", "-", "—", "沒有"}
 def fail(message: str) -> int:
     print(f"錯誤: {message}", file=sys.stderr)
     return 2
+
+
+def table_header(text: str, heading: str) -> list[str] | None:
+    """取出某個標題底下第一張表的表頭欄名;找不到標題回傳 None,標題底下沒有表回傳空清單。"""
+    lines = text.splitlines()
+    try:
+        start = next(i for i, line in enumerate(lines) if line.strip() == heading)
+    except StopIteration:
+        return None
+    for line in lines[start + 1 :]:
+        if line.startswith("## "):
+            break
+        if line.strip().startswith("|"):
+            return [c.strip() for c in line.strip().strip("|").split("|")]
+    return []
 
 
 def table_rows(text: str) -> list[list[str]] | None:
@@ -72,7 +90,8 @@ def main() -> int:
         return 0
 
     try:
-        rows = table_rows(args.table.read_text(encoding="utf-8"))
+        text = args.table.read_text(encoding="utf-8")
+        rows = table_rows(text)
     except OSError as error:
         return fail(f"讀不到對照表 {args.table}:{error};條文檔有 {len(expected)} 條條文,--table 要給含 `{HEADING}` 表的 Markdown 檔")
     if rows is None:
@@ -102,6 +121,13 @@ def main() -> int:
                 violations.append({"row": label, "message": "結果是不適用,但沒有寫原因"})
         else:
             violations.append({"row": label, "message": f"結果欄是「{result}」;只能是「符合」或「不適用」,不符合的要改到符合才交回"})
+
+    header = table_header(text, EXISTING_HEADING)
+    if header is None:
+        violations.append({"row": EXISTING_HEADING, "message": f"沒有 `{EXISTING_HEADING}` 這一段;沒有既有違反時也要留這一段,表裡寫一列「無」"})
+    elif header != EXISTING_COLUMNS:
+        found = "、".join(header) if header else "(沒有表)"
+        violations.append({"row": EXISTING_HEADING, "message": f"`{EXISTING_HEADING}` 的表頭是「{found}」;要照樣板寫成「{'、'.join(EXISTING_COLUMNS)}」三欄"})
 
     extra = [f"{a}〈{n}〉" for (a, n) in seen if (a, n) not in expected]
     passed = not violations
