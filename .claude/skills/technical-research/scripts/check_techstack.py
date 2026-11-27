@@ -4,8 +4,8 @@
 # ///
 """檢查專案唯一的一份 specs/truth/techstack.md 的結構是否符合本 skill 的骨架 templates/techstack.template.md,並對照這次 Plan 的 research.md 與 truth-changes.md。
 
-檢查項目:檔頭寫出最後更新的日期與迭代、四節齊全且順序正確、一覽表每一列的層只用七類且一列一個技術、
-依賴四類齊全且個數和列出的一致、每一項的出處都帶 plan 前綴且指回那次迭代存在的研究項、
+檢查項目:檔頭寫出最後更新的日期與迭代、五節齊全且順序正確、一覽表每一列的層只用七類且一列一個技術、
+依賴四類齊全且個數和列出的一致、量測護欄有恰好一行判定者與從 P1 起編號遞增的護欄、每一項的出處都帶 plan 前綴且指回那次迭代存在的研究項、
 這次 research.md 的每個研究項都有去處(被 techstack.md 引用,或在 research.md「對技術堆疊的變更」列為推翻既有決定或不改變技術堆疊)、
 這次動到的每一項都登記在 truth-changes.md(登記為 DELETE 的已經不在 techstack.md)。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
@@ -17,7 +17,9 @@ import re
 import sys
 from pathlib import Path
 
-SECTIONS = ["一覽", "依賴", "自寫取代套件", "刻意不用"]
+SECTIONS = ["一覽", "依賴", "自寫取代套件", "刻意不用", "量測護欄"]
+GUARD = "量測護欄"
+GUARD_ITEM = re.compile(r"^- (判定者|P(\d+))[::]\s*\S")
 LAYERS = ["前端", "後端", "資料", "領域", "測試", "交付", "部署"]
 DEPENDENCY_KINDS = ["後端 runtime", "前端 runtime", "開發", "系統套件"]
 OWNER = "technical-research"
@@ -35,18 +37,19 @@ UPDATED = re.compile(r"^\*\*最後更新\*\*[::]\s*\d{4}-\d{2}-\d{2}[((](\d{3}) 
 DEPENDENCY_LINE = re.compile(r"^- (後端 runtime|前端 runtime|開發|系統套件)[((](?:[^,,))]+[,,])?(\d+) 個[))][::](.*)$")
 PACKAGE = re.compile(rf"`([^`]+)`[((]({REFERENCES})[))]")
 STACK_ITEM = re.compile(r"^- (新引入|推翻既有決定|不改變技術堆疊)[::](.*)$")
-ELEMENT = re.compile(r"^(一覽列|依賴|自寫取代套件|刻意不用)「(.+)」$")
+ELEMENT = re.compile(r"^(一覽列|依賴|自寫取代套件|刻意不用|量測護欄)「(.+)」$")
 SEPARATOR = re.compile(r"^\|[\s:|-]+\|$")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")  # Markdown 表格裡跳脫的 \| 是內容,不是欄分隔
 
 R_HEADER = "檔頭寫出最後更新的日期與迭代"
-R_SECTIONS = "四節齊全且順序正確"
+R_SECTIONS = "五節齊全且順序正確"
 R_TABLE = "一覽表的層只用七類且一列一個技術"
 R_DEPENDENCY = "依賴四類齊全且個數和列出的一致"
+R_GUARD = "量測護欄有恰好一行判定者與從 P1 起編號遞增的護欄"
 R_REFERENCE_EXISTS = "每一項的出處都帶 plan 前綴且指回存在的研究項"
 R_COVERED = "這次的每個研究項都有去處"
 R_REGISTERED = "這次動到的每一項都登記在 truth-changes.md"
-RULES = [R_HEADER, R_SECTIONS, R_TABLE, R_DEPENDENCY, R_REFERENCE_EXISTS, R_COVERED, R_REGISTERED]
+RULES = [R_HEADER, R_SECTIONS, R_TABLE, R_DEPENDENCY, R_GUARD, R_REFERENCE_EXISTS, R_COVERED, R_REGISTERED]
 
 
 def read_lines(path: Path, what: str, fix: str) -> list[str]:
@@ -133,7 +136,8 @@ def main() -> int:
         elif current is not None:
             sections[current].append((number, line.strip()))
     if order != SECTIONS:
-        hint = ";「新引入與沿用」描述的是單次迭代,改寫在 research.md 的「對技術堆疊的變更」" if "新引入與沿用" in order else ""
+        hint = f";少了最後一節「{GUARD}」:列一個量測護欄的研究項,使用者確認後補上" if order == SECTIONS[:-1] else ""
+        hint = hint or ";「新引入與沿用」描述的是單次迭代,改寫在 research.md 的「對技術堆疊的變更」" if "新引入與沿用" in order else ""
         bad(R_SECTIONS, 0, "", f"`##` 標題要依序是 {'、'.join(SECTIONS)};實際是 {'、'.join(order) or '都沒有'}{hint}")
 
     # 每一項記成 (元素種類, 名稱, 行號, 原文, 這一項引用的研究項),供登記的核對使用
@@ -188,6 +192,27 @@ def main() -> int:
                 bad(R_REFERENCE_EXISTS, n, text, f"這一項要以 `(<plan 編號>-R<序號>)` 結尾(這次迭代是 `({prefix}-R<序號>)`),指回那次迭代的 research.md")
             elements.append((section, plain(text[2:]), n, text, check_references(n, text, trailing.group(0) if trailing else "")))
 
+    # 量測護欄:恰好一行判定者,護欄從 P1 起編號遞增(刪掉中間的一條時不往前補)
+    if GUARD in sections:
+        judges, numbers = 0, []
+        for n, text in sections[GUARD]:
+            if not text.startswith("- "):
+                continue
+            item = GUARD_ITEM.match(text)
+            if not item:
+                bad(R_GUARD, n, text, "量測護欄每一項寫成 `- 判定者:…(<出處>)` 或 `- P<序號>:…(<出處>)`")
+            elif item.group(1) == "判定者":
+                judges += 1
+            else:
+                numbers.append((n, text, int(item.group(2))))
+        if judges != 1:
+            bad(R_GUARD, 0, "", f"量測護欄要恰好一行 `- 判定者:…`,實際有 {judges} 行;判定者是 AI 時寫出「使用者尚未複核」")
+        if not numbers:
+            bad(R_GUARD, 0, "", "量測護欄沒有任何一條 `- P<序號>:…`;至少寫出量測時能啟動什麼、能寫到哪裡")
+        for (_, _, before), (n, text, value) in zip(numbers, numbers[1:]):
+            if value <= before:
+                bad(R_GUARD, n, text, f"P{value} 排在 P{before} 之後;護欄的編號要遞增,新加的接在最大的編號之後")
+
     # 這次的每個研究項都有去處:被 techstack.md 引用,或在 research.md 的「對技術堆疊的變更」列為推翻既有決定、不改變技術堆疊
     declared: dict[str, set[int]] = {"新引入": set(), "推翻既有決定": set(), "不改變技術堆疊": set()}
     in_stack = False
@@ -217,13 +242,15 @@ def main() -> int:
             continue
         match = ELEMENT.match(element)
         if not match:
-            bad(R_REGISTERED, number, line.strip(), f"元素「{element}」看不懂;寫成 一覽列「<技術>」、依賴「<套件>」、自寫取代套件「<這一項開頭的文字>」、刻意不用「<這一項開頭的文字>」,第一次建立這個檔時寫 {WHOLE_FILE}")
+            bad(R_REGISTERED, number, line.strip(), f"元素「{element}」看不懂;寫成 一覽列「<技術>」、依賴「<套件>」、自寫取代套件「<這一項開頭的文字>」、刻意不用「<這一項開頭的文字>」、量測護欄「判定者」或量測護欄「P<序號>」,第一次建立這個檔時寫 {WHOLE_FILE}")
             continue
         registered.append((number, line.strip(), match.group(1), plain(match.group(2)), action))
 
     def same(kind: str, name: str, row_kind: str, row_name: str) -> bool:
         if kind != row_kind:
             return False
+        if kind == GUARD:
+            return re.split(r"[::]", name, maxsplit=1)[0].strip() == row_name
         return name == row_name if kind in ("一覽列", "依賴") else name.startswith(row_name)
 
     for number, text, row_kind, row_name, action in registered:
@@ -237,7 +264,7 @@ def main() -> int:
     if not whole_file:
         for kind, element_name, n, text, refs in elements:
             if any(p == prefix for p, _ in refs) and not any(action != "DELETE" and same(kind, element_name, row_kind, row_name) for _, _, row_kind, row_name, action in registered):
-                bad(R_REGISTERED, n, text, f"這一項的出處有這次迭代的 {prefix}-R<序號>,truth-changes.md 卻沒有登記;補一列 `| `{TRUTH_FILE}` | {kind}「{CELL_SPLIT.split(text.strip('|'))[1].strip() if kind == '一覽列' else element_name if kind == '依賴' else '<這一項開頭的文字>'}」 | ADD 或 MODIFY | {OWNER} | R<序號> |`")
+                bad(R_REGISTERED, n, text, f"這一項的出處有這次迭代的 {prefix}-R<序號>,truth-changes.md 卻沒有登記;補一列 `| `{TRUTH_FILE}` | {kind}「{CELL_SPLIT.split(text.strip('|'))[1].strip() if kind == '一覽列' else element_name if kind == '依賴' else re.split(r'[::]', element_name, maxsplit=1)[0] if kind == GUARD else '<這一項開頭的文字>'}」 | ADD 或 MODIFY | {OWNER} | R<序號> |`")
 
     touched = bool(used) or bool(registered) or whole_file
     if updated and touched and updated[1].group(1) != prefix:

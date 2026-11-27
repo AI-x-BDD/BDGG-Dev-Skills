@@ -1,6 +1,6 @@
 ---
 name: technical-research
-description: 要依功能規格開始規劃實作、需要先研究技術選型與未知數時,用這支 Skill 依 spec.md、使用者指定的技術方向與專案既有的技術堆疊列出研究項,逐項以實測、估算、查證或判斷取得證據並做出決策,交出通過結構檢查的 research.md,就地修改 `specs/truth/techstack.md` 只留現況,並把變更登記進 Plan 的 truth-changes.md;使用者提到技術研究、技術選型、技術堆疊、tech stack、research.md、Phase 0、spike、可行性評估、先研究再規劃時使用。(未驗證)
+description: 要依功能規格開始規劃實作、需要先研究技術選型與未知數時,用這支 Skill 依 spec.md、使用者指定的技術方向與專案既有的技術堆疊列出研究項,逐項以實測、估算、查證或判斷取得證據並做出決策,交出通過結構檢查的 research.md,就地修改 `specs/truth/techstack.md`(含量測護欄)只留現況,並把變更登記進 Plan 的 truth-changes.md;使用者提到技術研究、技術選型、技術堆疊、tech stack、research.md、Phase 0、spike、可行性評估、先研究再規劃時使用。(未驗證)
 ---
 
 # SOP
@@ -9,7 +9,7 @@ description: 要依功能規格開始規劃實作、需要先研究技術選型�
 1. Read **研究的依據**:這次 Plan 的 spec.md(含「對既有行為的變更」)、使用者指定的技術方向,與專案現在的技術堆疊 `specs/truth/techstack.md`(沒有這個檔就是第一次迭代);使用者沒有指定 Plan 時,用 `specs/plans/` 底下狀態不是「已交付」、編號最大的那一個。
 2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/constitution_rules.py --constitution <專案根目錄>/constitution --artifact technical-research/research --artifact technical-research/techstack` **取得套用到研究產出的憲法條文**。
 3. Write 依 `rules/樣本-規範.md` 在 session 暫存區**寫出樣本分配表**:只憑檔名與筆數,標出每份真實樣本是調整用或驗收用。
-4. Think 依 `rules/研究項-規範.md` **列出研究項**:每個會影響實作的技術未知數或選型,標出它對應的 FR、NFR、SC、憲法條文或使用者指定;既有的技術堆疊已經決定、這次沒有理由推翻的不列,這次要推翻的列成研究項。
+4. Think 依 `rules/研究項-規範.md` **列出研究項**:每個會影響實作的技術未知數或選型,標出它對應的 FR、NFR、SC、憲法條文或使用者指定;既有的技術堆疊已經決定、這次沒有理由推翻的不列,這次要推翻的列成研究項;techstack.md 沒有量測護欄,或這次 SC、NFR 的量法它蓋不到時,列一個量測護欄的研究項並寫出草案。
 5. Ask **提出研究項清單**,問使用者是否要增減;若使用者要修改 → 跳至 Phase 1 Step 4。
 
 ## Phase 2: 寫出 research.md 並修改 techstack.md
@@ -20,7 +20,7 @@ description: 要依功能規格開始規劃實作、需要先研究技術選型�
 5. Write 依骨架 `templates/research.template.md` 與範例 `templates/research.template.example.md` 在 spec.md 所在的資料夾**寫出 research.md**。
 6. Think 依 `rules/變更清單-共通.md` **列出要查影響範圍的元素**:這次 techstack.md 不相容的 MODIFY 與 DELETE 的每一列與每一項。
 7. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --element "<Truth 檔>|<元素>|<動作>"` **取得每項變更的影響表**:每個元素一個 `--element`,命中不擋,影響表附在研究摘要。
-8. Write 依 `rules/技術堆疊-規範.md`、骨架 `templates/techstack.template.md` 與範例 `templates/techstack.template.example.md` **就地修改 `specs/truth/techstack.md`**:新增列、改既有列的用途或版本、刪掉被這次推翻的列與項目,只留現況;檔案不存在就建立它。
+8. Write 依 `rules/技術堆疊-規範.md`、骨架 `templates/techstack.template.md` 與範例 `templates/techstack.template.example.md` **就地修改 `specs/truth/techstack.md`**:新增列、改既有列的用途或版本、刪掉被這次推翻的列與項目,只留現況,「量測護欄」只在這次有它的研究項時才改;檔案不存在就建立它。
 9. Write 依 `rules/變更清單-規範.md` **把每一項變更登記進 truth-changes.md**:Plan 資料夾裡的那一份,登記者寫 `technical-research`,依據寫研究項。
 
 ## Phase 3: 驗收 research.md、techstack.md 與變更清單
