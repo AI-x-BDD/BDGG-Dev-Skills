@@ -1,0 +1,25 @@
+{
+  "_說明": "本 Skill 受專案憲法約束的產出物與不可取代的範圍;constitution 的 check_constitution.py 掃同層每支 Skill 的這個檔取得合法的 <skill>/<產出物>,新增 Skill 只要放這個檔,不用改腳本。artifacts:產出物 ID 對說明。locked.skill:整支 Skill 的規範都不可取代(寫原因)。locked.files:整個規範檔不可取代。locked.rules:單條 Rule 不可取代,鍵寫成 <規範檔名>〈Rule 名稱〉。",
+  "artifacts": {
+    "step-definition": "Step Definition 與它的支援檔(hook、World、helper)",
+    "product-code": "bdd 的 Green 與 Refactor 寫出或改到的產品碼"
+  },
+  "locked": {
+    "files": {
+      "共用-規範.md": "strict 判讀與不改 Feature File 是紅燈、綠燈能不能相信的前提",
+      "紅燈-規範.md": "紅燈的判定決定流程往哪裡走,implement 的驗收依賴它",
+      "重構-規範.md": "重構的範圍與每一步重跑決定流程",
+      "實作-規範.md": "只寫最少產品碼、業務邏輯放產品碼、停下回報決定流程"
+    },
+    "rules": {
+      "runner-規範.md〈沿用專案既有的語言與 runner〉": "兩套 runner 會讓 implement 的 Runner 指令與回歸結果對不上",
+      "runner-規範.md〈沒有既有 runner 時,依使用者確認的語言選 runner〉": "本 Skill 的 strict、World、hook 規則只照表內的 runner 寫",
+      "runner-規範.md〈開 strict〉": "沒開 strict 時 undefined 與 pending 不算失敗,紅燈與綠燈都不可信",
+      "runner-規範.md〈Python 專案在 environment.py 第一行關掉 bytecode 快取〉": "沿用舊的 .pyc 時紅燈、綠燈與突變的結果都是假的",
+      "runner-規範.md〈報告若會離開本機,要清掉環境欄位〉": "機密",
+      "glue-規範.md〈glue 要薄:只解析參數、呼叫產品碼、斷言〉": "算式進了 glue,產品碼沒做也會綠,紅燈證據是假的",
+      "glue-規範.md〈glue 用到的產品碼還不存在時先建空殼〉": "沒有空殼就拿不到斷言造成的紅燈",
+      "glue-規範.md〈用斷言判定結果,不靠回傳值〉": "runner 只在拋出例外時判定失敗"
+    }
+  }
+}

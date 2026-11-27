@@ -1,0 +1,12 @@
+{
+  "_說明": "本 Skill 受專案憲法約束的產出物與不可取代的範圍;constitution 的 check_constitution.py 掃同層每支 Skill 的這個檔取得合法的 <skill>/<產出物>,新增 Skill 只要放這個檔,不用改腳本。artifacts:產出物 ID 對說明。locked.skill:整支 Skill 的規範都不可取代(寫原因)。locked.files:整個規範檔不可取代。locked.rules:單條 Rule 不可取代,鍵寫成 <規範檔名>〈Rule 名稱〉。",
+  "artifacts": {
+    "openapi": "specs/truth/contracts/ 底下的 OpenAPI 規格檔",
+    "asyncapi": "specs/truth/contracts/ 底下的 AsyncAPI 規格檔"
+  },
+  "locked": {
+    "rules": {
+      "契約-規範.md〈前幾步定下的照原文用,不另起〉": "跨規格檔的一致性,下游的 data-plan 與 tasks 依賴同一套名稱"
+    }
+  }
+}

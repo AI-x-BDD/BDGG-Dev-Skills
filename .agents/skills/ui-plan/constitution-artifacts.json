@@ -1,0 +1,14 @@
+{
+  "_說明": "本 Skill 受專案憲法約束的產出物與不可取代的範圍;constitution 的 check_constitution.py 掃同層每支 Skill 的這個檔取得合法的 <skill>/<產出物>,新增 Skill 只要放這個檔,不用改腳本。artifacts:產出物 ID 對說明。locked.skill:整支 Skill 的規範都不可取代(寫原因)。locked.files:整個規範檔不可取代。locked.rules:單條 Rule 不可取代,鍵寫成 <規範檔名>〈Rule 名稱〉。",
+  "artifacts": {
+    "style": "原型的樣式檔",
+    "mock": "原型的假資料",
+    "page": "原型的畫面",
+    "states": "原型的狀態總覽"
+  },
+  "locked": {
+    "rules": {
+      "原型-規範.md〈每個驗收情境都看得到〉": "畫面的 data-state 是 tasks 的錨點"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "_說明": "本 Skill 受專案憲法約束的產出物與不可取代的範圍;constitution 的 check_constitution.py 掃同層每支 Skill 的這個檔取得合法的 <skill>/<產出物>,新增 Skill 只要放這個檔,不用改腳本。artifacts:產出物 ID 對說明。locked.skill:整支 Skill 的規範都不可取代(寫原因)。locked.files:整個規範檔不可取代。locked.rules:單條 Rule 不可取代,鍵寫成 <規範檔名>〈Rule 名稱〉。",
+  "artifacts": {
+    "acceptance": "Plan 資料夾 features/acceptance/ 底下的總驗收 Feature File"
+  },
+  "locked": {
+    "files": {
+      "旅程-規範.md": "旅程與 CH 的對應被 check_acceptance.py 與 dsl-refine 的 check_trace.py 讀取"
+    },
+    "rules": {
+      "Gherkin-規範.md〈只產一份 feature,放在 features/acceptance/〉": "落點被 check_acceptance.py、tasks 與 implement 的腳本讀取",
+      "Gherkin-規範.md〈不用 Rule 包裝〉": "check_acceptance.py 檢查;原子的 Rule 由 dsl-refine 展開時才建立",
+      "Gherkin-規範.md〈被拒絕寫成「前一個動作被拒絕,原因是 \"列舉值\"」〉": "dsl-refine 依這個固定寫法定義句型與列舉值,引號與列舉值是流程契約"
+    }
+  }
+}

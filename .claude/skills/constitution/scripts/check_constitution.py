@@ -5,13 +5,13 @@
 """檢查專案 constitution/ 資料夾裡每個憲法檔的結構。
 
 檢查項目:
-  路徑合法      每個檔是 <SDD Skill>/<產出物>.md 或 _shared/<主題>.md;合法的產出物從本 skill 同層
-                各 SDD Skill 的 templates/ 推出(去掉 .template 與副檔名,不含 .example 檔與委派指示)
+  路徑合法      每個檔是 <Skill>/<產出物>.md 或 _shared/<主題>.md;合法的產出物來自本 skill 同層
+                每支 Skill 的 constitution-artifacts.json 的 artifacts(輸出的 legal_artifacts 是完整清單)
   applies_to    _shared/ 的檔有 applies_to 檔頭,列出的每個 <skill>/<產出物> 都合法;其他檔沒有 applies_to
   Rule 格式     每個 # 標題都是 `# Rule N [must|should] - 名稱`,N 從 1 起連號,每條都有 `- 為什麼:`
   example 成對  每條 Rule 至少有一個 ## good example 與一個 ## bad example,每個 example 都附 code block
   取代合法      `- 取代:<skill>/rules/<規範檔>〈Rule 名稱〉` 指到的規範檔與 Rule 存在,Skill 是這條條文管的產出物
-                所屬的 Skill,而且不在 LOCKED 列的不可取代範圍
+                所屬的 Skill,而且不在各支 Skill 的 constitution-artifacts.json 列的不可取代範圍
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 """
 
@@ -21,45 +21,7 @@ import re
 import sys
 from pathlib import Path
 
-SDD_SKILLS = [
-    "specify",
-    "technical-research",
-    "system-analysis",
-    "api-plan",
-    "data-plan",
-    "deploy-plan",
-    "ui-plan",
-    "testplan",
-    "tasks",
-    "analyze",
-]
-NOT_ARTIFACTS = {"委派指示"}
-
-# 不可取代的範圍:流程契約(下游腳本讀取的結構)與機密
-LOCKED = {
-    "整支 Skill": {
-        "specify": "spec.md 的段落與 FR、NFR、SC 編號被 system-analysis、tasks、implement 的腳本讀取",
-        "technical-research": "research.md 的 R 編號與 techstack.md 的段落被 tasks、implement 的腳本引用",
-        "system-analysis": "plan.md 的端點、波段表與 Documentation 樹被 planner 與 implement 的腳本讀取",
-        "tasks": "tasks.md 的任務編號、⚙ 與 📎 錨點被 implement 的腳本讀取"
-    },
-    "Rule 名稱": {
-        "憲法的條文和本 Skill 的規範都要照做": "管的是怎麼套用憲法本身",
-        "只有 waive 列的 Rule 改照條文做": "管的是怎麼套用憲法本身",
-        "沒有點名取代的衝突照本 Skill 的 Rule 做並交給使用者決定": "管的是怎麼套用憲法本身"
-    },
-    "規範檔": {
-        "腳本執行-規範.md": "管的是怎麼執行腳本,不是產出物",
-        "憲法-規範.md": "管的是怎麼套用憲法本身"
-    },
-    "Rule": {
-        "api-plan/rules/契約-規範.md〈前幾步定下的照原文用,不另起〉": "跨規格檔的一致性,下游的 data-plan 與 tasks 依賴同一套名稱",
-        "data-plan/rules/資料表-規範.md〈欄位對應前幾步規格檔的原文〉": "跨規格檔的一致性",
-        "deploy-plan/rules/部署-規範.md〈機密只寫成 ${變數},值不進任何檔〉": "機密",
-        "deploy-plan/rules/部署-規範.md〈port 與路徑照前幾步規格檔的原文〉": "跨規格檔的一致性",
-        "ui-plan/rules/原型-規範.md〈每個驗收情境都看得到〉": "畫面的 data-state 是 tasks 的錨點"
-    }
-}
+DECLARATION = "constitution-artifacts.json"
 
 RULE_HEADING = re.compile(r"^# Rule (\d+) \[(must|should)\] - \S")
 FRONT_APPLIES = re.compile(r"^applies_to:\s*\[(.*)\]\s*$")
@@ -73,21 +35,34 @@ CHECK_EXAMPLE = "example 成對"
 CHECK_REPLACE = "取代合法"
 
 
-def legal_artifacts(skills_dir: Path) -> dict[str, set[str]]:
-    """每支 SDD Skill 的合法產出物,從它的 templates/ 推出。"""
-    result: dict[str, set[str]] = {}
-    for skill in SDD_SKILLS:
-        templates = skills_dir / skill / "templates"
-        names: set[str] = set()
-        if templates.is_dir():
-            for f in templates.iterdir():
-                if not f.is_file() or ".example" in f.name:
-                    continue
-                stem = f.name.split(".")[0]
-                if stem and stem not in NOT_ARTIFACTS:
-                    names.add(stem)
-        result[skill] = names
-    return result
+def load_declarations(skills_dir: Path) -> tuple[dict[str, set[str]], dict, list[str]]:
+    """讀同層每支 Skill 的宣告檔;回傳 (每支 Skill 的合法產出物, 不可取代的範圍, 宣告檔的問題)。"""
+    artifacts: dict[str, set[str]] = {}
+    locked: dict = {"整支 Skill": {}, "Rule 名稱": {}, "規範檔": {}, "Skill 的規範檔": {}, "Rule": {}}
+    problems: list[str] = []
+    for path in sorted(skills_dir.glob(f"*/{DECLARATION}")):
+        skill = path.parent.name
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            problems.append(f"{skill}/{DECLARATION} 不是合法的 JSON:{error}")
+            continue
+        names = data.get("artifacts", {}) if isinstance(data, dict) else None
+        lock = data.get("locked", {}) if isinstance(data, dict) else None
+        if not isinstance(names, dict) or not isinstance(lock, dict):
+            problems.append(f"{skill}/{DECLARATION} 要有 artifacts 與 locked 兩個物件")
+            continue
+        artifacts[skill] = set(names)
+        if lock.get("skill"):
+            locked["整支 Skill"][skill] = lock["skill"]
+        for rule_file, reason in lock.get("files", {}).items():
+            locked["Skill 的規範檔"][f"{skill}/rules/{rule_file}"] = reason
+        for key, reason in lock.get("rules", {}).items():
+            locked["Rule"][f"{skill}/rules/{key}"] = reason
+        shared = data.get("global_locked", {})
+        locked["規範檔"].update(shared.get("files", {}))
+        locked["Rule 名稱"].update(shared.get("rule_names", {}))
+    return artifacts, locked, problems
 
 
 def split_front(lines: list[str]) -> tuple[list[str] | None, list[str], int]:
@@ -188,6 +163,9 @@ def check_replaces(rel: str, rules: list[dict], target_skills: set[str], skills_
                 bad(CHECK_REPLACE, rel, where, f"{skill} 的規範不可取代:{locked['整支 Skill'][skill]}")
             elif rule_file in locked.get("規範檔", {}):
                 bad(CHECK_REPLACE, rel, where, f"{rule_file} 不可取代:{locked['規範檔'][rule_file]}")
+            elif f"{skill}/rules/{rule_file}" in locked.get("Skill 的規範檔", {}):
+                reason = locked["Skill 的規範檔"][f"{skill}/rules/{rule_file}"]
+                bad(CHECK_REPLACE, rel, where, f"{skill}/rules/{rule_file} 整個檔不可取代:{reason}")
             elif name in locked.get("Rule 名稱", {}):
                 bad(CHECK_REPLACE, rel, where, f"〈{name}〉不可取代:{locked['Rule 名稱'][name]}")
             elif key in locked.get("Rule", {}):
@@ -203,6 +181,10 @@ def main() -> int:
         required=True,
         help="專案根目錄底下的 constitution 資料夾(裡面是 <skill>/<產出物>.md 與 _shared/),不是單一個檔",
     )
+    parser.add_argument(
+        "--skills",
+        help=f"放各支 Skill 的資料夾(每支 Skill 底下有 {DECLARATION});預設是這支腳本往上兩層,通常不用給",
+    )
     args = parser.parse_args()
 
     root = Path(args.constitution)
@@ -213,18 +195,21 @@ def main() -> int:
         )
         return 2
 
-    skills_dir = Path(__file__).resolve().parents[2]
-    artifacts = legal_artifacts(skills_dir)
+    skills_dir = Path(args.skills).resolve() if args.skills else Path(__file__).resolve().parents[2]
+    artifacts, locked, problems = load_declarations(skills_dir)
+    if problems:
+        print("宣告檔讀不了:" + ";".join(problems), file=sys.stderr)
+        return 2
     if not any(artifacts.values()):
         print(
-            f"在 {skills_dir} 找不到任何 SDD Skill 的 templates/(預期有 {', '.join(SDD_SKILLS)});"
-            "這支腳本要放在和它們同一層的 constitution/scripts/ 底下",
+            f"在 {skills_dir} 找不到任何宣告了產出物的 {DECLARATION};"
+            "這支腳本要放在和各支 Skill 同一層的 constitution/scripts/ 底下,或用 --skills 指到那一層",
             file=sys.stderr,
         )
         return 2
     legal_ids = {f"{s}/{a}" for s, names in artifacts.items() for a in names}
+    owners = sorted(s for s, names in artifacts.items() if names)
 
-    locked = LOCKED
     violations: dict[str, list[dict]] = {
         CHECK_PATH: [], CHECK_APPLIES: [], CHECK_RULE: [], CHECK_EXAMPLE: [], CHECK_REPLACE: []
     }
@@ -243,14 +228,14 @@ def main() -> int:
             continue
         if not shared:
             if len(parts) != 2:
-                bad(CHECK_PATH, rel, "路徑", "要是 <SDD Skill>/<產出物>.md 或 _shared/<主題>.md")
+                bad(CHECK_PATH, rel, "路徑", "要是 <Skill>/<產出物>.md 或 _shared/<主題>.md")
                 continue
             skill, artifact = parts[0], path.stem
-            if skill not in artifacts:
-                bad(CHECK_PATH, rel, "路徑", f"「{skill}」不是 SDD Skill;可以用的是 {', '.join(SDD_SKILLS)}")
+            if not artifacts.get(skill):
+                bad(CHECK_PATH, rel, "路徑", f"「{skill}」沒有宣告受憲法約束的產出物;可以用的是 {', '.join(owners)}")
                 continue
-            if artifact not in artifacts[skill]:
-                legal = ", ".join(sorted(artifacts[skill])) or "(沒有)"
+            if artifact not in artifacts.get(skill, set()):
+                legal = ", ".join(sorted(artifacts.get(skill, set()))) or "(沒有)"
                 bad(CHECK_PATH, rel, "路徑", f"{skill} 沒有「{artifact}」這個產出物;可以用的是 {legal}")
 
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -284,7 +269,8 @@ def main() -> int:
     passed = all(not items for items in violations.values())
     print(
         json.dumps(
-            {"constitution": str(root), "passed": passed, "files": summary, "checks": checks},
+            {"constitution": str(root), "passed": passed, "legal_artifacts": sorted(legal_ids),
+             "files": summary, "checks": checks},
             ensure_ascii=False,
             indent=2,
         )
