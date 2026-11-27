@@ -1,7 +1,7 @@
 """implement 的 run_evidence.py(存證據)與 check_evidence.py(不重跑、只核對存檔)。
 
 夾具是一個暫時的 git repo:`out.txt` 的內容就是「runner 的輸出」,指令是 `cat out.txt`,改 out.txt 就等於改了程式碼與測試結果。
-要擋下的:測試之後又改檔才 commit(tree 對不上)、通過數和 Feature File 的 Scenario 數不符、要做突變的來源沒有突變、突變沒有變紅、
+要擋下的:測試之後又改檔才 commit(tree 對不上)、同一個突變沒有理由就當成兩個來源的證據、通過數和 Feature File 的 Scenario 數不符、要做突變的來源沒有突變、突變沒有變紅、
 commit 改到規格檔、抽查的計數和存檔不一致;要放行的:正常的一輪、相容擴充的來源沒做突變、沒有重構時沿用 🟢。
 用法:python3 -m unittest ci.test_evidence(需要 gherkin-official 與 git;沒有時整組跳過)
 """
@@ -28,6 +28,7 @@ GREEN = "2 scenarios passed, 0 failed, 0 skipped\n"
 RED = "1 scenario passed, 1 failed, 0 skipped\n"
 FEATURE = "Feature: 範例\n\n  Scenario: 第一個\n    Given 有一個東西\n\n  Scenario: 第二個\n    Given 有一個東西\n"
 SOURCE = "`features/backend/dsl.md` § 句型「甲」"
+OTHER = "`features/backend/dsl.md` § 句型「乙」"
 
 
 def call(script: Path, *args: str) -> tuple[int, dict]:
@@ -80,9 +81,9 @@ class EvidenceTest(unittest.TestCase):
                  "tasks": [{"id": f"T00{i}", "step": step, "files": ["steps/步驟.py"] if step == "red" else []} for i, step in enumerate(steps, 1)]}
         self.scope.write_text(json.dumps({"phases": [phase]}, ensure_ascii=False), encoding="utf-8")
 
-    def run_tests(self, what: str, label: str, source: str | None = None) -> dict:
+    def run_tests(self, what: str, label: str, source: str | None = None, reason: str | None = None) -> dict:
         args = ["--dir", str(self.dir), "--repo", str(self.repo), "--scope-file", str(self.scope), "--phase", "1", "--run", what, "--label", label]
-        code, result = call(RUN, *args, *(["--source", source] if source else []))
+        code, result = call(RUN, *args, *(["--source", source] if source else []), *(["--shared-reason", reason] if reason else []))
         self.assertEqual(code, 0, result)
         return result
 
@@ -146,6 +147,37 @@ class EvidenceTest(unittest.TestCase):
         code, result = self.check(self.commit("feat: 綠"))
         self.assertEqual(code, 1)
         self.assertTrue(any("沒有一個變紅" in p for p in result["problems"]), result["problems"])
+
+    def two_sources(self, second_text: str, reason: str | None = None) -> tuple[int, dict]:
+        """兩個要做突變的來源:第一個把 out.txt 改成 RED,第二個改成 second_text;回傳核對結果。"""
+        self.write_scope(mutate=[SOURCE, OTHER], compatible=[])
+        self.run_tests("runner", "red")
+        (self.repo / "out.txt").write_text(GREEN, encoding="utf-8")
+        self.run_tests("green_scope", "green")
+        self.run_tests("affected", "green")
+        (self.repo / "out.txt").write_text(RED, encoding="utf-8")
+        self.run_tests("affected", "mutation", SOURCE)
+        (self.repo / "out.txt").write_text(second_text, encoding="utf-8")
+        self.run_tests("affected", "mutation", OTHER, reason)
+        (self.repo / "out.txt").write_text(GREEN, encoding="utf-8")
+        return self.check(self.commit("feat: 綠"))
+
+    def test_same_mutation_for_two_sources_fails(self) -> None:
+        code, result = self.two_sources(RED)
+        self.assertEqual(code, 1)
+        self.assertTrue(any("同一個改法" in p for p in result["problems"]), result["problems"])
+
+    def test_different_mutations_for_two_sources_pass(self) -> None:
+        """對照組:同樣兩個來源,各用不同的改法,不需要理由就過。"""
+        code, result = self.two_sources("0 scenarios passed, 2 failed, 0 skipped\n")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["shared_mutations"], [])
+
+    def test_same_mutation_with_reason_passes(self) -> None:
+        """對照組:同一個改法,但寫了理由,放行並列在 shared_mutations。"""
+        code, result = self.two_sources(RED, "兩個句型都由 started 廣播的同一個欄位做出來")
+        self.assertEqual(code, 0, result)
+        self.assertEqual([(s["source"], s["same_as"]) for s in result["shared_mutations"]], [(OTHER, SOURCE)])
 
     def test_compatible_source_needs_no_mutation(self) -> None:
         self.write_scope(mutate=[], compatible=[SOURCE])

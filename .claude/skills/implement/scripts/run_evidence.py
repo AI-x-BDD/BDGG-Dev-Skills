@@ -12,6 +12,8 @@
   command      --command 給的一條指令(只跑單一 Scenario 時用)
 --label 是這次執行的用途:red(紅燈)、green(🟢 的全綠)、mutation(突變,要加 --source)、refactor-step(重構的一小步)、
 refactor(重構結束)、remove(🗑 移除之後)、spot(主 agent 的抽查)、other。
+突變共用:一個來源變更的突變和另一個來源用的是同一個改法(執行時的 tree 相同)時,要加 --shared-reason 寫出兩個來源的實作為什麼是同一處;
+          沒有理由,check_evidence.py 會判不過。
 開一段:--init 建立證據資料夾並寫 segment.json(車道、這一段的 phase、委派時帶的模型、worktree、起點 commit),由主 agent 在委派前執行一次。
 tree 雜湊:用暫時的 index 把工作區沒被忽略的檔全部加進去再 write-tree(不動真正的 index);之後 commit 的 tree 和它相同,
           就代表那次測試跑的是被 commit 的那一份程式碼。HEAD 沒有追蹤的符號連結(連進 worktree 的相依)不算。
@@ -120,6 +122,7 @@ def main() -> int:
     parser.add_argument("--run", choices=RUNS, help="跑哪一組指令:runner、green_scope、affected 從 --scope-file 取,command 用 --command 給的")
     parser.add_argument("--label", choices=LABELS, help="這次執行的用途")
     parser.add_argument("--source", help="突變的來源變更,照 --scope-file 裡 affected 的 sources 原文;--run affected 時只跑以它為來源的檔")
+    parser.add_argument("--shared-reason", help="--label mutation 用:這次的突變和另一個來源變更用的是同一個改法時,寫出兩個來源的實作為什麼是同一處")
     parser.add_argument("--command", help="--run command 用:要執行的那一條指令")
     parser.add_argument("--timeout", type=int, default=1800, help="每一條指令最多跑幾秒,預設 1800")
     args = parser.parse_args()
@@ -209,7 +212,7 @@ def main() -> int:
         log = f"{seq:03d}-p{args.phase}-{args.label}-{slug(target)}.log"
         (args.dir / log).write_text(output, encoding="utf-8")
         parsed = parse_counts(output)
-        record = {"seq": seq, "phase": args.phase, "label": args.label, "target": target, "source": args.source, "command": command,
+        record = {"seq": seq, "phase": args.phase, "label": args.label, "target": target, "source": args.source, "shared_reason": args.shared_reason, "command": command,
                   "exit_code": exit_code, "seconds": seconds, "started": started, "tree": tree, "head": head,
                   "runner": parsed[0] if parsed else None, "counts": parsed[1] if parsed else None, "log": log}
         with manifest.open("a", encoding="utf-8") as handle:

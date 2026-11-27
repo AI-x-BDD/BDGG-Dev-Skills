@@ -10,7 +10,9 @@
         那些檔的 pickle 數 − `@人工`(官方 Gherkin parser,Scenario Outline 每個 Examples 列一個)
   突變  被波及檔每一個要做突變的來源變更(--scope-file 裡 affected 的 mutate;compatible 的不用),要有 label 是 mutation、帶那個來源的存檔,
         而且當時的 tree 和全綠那次不同;一個來源底下沒有任何檔變紅就不過,只有某個檔沒變紅的列在 unverified。
-        還原不必重跑:commit 的 tree 等於全綠那次的 tree,就證明突變已經還原
+        還原不必重跑:commit 的 tree 等於全綠那次的 tree,就證明突變已經還原。
+        兩個來源的突變執行時的 tree 相同(同一個改法)時,較晚做的那個來源的存檔要有 shared_reason(run_evidence.py --shared-reason),
+        沒有就不過;有理由的列在 shared_mutations,理由成不成立由讀的人判斷
   重構  有 --refactor-commit 而且它的 tree 和 🟢 的不同時,label 是 refactor 的存檔要在它的 tree 上跑過此刻應綠範圍每一條,全綠,
         通過數和 🟢 那次一樣;沒有給、或 tree 相同(沒有重構),沿用 🟢 的結果
   移除  phase 有 🗑 時要給 --remove-commit,label 是 remove 的存檔要在它的 tree 上跑過此刻應綠範圍每一條,全綠
@@ -139,6 +141,8 @@ def check_phase(args: argparse.Namespace) -> int:
         picked = final_set(records, "green", scope_targets + affected_targets, args.green_commit, repo, problems)
         result["green"] = {t: {"log": r["log"], "counts": r["counts"]} for t, r in picked.items()}
         green_tree = git(repo, "rev-parse", f"{args.green_commit}^{{tree}}")
+        seen: dict[str, dict] = {}
+        shared: list[dict] = []
         for source in dict.fromkeys(s for e in affected for s in e.get("mutate", e["sources"])):
             reds = 0
             for e in affected:
@@ -150,6 +154,14 @@ def check_phase(args: argparse.Namespace) -> int:
                     problems.append(f"突變 {source}:`{e['feature_file']}` 沒有存檔;以 run_evidence.py --label mutation --run affected --source 執行")
                     continue
                 record = mine[-1]
+                first = seen.setdefault(record["tree"], record)
+                if first.get("source") != source:
+                    reason = (record.get("shared_reason") or "").strip()
+                    if reason:
+                        shared.append({"source": source, "same_as": first.get("source"), "reason": reason, "log": record["log"]})
+                    else:
+                        problems.append(f"突變 {source}:{record['log']} 和來源 {first.get('source')} 的 {first['log']} 是同一個改法(執行時的程式碼相同),"
+                                        "同一個突變不能當成兩個來源的證據;換一個只改回這個來源的改法,兩個來源的實作確實是同一處時以 --shared-reason 寫出理由重跑")
                 if record["tree"] == green_tree:
                     problems.append(f"突變 {source}:{record['log']} 執行時的程式碼和全綠那次相同,實作沒有真的改回舊行為")
                 elif (record.get("counts") or {}).get("failed", 0) > 0:
@@ -158,6 +170,7 @@ def check_phase(args: argparse.Namespace) -> int:
                     unverified.append(f"`{e['feature_file']}`:來源 {source} 的突變下沒有變紅,對齊新定義沒有被證明({describe(record)})")
             if reds == 0:
                 problems.append(f"突變 {source}:以它為來源的被波及檔沒有一個變紅,照新定義改的 Step Definition 沒有一個抓得到舊行為")
+        result["shared_mutations"] = shared
         skipped = [s for e in affected for s in e.get("compatible", [])]
         if skipped:
             notes.append("相容擴充、不做突變的來源:" + ";".join(dict.fromkeys(skipped)))
