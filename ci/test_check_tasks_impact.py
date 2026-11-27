@@ -2,11 +2,12 @@
 
 fixture 是暫存目錄裡的最小 Plan / Truth:tasks.md 直接用 tasks skill 的 templates/tasks.example.md(002-in-game-chat),
 truth-changes.md 只登記 `features/backend/訊息內容限制.feature`;--impact 是手寫的 find_truth_impact --from-changes 輸出,
-summary.by_file 和範例〈影響〉表的一列相同,另加一列落在清單裡的檔(不進表);possible_files 一個檔,對上範例的摘要行。
+summary.by_file 和範例〈影響〉表的一列相同;possible_files 一個檔,對上範例的摘要行。
 只看「影響」這一項的結果,其他項目不在這裡測。
 涵蓋:範例原樣 → 過;拿掉一列(對照組)→ 不過;沒給 --impact → 未檢查;🟢 沒寫被波及的檔、多出 by_file 以外的列 → 不過;
 不受影響沒理由 → 不過、有理由 → 過;意思會變沒寫 Rule 或 Q 在 plan.md 找不到 → 不過、都有 → 過;
-摘要行缺少或檔數和 possible_files 不同 → 不過;by_file 是空的時寫「沒有」→ 過,有列卻寫「沒有」→ 不過;沒有 by_file 的舊輸出 → exit 2。
+摘要行缺少或檔數和 possible_files 不同 → 不過;by_file 是空的時寫「沒有」→ 過,有列卻寫「沒有」→ 不過;沒有 by_file 的舊輸出 → exit 2;
+清單內的檔沒登記的 Rule 也要一列、去處是它自己的 phase;追不到的元素每項一行判讀;孤兒句型與 dsl.md 已刪掉的定義要有 🗑 寫出來。
 用法:uv run --with pyyaml --with 'pydbml>=1.1,<2' --with 'gherkin-official>=43.0.0,<44' python -m unittest ci.test_check_tasks_impact
 """
 
@@ -39,15 +40,13 @@ def by_file(feature: str, rules: list[str]) -> dict:
     return {"feature": feature, "source": SOURCE, "rules": rules, "scope": "超出"}
 
 
-def impact(rows: list[dict], possible: list[str]) -> dict:
+def impact(rows: list[dict], possible: list[str], orphans: list | None = None, removed: list | None = None, unresolved: list | None = None) -> dict:
     return {"plan": "specs/plans/002-in-game-chat", "repo": ".", "base": None, "mode": "from-changes", "notes": [], "elements": [],
-            "summary": {"by_file": rows, "possible_files": possible}}
+            "summary": {"by_file": rows, "possible_files": possible, "orphan_sentences": orphans or [], "removed_definitions": removed or [],
+                        "unresolved_items": unresolved or []}}
 
 
-EXAMPLE_ROWS = [
-    by_file("features/backend/進入房間.feature", ["房號不是 4 位數字時必須被拒絕"]),
-    by_file("features/backend/訊息內容限制.feature", ["訊息必須有內容"]),  # 在清單裡,由自己的 phase 跑,不進表
-]
+EXAMPLE_ROWS = [by_file("features/backend/進入房間.feature", ["房號不是 4 位數字時必須被拒絕"])]
 POSSIBLE = ["features/backend/開始對局.feature"]
 
 
@@ -138,6 +137,47 @@ class ImpactCheckTest(unittest.TestCase):
         check = self.impact_check(tasks, EXAMPLE_ROWS[1:])
         self.assertEqual(check["result"], "過", check["evidence"])
         self.assertEqual(self.impact_check(tasks, EXAMPLE_ROWS)["result"], "不過")
+
+    def run_extra(self, tasks: str, rows: list[dict], **extra: list) -> dict:
+        self.tasks.write_text(tasks, encoding="utf-8")
+        _, result = self.run_check(tasks, report=impact(rows, POSSIBLE, **extra))
+        return next(c for c in result.get("checks", []) if c["check"].startswith("〈影響〉表"))
+
+    def test_listed_file_goes_to_its_own_phase(self) -> None:
+        own = "features/backend/訊息內容限制.feature"
+        rows = EXAMPLE_ROWS + [by_file(own, ["訊息必須有內容"])]
+        row = f"| `{own}` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作 | — | Phase 3 |\n"
+        check = self.impact_check(self.example.replace(ROW_ENTER, ROW_ENTER + row), rows)
+        self.assertEqual(check["result"], "過", check["evidence"])
+        check = self.impact_check(self.example.replace(ROW_ENTER, ROW_ENTER + row.replace("Phase 3", "Phase 2")), rows)
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("自己的 phase", check["evidence"])
+        self.assertEqual(self.impact_check(self.example, rows)["result"], "不過", "清單內的檔沒登記的 Rule 也要有一列")
+
+    def test_unresolved_items_need_a_line_each(self) -> None:
+        item = {"truth_file": "techstack.md", "element": "一覽列「`src/room.ts` 的房間狀態」", "action": "MODIFY", "reason": "介面來源沒登記"}
+        self.assertEqual(self.run_extra(self.example, EXAMPLE_ROWS, unresolved=[item])["result"], "不過")
+        counted = self.example.replace("追不到:0 項", "追不到:1 項")
+        self.assertEqual(self.run_extra(counted, EXAMPLE_ROWS, unresolved=[item])["result"], "不過", "只改數字、沒有那一項的判讀")
+        line = "追不到:1 項\n- `techstack.md` § 一覽列「`src/room.ts` 的房間狀態」:只改狀態欄的說明,T006 的 🟢 一併確認 `src/room.ts`"
+        check = self.run_extra(self.example.replace("追不到:0 項", line), EXAMPLE_ROWS, unresolved=[item])
+        self.assertEqual(check["result"], "過", check["evidence"])
+        self.assertEqual(self.impact_check(self.example.replace("\n追不到:0 項\n", "\n"), EXAMPLE_ROWS)["result"], "不過")
+
+    def test_orphan_and_removed_need_remove_task(self) -> None:
+        orphan = {"feature": "features/backend/訊息內容限制.feature", "element": "Rule「訊息必須有內容」", "sentence": '"{玩家}" 已離開'}
+        gone = {"truth_file": "features/backend/dsl.md", "element": "列舉值「原因/挑戰者還沒加入」",
+                "base_users": [{"feature": "features/backend/傳送訊息.feature", "rule": "只有房主"}]}
+        check = self.run_extra(self.example, EXAMPLE_ROWS, orphans=[orphan], removed=[gone])
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("已離開", check["evidence"])
+        self.assertIn("挑戰者還沒加入", check["evidence"])
+        mark = "- [ ] T007 "
+        self.assertIn(mark, self.example)
+        task = ("- [ ] T099 🗑 移除:刪掉 `backend/features/steps/房間/離開房間.py` 裡句型「\"{玩家}\" 已離開」的 Step Definition,"
+                "以及 `backend/features/steps/共用/被拒絕.py` 裡列舉值「原因/挑戰者還沒加入」的對照\n")
+        check = self.run_extra(self.example.replace(mark, task + mark), EXAMPLE_ROWS, orphans=[orphan], removed=[gone])
+        self.assertEqual(check["result"], "過", check["evidence"])
 
     def test_old_report_exits_2(self) -> None:
         code, _ = self.run_check(self.example, report={"mode": "from-changes", "elements": [], "summary": {"hits": 0}})

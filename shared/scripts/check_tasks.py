@@ -30,7 +30,8 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
                   先後是 Setup、端點的 Feature File、acceptance 的 Feature File、NFR 重構、全域測試區
   三個任務        有這次範圍 Scenario 的 Feature File phase 是一組以上的 🔴、🟢、🔵,同一組的編號連續、不帶字尾;
                   只有 DELETE 的 phase 不排 🔴🟢🔵
-  移除任務        清單在這個檔有 DELETE(Rule 或整個檔)的 phase 至少一個 🗑 移除;沒有 DELETE 的 phase 不寫 🗑
+  移除任務        清單在這個檔有 DELETE(Rule 或整個檔)的 phase 至少一個 🗑 移除;清單在這個檔沒有 DELETE 也沒有 MODIFY,
+                  phase 的 📎 也沒有寫到 dsl.md 的 DELETE 時不寫 🗑(MODIFY 的 Rule 留下的孤兒句型、dsl.md 刪掉的定義才另外排 🗑)
   範圍            端點的 Feature File phase 寫 **範圍**,照抄清單在這個檔的每一列「動作 元素」,不多不少;acceptance 的 phase 不寫
   phase 欄位      Feature File phase 都有 Endpoint、Story、Runner、⚙、📎(只有 DELETE 的 phase 可以不寫 Story 與 ⚙,整個檔被刪的不寫 Runner);
                   Endpoint 是〈端點〉表的一列,而且那一列的 `features/` 資料夾就是這個檔的資料夾;Story 的故事在 spec.md 裡,
@@ -48,11 +49,16 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
   dsl.md 的變更   清單裡 `features/<端點>/dsl.md` 的 MODIFY 與 DELETE,都寫在同一個端點某個 phase 的 📎
                   (`specs/truth/features/<端點>/dsl.md` § 清單的元素原文)
   影響            要給 --impact(find_truth_impact.py --from-changes 輸出的 JSON);沒給時這一項是「未檢查」,不算過也不算不過。
-                  summary.by_file 每一列(kind 為定義改變、不在清單裡的 Feature File × 造成它的那一列變更)在 `## 影響` 表恰好有一列
-                  (被波及的 Feature File、來自哪一列變更對得上);表上沒有多出 by_file 以外的列,by_file 是空的時只寫一列「沒有」;
-                  類別「跟著改實作」的去處是 Phase N,那個 phase 的 🟢 任務文字寫出這個 Feature File 的路徑;
+                  summary.by_file 每一列(kind 為定義改變的 Feature File × 造成它的那一列變更;清單外的檔,加上清單內的檔裡沒登記的 Rule)
+                  在 `## 影響` 表恰好有一列(被波及的 Feature File、來自哪一列變更對得上);表上沒有多出 by_file 以外的列,by_file 是空的時只寫一列「沒有」;
+                  類別「跟著改實作」的去處是 Phase N,那個 phase 的 🟢 任務文字寫出這個 Feature File 的路徑;被波及的檔自己有 🟢 的 phase 時,
+                  去處必須是它自己的 phase(那個 phase 的 Runner 本來就跑整個檔,🟢 不必再寫路徑);
                   「意思會變」寫出那幾條 Rule,去處是 Q<n>,plan.md 待決問題表有這一題;「不受影響」寫出理由(`不受影響:<理由>`),去處寫 —;
-                  可能波及不逐列核對,表下要有「可能波及:<N> 個檔…」這一行,N 等於 summary.possible_files 的個數
+                  可能波及不逐列核對,表下要有「可能波及:<N> 個檔…」這一行,N 等於 summary.possible_files 的個數;
+                  再下面要有「追不到:<N> 項」這一行,N 等於 summary.unresolved_items 的個數,每一項接一行
+                  「- `<Truth 檔>` § <元素>:<判讀與去處>」;
+                  summary.orphan_sentences 每一個孤兒句型,在那個 Feature File 的 phase 有一個 🗑 移除任務寫出這個句型;
+                  summary.removed_definitions 每一個 dsl.md 已經刪掉的定義,在同一個端點某個 phase 有一個 🗑 移除任務寫出它的名稱
 結果以 JSON 寫到 stdout(含 element_phases:元素 → 列了它的 phase;lanes:Endpoint → phase;depends:phase → 依賴;
 manual_only_files:這次範圍整個 @人工、不排 phase 的檔;impact_rows:〈影響〉表要有的列數(by_file)、表上的列數與 possible_files 的檔數;feature_files:每個檔的 scope(whole 整個檔、partial 只有這次改的 Rule、
 deleted 整個檔被刪)、pickles 與 manual(整個檔,Runner 跑得到的是 pickles - manual)、scope_pickles 與 scope_manual(這次範圍)、
@@ -135,6 +141,8 @@ CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_SC, C_STEP, C_FLASK, C_GRE
           C_TRIPLE, C_REMOVE, C_SCOPE, C_FIELDS, C_ENDPOINT_TABLE, C_DEPEND, C_NFR, C_CHECKPOINT, C_CLIP_TAGS, C_DSL, C_IMPACT]
 IMPACT_FEATURE = re.compile(r"^`(features/[^`]+\.feature)`$")
 IMPACT_SUMMARY = re.compile(r"^可能波及\s*[::]\s*(\d+)\s*個檔")
+IMPACT_UNRESOLVED = re.compile(r"^追不到\s*[::]\s*(\d+)\s*項")
+IMPACT_UNRESOLVED_ITEM = re.compile(r"^- `([^`]+)`\s*§\s*(.+?)\s*[::]\s*(\S.*)$")
 IMPACT_FROM = re.compile(r"^`([^`]+)`\s*§\s*(.+)$")
 IMPACT_PHASE = re.compile(r"^Phase\s*(\d+)$")
 IMPACT_QUESTION = re.compile(r"^Q-?(\d+)$")
@@ -200,9 +208,10 @@ def bare(text: str) -> str:
     return text.strip().strip("`").strip()
 
 
-def read_impact(path: Path, listed: set[str]) -> tuple[dict[tuple, list[str]], int]:
-    """讀 find_truth_impact.py --from-changes 的 JSON,回傳 summary.by_file 裡不在清單的每一列:
-    (Feature File, 變更的 Truth 檔, 變更的元素) → 命中的 Rule 標題;以及 summary.possible_files 的檔數。"""
+def read_impact(path: Path) -> tuple[dict[tuple, list[str]], int, dict]:
+    """讀 find_truth_impact.py --from-changes 的 JSON,回傳 summary.by_file 的每一列:
+    (Feature File, 變更的 Truth 檔, 變更的元素) → 命中的 Rule 標題;summary.possible_files 的檔數;
+    以及 {orphans: 孤兒句型, removed: dsl.md 已經刪掉的定義, unresolved: 追不到的元素}。"""
     if not path.is_file():
         print(f"錯誤: 找不到 {path}。--impact 要給 find_truth_impact.py --from-changes 輸出的 JSON 檔。", file=sys.stderr)
         sys.exit(2)
@@ -212,19 +221,20 @@ def read_impact(path: Path, listed: set[str]) -> tuple[dict[tuple, list[str]], i
         print(f"錯誤: {path} 不是合法的 JSON:{error}。--impact 要給 find_truth_impact.py 寫到 stdout 的 JSON(不含 stderr)。", file=sys.stderr)
         sys.exit(2)
     summary = report.get("summary") if isinstance(report, dict) else None
-    if not isinstance(summary, dict) or report.get("mode") != "from-changes" \
-            or not isinstance(summary.get("by_file"), list) or not isinstance(summary.get("possible_files"), list):
-        print(f"錯誤: {path} 不是 find_truth_impact.py --from-changes 的輸出,或腳本版本太舊(要有 mode 為 from-changes 與 summary.by_file、summary.possible_files)。"
+    keys = ("by_file", "possible_files", "orphan_sentences", "removed_definitions", "unresolved_items")
+    if not isinstance(summary, dict) or report.get("mode") != "from-changes" or not all(isinstance(summary.get(k), list) for k in keys):
+        print(f"錯誤: {path} 不是 find_truth_impact.py --from-changes 的輸出,或腳本版本太舊(要有 mode 為 from-changes 與 summary 的 {'、'.join(keys)})。"
               "請以 --from-changes 重跑一次再把輸出存成檔。", file=sys.stderr)
         sys.exit(2)
     needed: dict[tuple, list[str]] = {}
     for row in summary["by_file"]:
         feature, source = row.get("feature"), row.get("source") or {}
-        if not feature or feature in listed:
+        if not feature:
             continue
         key = (feature, bare(source.get("truth_file", "")), bare(source.get("element", "")))
         needed.setdefault(key, []).extend(r for r in row.get("rules", []) if r)
-    return needed, len(summary["possible_files"])
+    extra = {"orphans": summary["orphan_sentences"], "removed": summary["removed_definitions"], "unresolved": summary["unresolved_items"]}
+    return needed, len(summary["possible_files"]), extra
 
 
 def read_feature(path: Path, prefix: str, whole: bool) -> dict:
@@ -747,6 +757,8 @@ def main() -> int:
     impact_rows: list[tuple[int, list[str]]] = []
     impact_heading: int | None = None
     impact_summary: tuple[int, int] | None = None
+    unresolved_summary: tuple[int, int] | None = None
+    unresolved_lines: list[tuple[int, str, str]] = []
     section = ""
     current: str | None = None
     for number, line in enumerate(lines, start=1):
@@ -781,6 +793,12 @@ def main() -> int:
             summary_line = IMPACT_SUMMARY.match(line.strip())
             if summary_line:
                 impact_summary = (number, int(summary_line.group(1)))
+            unresolved_line = IMPACT_UNRESOLVED.match(line.strip())
+            if unresolved_line:
+                unresolved_summary = (number, int(unresolved_line.group(1)))
+            item = IMPACT_UNRESOLVED_ITEM.match(line.strip())
+            if item and unresolved_summary:
+                unresolved_lines.append((number, bare(item.group(1)), bare(item.group(2))))
             continue
         if section != "phase":
             continue
@@ -952,8 +970,11 @@ def main() -> int:
         if data["deletes"] and not removes:
             names = "、".join(r["element"] for r in data["deletes"])
             bad(C_REMOVE, phase["line"], phase["title"][:60], f"清單在這個檔有 DELETE({names}),Phase {phase['number']} 卻沒有 🗑 移除任務;排一個,寫出要刪的 Step Definition 檔與不再需要的實作")
-        elif removes and not data["deletes"]:
-            bad(C_REMOVE, tasks[removes[0]]["line"], removes[0], f"{removes[0]} 是 🗑 移除,但清單在 `{phase['feature']}` 沒有 DELETE 的列;要刪既有行為先回 specify 補 CH、由 dsl-refine 改 Truth 並登記")
+        elif removes and not data["deletes"] and not any(r["action"] == "MODIFY" for r in data["rows"]) and not any(
+                row["action"] == "DELETE" and DSL_PATH.match(row["path"]) and name == f"{TRUTH}/{row['path']}" and row["element"] in text
+                for row in changes for name, text in phase["clips"] + [c for t in ids for c in tasks[t]["clips"]]):
+            bad(C_REMOVE, tasks[removes[0]]["line"], removes[0], f"{removes[0]} 是 🗑 移除,但清單在 `{phase['feature']}` 沒有 DELETE 或 MODIFY 的列,這個 phase 的 📎 也沒有寫到 dsl.md 的 DELETE;"
+                "要刪既有行為先回 specify 補 CH、由 dsl-refine 改 Truth 並登記")
         if phase["feature"].startswith(ACCEPTANCE):
             continue
         if "範圍" not in phase["fields"]:
@@ -1167,9 +1188,11 @@ def main() -> int:
     # 影響:by_file 每一列(清單外、定義改變的檔 × 來源變更)在〈影響〉表恰好一列,去處對得上;可能波及只核對摘要的檔數
     needed: dict[tuple, list[str]] = {}
     possible = 0
+    extra: dict = {"orphans": [], "removed": [], "unresolved": []}
     if args.impact:
-        listed = {row["path"] for row in changes if row["path"].endswith(".feature")}
-        needed, possible = read_impact(args.impact, listed)
+        needed, possible, extra = read_impact(args.impact)
+        own_phase = {p["feature"]: p for p in phases if p["kind"] == "feature" and any(tasks[t]["step"] == "green" for t in p["tasks"])}
+        remove_texts = {p["number"]: [tasks[t]["text"] for t in p["tasks"] if tasks[t]["step"] == "remove"] for p in phases}
         phase_by_number = {p["number"]: p for p in phases}
         questions = set(re.findall(r"^\|\s*Q(\d+)\s*\|", docs.get("plan.md", ""), re.MULTILINE))
         seen_keys: dict[tuple, int] = {}
@@ -1186,7 +1209,7 @@ def main() -> int:
             elif impact_summary[1] != possible:
                 bad(C_IMPACT, impact_summary[0], "可能波及", f"摘要寫 {impact_summary[1]} 個檔,find_truth_impact 的 possible_files 有 {possible} 個")
         if none_rows and needed:
-            bad(C_IMPACT, none_rows[0][0], "沒有", f"〈影響〉表寫「沒有」,但 find_truth_impact 的 by_file 有 {len(needed)} 列在清單外的檔要判讀")
+            bad(C_IMPACT, none_rows[0][0], "沒有", f"〈影響〉表寫「沒有」,但 find_truth_impact 的 by_file 有 {len(needed)} 列要判讀")
         for number, cells in impact_rows:
             if cells[0] == "沒有":
                 continue
@@ -1205,7 +1228,7 @@ def main() -> int:
                 continue
             seen_keys[key] = number
             if key not in needed:
-                bad(C_IMPACT, number, feature[:60], "find_truth_impact 的 by_file 沒有這一列:清單裡的檔由自己的 phase 的 Runner 跑整個檔,可能波及只寫摘要,shared_sentences 由 🗑 處理,都不進這張表;"
+                bad(C_IMPACT, number, feature[:60], "find_truth_impact 的 by_file 沒有這一列:清單登記的 Rule 由它自己那一列負責,可能波及只寫摘要,shared_sentences 與孤兒句型由 🗑 處理,都不進這張表;"
                     "檔名與來自哪一列變更要照抄 by_file")
                 continue
             meaning = category.startswith("意思會變")
@@ -1220,7 +1243,10 @@ def main() -> int:
                     bad(C_IMPACT, number, feature[:60], f"類別是跟著改實作,去處要寫 `Phase <N>`,這一列寫「{target}」")
                 elif not phase or phase["kind"] != "feature":
                     bad(C_IMPACT, number, feature[:60], f"去處 {target} 不是 tasks.md 裡的 Feature File phase")
-                elif not any(key[0] in tasks[t]["text"] for t in phase["tasks"] if tasks[t]["step"] == "green"):
+                elif key[0] in own_phase and own_phase[key[0]]["number"] != phase["number"]:
+                    bad(C_IMPACT, number, feature[:60], f"這個檔自己有 Phase {own_phase[key[0]]['number']}(有 🟢),去處要寫它自己的 phase,這一列寫「{target}」;"
+                        "它這次的 Example 要到自己的 phase 才會綠,別的 phase 的 🟢 沒辦法讓整個檔全綠")
+                elif phase["feature"] != key[0] and not any(key[0] in tasks[t]["text"] for t in phase["tasks"] if tasks[t]["step"] == "green"):
                     bad(C_IMPACT, number, feature[:60], f"去處是 Phase {phase['number']},它的 🟢 任務卻沒有寫出被波及的 `{TRUTH}/{key[0]}`;寫成「…直到 phase 的 Runner 與被波及的 `{TRUTH}/{key[0]}` 全綠」")
             elif meaning:
                 matched = IMPACT_QUESTION.match(target)
@@ -1238,6 +1264,37 @@ def main() -> int:
         for key in sorted(set(needed) - set(seen_keys)):
             rules = "、".join(f"Rule「{r}」" for r in dict.fromkeys(needed[key])) or "沒有 Rule 標題"
             bad(C_IMPACT, 0, f"`{key[0]}`", f"find_truth_impact 的 by_file 有這一列(來自 `{key[1]}` § {key[2]},命中 {rules})在〈影響〉表沒有一列;判讀它是跟著改實作、意思會變還是不受影響,寫出去處")
+        # 追不到的元素:表下「追不到:<N> 項」與每一項的判讀
+        wanted = {(bare(u["truth_file"]), bare(u["element"])) for u in extra["unresolved"]}
+        if impact_heading is not None:
+            if not unresolved_summary:
+                bad(C_IMPACT, impact_heading, "追不到", f"〈影響〉表下面沒有「追不到:<N> 項」這一行;find_truth_impact 的 unresolved_items 有 {len(wanted)} 項,沒有時寫「追不到:0 項」")
+            elif unresolved_summary[1] != len(wanted):
+                bad(C_IMPACT, unresolved_summary[0], "追不到", f"摘要寫 {unresolved_summary[1]} 項,find_truth_impact 的 unresolved_items 有 {len(wanted)} 項")
+            written = {(f, e) for _, f, e in unresolved_lines}
+            for truth_file, element in sorted(wanted - written):
+                bad(C_IMPACT, unresolved_summary[0] if unresolved_summary else impact_heading, f"`{truth_file}` § {element}"[:80],
+                    "find_truth_impact 追不到這個元素,「追不到」底下卻沒有它的一行;寫成「- `<Truth 檔>` § <元素>:<讀過之後的判讀:哪個任務負責跟著改,或為什麼沒有既有測試受影響>」")
+            for number, truth_file, element in unresolved_lines:
+                if (truth_file, element) not in wanted:
+                    bad(C_IMPACT, number, f"`{truth_file}` § {element}"[:80], "find_truth_impact 的 unresolved_items 沒有這一項;Truth 檔與元素要照抄 unresolved_items")
+        # 孤兒句型:那個 Feature File 的 phase 有 🗑 寫出這個句型
+        for orphan in extra["orphans"]:
+            phase = next((p for p in phases if p["feature"] == orphan["feature"]), None)
+            if not phase or not any(orphan["sentence"] in text for text in remove_texts[phase["number"]]):
+                where = f"Phase {phase['number']}" if phase else "它的 phase"
+                bad(C_IMPACT, phase["line"] if phase else 0, f"`{orphan['feature']}`", f"{orphan['element']} 改掉之後,句型「{orphan['sentence']}」在這個端點已經沒有任何步驟用到;"
+                    f"{where} 要排一個 🗑 移除,寫出這個句型與要刪的 Step Definition 檔")
+        # dsl.md 已經刪掉的定義:同一個端點某個 phase 有 🗑 寫出它的名稱
+        for gone in extra["removed"]:
+            folder = DSL_PATH.match(gone["truth_file"])
+            inner = re.search(r"「(.*)」", gone["element"])
+            names = [inner.group(1), inner.group(1).partition("/")[2]] if inner else [gone["element"]]
+            same = [p["number"] for p in phases if p["feature"] and folder and feature_files.get(p["feature"], {}).get("folder") == folder.group(1)]
+            if not any(n and n in text for number in same for text in remove_texts[number] for n in names):
+                users = "、".join(dict.fromkeys(u["feature"] for u in gone["base_users"])) or "沒有 Rule"
+                bad(C_IMPACT, 0, f"`{gone['truth_file']}` § {gone['element']}"[:80], f"dsl.md 刪掉了這個定義(分支起點那一版用到它的是 {users}),同一個端點卻沒有任何 🗑 移除任務寫出它;"
+                    "排一個 🗑,寫出照這個定義寫的 Step Definition 與列舉對照在哪個檔、要刪掉")
 
     # 介面覆蓋:phase 層與任務層 ⚙ 的聯集,§ 全檔 不算
     owners = [(p["title"], p["gear"]) for p in phases] + [(tasks[t]["phase"]["title"], tasks[t]["gear"]) for t in order]
@@ -1277,7 +1334,8 @@ def main() -> int:
         C_CHECKPOINT: "端點的 Feature File phase 都沒有 Checkpoint,跨端點、NFR 重構與全域測試區都有",
         C_CLIP_TAGS: "每個 Feature File phase 的 📎 都涵蓋這次的 tag 與清單依據的 CH、FR、NFR、SC",
         C_DSL: f"清單裡 dsl.md 的 {len(dsl_rows)} 列 MODIFY、DELETE 都寫在同端點某個 phase 的 📎",
-        C_IMPACT: f"find_truth_impact 的 by_file 在清單外的 {len(needed)} 列在〈影響〉表各有一列,去處的 phase 與待決問題都對得上;可能波及的摘要寫了 {possible} 個檔"
+        C_IMPACT: f"find_truth_impact 的 by_file {len(needed)} 列在〈影響〉表各有一列,去處的 phase 與待決問題都對得上;可能波及的摘要寫了 {possible} 個檔;"
+                  f"追不到的 {len(extra['unresolved'])} 項都有判讀,{len(extra['orphans'])} 個孤兒句型與 {len(extra['removed'])} 個已刪掉的定義都有 🗑 移除任務"
         if args.impact else "沒有給 --impact,這一項沒有檢查;把 find_truth_impact.py --from-changes 的輸出存成檔再以 --impact 帶進來",
     }
     checks = [
@@ -1296,7 +1354,8 @@ def main() -> int:
     output = {
         "tasks": str(args.tasks), "plan": str(args.plan), "repo": str(repo), "prefix": prefix, "passed": passed, "checks": checks,
         "element_phases": element_phases, "lanes": lanes, "depends": depends, "manual_only_files": manual_only,
-        "impact_rows": {"needed": len(needed), "rows": len(impact_rows), "possible_files": possible} if args.impact else None,
+        "impact_rows": {"needed": len(needed), "rows": len(impact_rows), "possible_files": possible, "unresolved": len(extra["unresolved"]),
+                        "orphan_sentences": len(extra["orphans"]), "removed_definitions": len(extra["removed"])} if args.impact else None,
         "feature_files": {path: {"scope": data["scope"], "pickles": data["pickles"], "manual": data["manual"], "scope_pickles": data["scope_pickles"],
                                  "scope_manual": data["scope_manual"], "deletes": len(data["deletes"])} for path, data in feature_files.items()},
     }

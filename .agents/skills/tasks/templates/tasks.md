@@ -24,7 +24,7 @@
   - 🔴 `/bdd Red`:寫出 Step Definition 檔;對這次範圍裡每個還沒做的 Scenario 依序呼叫 `/bdd Red`,直到每個 Scenario 都有紅燈證據(Scenario 的 Given 要靠同一個檔前面的 Scenario 🟢 之後才成立時,`/implement` 會把 🔴 與 🟢 交錯著做,兩個任務照樣各勾各的);既有的檔寫出這次範圍的 `@案例ID`,dsl.md 改到既有定義時寫出要跟著改的既有 Step Definition 檔;已經被既有程式或同一個 Endpoint 前面的 phase 做到的 Scenario,列出 `@案例ID` 與做到它的位置,寫成對照組
   - 🟢 `/bdd Green`:寫出要改的實作檔;對這次範圍的每個 Scenario 依序呼叫 `/bdd Green`,只寫剛好讓它通過的程式碼,直到 Runner 與〈影響〉表指到這個 phase 的被波及檔全綠;有被波及檔時寫出它們的路徑
   - 🔵 `/bdd Refactor`:呼叫一次 `/bdd Refactor`,在此刻應綠範圍全綠下整理重構清單,每改一小步執行此刻應綠範圍,變紅就撤回那一步;任務裡只寫重構的範圍
-  - 🗑 移除:清單在這個檔有 DELETE 時排在這個 phase 的最後;寫出要刪的 Step Definition 檔與不再需要的實作檔,還有人用的句型取自 `find_truth_impact.py` 的 `shared_sentences`,寫出誰在用、留著不刪;每刪一步執行此刻應綠範圍,變紅就撤回那一步
+  - 🗑 移除:清單在這個檔有 DELETE、這個檔 MODIFY 的 Rule 留下孤兒句型(`orphan_sentences`),或這個 phase 的 📎 寫到 dsl.md 刪掉的定義(`removed_definitions`)時排在這個 phase 的最後;寫出要刪的 Step Definition 檔與不再需要的實作檔,還有人用的句型取自 `find_truth_impact.py` 的 `shared_sentences`,寫出誰在用、留著不刪;每刪一步執行此刻應綠範圍,變紅就撤回那一步
   - 🔵 NFR 重構:所有 Feature File 都綠之後,為了補上某條 NFR 的缺口重構既有程式;📎 指到那條 NFR,寫出要改的檔,以及重構完由哪個 Scenario 證明缺口補上了
   - 📏 量測:照 spec.md 的 SC、NFR 自動量測(腳本或瀏覽器自動化),記下數字與門檻比較;🧪 指到它量的 SC、NFR
   - 需要人工判定的事不排任務,免得開發流程卡在等人:`@人工` 案例由「資料夾 Runner」的指令排除,和只能人工量的 SC、NFR 一起由 `/implement` 的完成報告列為待人工驗證
@@ -47,9 +47,12 @@
 
 | 被波及的 Feature File | 來自哪一列變更 | 類別 | 意思會變的 Rule | 去處 |
 |---|---|---|---|---|
-| `features/{{端點資料夾}}/{{find_truth_impact 的 by_file 列出、不在變更清單裡的 Feature 檔名}}.feature` | `{{造成它的那一列變更的 Truth 檔,相對於 specs/truth}}` § {{那一列變更的元素原文}} | {{跟著改實作、意思會變,或 不受影響:理由}} | {{意思會變時寫出期望結果不再成立的 Rule「標題」,用、分隔;其他類別寫 —}} | {{跟著改實作寫 Phase 序號、意思會變寫 plan.md 的 Q 題號、不受影響寫 —}} |
+| `features/{{端點資料夾}}/{{find_truth_impact 的 by_file 列出的 Feature 檔名}}.feature` | `{{造成它的那一列變更的 Truth 檔,相對於 specs/truth}}` § {{那一列變更的元素原文}} | {{跟著改實作、意思會變,或 不受影響:理由}} | {{意思會變時寫出期望結果不再成立的 Rule「標題」,用、分隔;其他類別寫 —}} | {{跟著改實作寫 Phase 序號(這個檔自己有 🟢 的 phase 時寫它自己的)、意思會變寫 plan.md 的 Q 題號、不受影響寫 —}} |
 
 可能波及:{{possible_files 的個數}} 個檔({{possible_files 的每個 Feature File 路徑,用反引號包住、用、分隔}}),不逐列判讀
+
+追不到:{{unresolved_items 的個數}} 項
+- `{{unresolved_items 那一項的 Truth 檔,相對於 specs/truth}}` § {{那一項的元素原文}}:{{讀過那個元素改了什麼之後的判讀:哪個任務負責跟著改既有的 Step Definition 或程式,或為什麼沒有既有測試受影響}}
 
 ---
 

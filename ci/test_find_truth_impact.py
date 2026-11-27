@@ -7,7 +7,9 @@ fixture 是暫存目錄裡的小 git repo,dsl.md 與 Feature File 擷取、縮�
 句型元素可帶 Given/When/Then 前綴、契約元素可帶反引號;summary 的 by_file 與 possible_files;
 反方向 depends_on:MODIFY、DELETE 的 Rule 依賴的句型、列舉值、共用定義、情境結束檢查(DELETE 與改名的 MODIFY 從分支起點讀回);
 DELETE Rule → shared_sentences 以句型列出其他使用的 Rule(被刪的 Rule 從分支起點讀回,不放進 hits);列舉值直接搜步驟;契約元素走介面來源;
-情境結束檢查略過單元情境;--from-changes;找不到的元素回 unresolved;參數與檔案錯誤 exit 2。
+情境結束檢查略過單元情境;--from-changes;找不到的元素回 unresolved;參數與檔案錯誤 exit 2;
+清單內的檔裡沒登記的 Rule 進 by_file(listed);dsl.md 已經刪掉的定義從分支起點讀回(removed_definitions);
+MODIFY 的 Rule 留下的孤兒句型(orphan_sentences);追不到的元素列在 unresolved_items。
 用法:python3 -m unittest ci.test_find_truth_impact(只用標準函式庫與 git)
 """
 
@@ -334,11 +336,16 @@ class FindTruthImpactTest(unittest.TestCase):
         code, report = self.run_script("--from-changes")
         self.assertEqual(code, 0, report)
         summary = report["summary"]
-        # 傳送訊息、房間關閉與聊天都在清單裡,不進 by_file;答案格式不在清單、被 When 句型 MODIFY 直接命中
-        self.assertEqual(summary["by_file"], [{
-            "feature": UNIT,
-            "source": {"truth_file": "features/backend/dsl.md", "element": 'When 句型「系統檢查 "{答案}" 是不是合法的答案」'},
-            "rules": ["答案必須是 4 位不重複的數字"], "scope": "超出"}])
+        # 傳送訊息、房間關閉與聊天都在清單裡:清單登記的 Rule 不進 by_file,同一個檔裡沒登記、被共用定義直接命中的既有 Rule 要進(listed 為 true);
+        # 答案格式不在清單、被 When 句型 MODIFY 直接命中(listed 為 false)
+        chat = {"truth_file": "features/backend/dsl.md", "element": "共用定義「聊天訊息」"}
+        self.assertEqual(summary["by_file"], [
+            {"feature": SEND, "source": chat, "rules": [RULE_SEND_TITLE], "scope": "超出", "listed": True},
+            {"feature": CLOSED, "source": chat, "rules": [RULE_CLOSED_TITLE], "scope": "超出", "listed": True},
+            {"feature": UNIT,
+             "source": {"truth_file": "features/backend/dsl.md", "element": 'When 句型「系統檢查 "{答案}" 是不是合法的答案」'},
+             "rules": ["答案必須是 4 位不重複的數字"], "scope": "超出", "listed": False}])
+        self.assertEqual(summary["unresolved_items"], [])
         # 答案格式也經由共用定義「聊天訊息」多走一層被可能波及
         self.assertEqual(summary["possible_files"], [UNIT])
 
@@ -413,6 +420,73 @@ class FindTruthImpactTest(unittest.TestCase):
         self.assertEqual(self.run_script("--element", "features/backend/dsl.md|共用定義「聊天訊息」", plan=self.repo / "沒有這個 Plan")[0], 2)
         done = subprocess.run([sys.executable, str(SCRIPT), "--plan", str(self.plan), "--repo", str(self.repo)], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 2, "--element 與 --from-changes 要擇一")
+
+
+class RemovedAndOrphanTest(unittest.TestCase):
+    """dsl.md 已經刪掉的定義改讀分支起點;MODIFY 的 Rule 留下的孤兒句型。
+    分支起點之後:房間關閉的 Rule 不再用「已離開」(改成直接傳訊息),dsl.md 刪掉句型「已離開」與列舉值「原因/挑戰者還沒加入」,
+    只有房主一人的 Rule 改用「不在房間裡」。"""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.tmp = tempfile.TemporaryDirectory()
+        repo = cls.repo = Path(cls.tmp.name)
+        truth = repo / "specs" / "truth"
+        write(truth / "features" / "backend" / "dsl.md", DSL)
+        write(truth / SEND, SEND_FEATURE)
+        write(truth / CLOSED, CLOSED_FEATURE)
+        git(repo, "init", "-q")
+        git(repo, "add", ".")
+        git(repo, "commit", "-q", "-m", "起點")
+        base = git(repo, "rev-parse", "HEAD")
+        gone = [line for line in DSL.splitlines() if "已離開`" not in line and "| 原因 | 挑戰者還沒加入 |" not in line]
+        write(truth / "features" / "backend" / "dsl.md", "\n".join(gone) + "\n")
+        write(truth / SEND, SEND_FEATURE.replace('"挑戰者還沒加入"', '"不在房間裡"'))
+        write(truth / CLOSED, CLOSED_FEATURE.replace('      And "Bob" 已離開\n', ""))
+        cls.plan = repo / "specs" / "plans" / "005-清掉沒人用的定義"
+        write(cls.plan / "spec.md", f"# 功能規格\n\n**分支起點**:`{base}`\n\n## 對既有行為的變更\n\n"
+                                    f"- **CH-001**(MODIFY)`backend/房間關閉與聊天.feature` Rule「{RULE_CLOSED_TITLE}」:不必先離開\n"
+                                    f"- **CH-002**(MODIFY)`backend/傳送訊息.feature` Rule「{RULE_ALONE_TITLE}」:原因改掉\n")
+        write(cls.plan / "truth-changes.md", f"""# Truth 變更清單
+
+| Truth 檔 | 元素 | 動作 | 登記者 | 依據 |
+|---|---|---|---|---|
+| `{CLOSED}` | Rule「{RULE_CLOSED_TITLE}」 | MODIFY | dsl-refine | CH-001 |
+| `{SEND}` | Rule「{RULE_ALONE_TITLE}」 | MODIFY | dsl-refine | CH-002 |
+| `features/backend/dsl.md` | Given 句型「"{{玩家}}" 已離開」 | DELETE | dsl-refine | CH-001 |
+| `features/backend/dsl.md` | 列舉值「原因/挑戰者還沒加入」 | DELETE | dsl-refine | CH-002 |
+| `features/backend/dsl.md` | 介面來源「錯誤碼與拒絕時的 `message` 文字」 | MODIFY | dsl-refine | CH-002 |
+""")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+
+    def report(self) -> dict:
+        done = subprocess.run([sys.executable, str(SCRIPT), "--plan", str(self.plan), "--repo", str(self.repo), "--from-changes"],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_deleted_definitions_are_read_from_base(self) -> None:
+        report = self.report()
+        removed = {r["element"]: r["base_users"] for r in report["summary"]["removed_definitions"]}
+        self.assertEqual(removed['Given 句型「"{玩家}" 已離開」'], [{"feature": CLOSED, "rule": RULE_CLOSED_TITLE}])
+        self.assertEqual(removed["列舉值「原因/挑戰者還沒加入」"], [{"feature": SEND, "rule": RULE_ALONE_TITLE}])
+        by_element = {e["element"]: e for e in report["elements"]}
+        self.assertIsNone(by_element['Given 句型「"{玩家}" 已離開」']["unresolved"])
+        self.assertEqual(by_element["列舉值「原因/挑戰者還沒加入」"]["hits"], [], "工作目錄已經沒有步驟用到被刪掉的值")
+
+    def test_modified_rule_leaves_orphan_sentence(self) -> None:
+        summary = self.report()["summary"]
+        self.assertEqual(summary["orphan_sentences"], [
+            {"feature": CLOSED, "element": f"Rule「{RULE_CLOSED_TITLE}」", "sentence": '"{玩家}" 已離開'}])
+
+    def test_untraceable_element_is_listed(self) -> None:
+        summary = self.report()["summary"]
+        self.assertEqual([(u["truth_file"], u["element"], u["action"]) for u in summary["unresolved_items"]],
+                         [("features/backend/dsl.md", "介面來源「錯誤碼與拒絕時的 `message` 文字」", "MODIFY")])
+        self.assertEqual(summary["unresolved"], 1)
 
 
 if __name__ == "__main__":
