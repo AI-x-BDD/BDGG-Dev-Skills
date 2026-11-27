@@ -12,7 +12,7 @@ description: dsl-refine 交出 Feature File 與 dsl.md 之後、要逐個 Scenar
 1. Write 依 `rules/runner-規範.md` **備好 runner**。
 2. Read 執行 dry-run,**列出 undefined 的 step 與 snippet**;若有 ambiguous,或 undefined 的句型對不上 dsl.md → 跳至 Phase 5 Step 1。
 3. Write 依 `rules/glue-規範.md` 替下一個還沒做的 Scenario **寫 Step Definition**;若這個 Scenario 必須改 Feature File 才寫得出來 → 跳至 Phase 5 Step 1。
-4. Read 依 `rules/紅燈-規範.md` 執行這個 Scenario,**確認紅燈是因為功能還沒做**;若原因是 undefined、pending、ambiguous、編譯或載入錯誤、產品碼不存在,或 glue 本身出錯 → 跳至 Phase 2 Step 3;若失敗發生在 Given 前置 → 跳至 Phase 5 Step 1。
+4. Read 依 `rules/紅燈-規範.md` 執行這個 Scenario,**確認紅燈是因為功能還沒做**;若原因是 undefined、pending、ambiguous、編譯或載入錯誤、產品碼不存在,或 glue 本身出錯 → 跳至 Phase 2 Step 3;若失敗發生在 When,而 dsl.md 那個 When 寫了等不到不失敗 → 跳至 Phase 2 Step 3;若失敗發生在 Given 前置或 When → 跳至 Phase 5 Step 1。
 5. Report **列出這個 Scenario 的紅燈證據**;若呼叫的是 Red → 結束。
 
 ## Phase 3: Green:交出綠燈結果
@@ -50,7 +50,8 @@ flowchart TD
         G_P2S3_1{"這個 Scenario 必<br/>須改 Feature File<br/>才寫得出來？"}
         P2S4["4. Read：確認紅燈是因為功能還沒做"]
         G_P2S4_1{"原因是 undefined、<br/>pending、ambiguous、編<br/>譯或載入錯誤、產品碼不<br/>存在,或 glue 本身出錯？"}
-        G_P2S4_2{"失敗發生在 Given 前置？"}
+        G_P2S4_2{"失敗發生在 When,而<br/>dsl.md 那個 When<br/>寫了等不到不失敗？"}
+        G_P2S4_3{"失敗發生在 Given<br/>前置或 When？"}
         P2S5["5. Report：列出這個<br/>Scenario 的紅燈證據"]
         G_P2S5_1{"呼叫的是 Red？"}
     end
@@ -96,8 +97,10 @@ flowchart TD
     P2S4 --> G_P2S4_1
     G_P2S4_1 -->|是| P2S3
     G_P2S4_1 -->|否| G_P2S4_2
-    G_P2S4_2 -->|是| P5S1
-    G_P2S4_2 -->|否| P2S5
+    G_P2S4_2 -->|是| P2S3
+    G_P2S4_2 -->|否| G_P2S4_3
+    G_P2S4_3 -->|是| P5S1
+    G_P2S4_3 -->|否| P2S5
     P2S5 --> G_P2S5_1
     G_P2S5_1 -->|是| End
     G_P2S5_1 -->|否| P3S1
