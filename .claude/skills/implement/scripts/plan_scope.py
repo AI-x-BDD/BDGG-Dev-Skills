@@ -6,7 +6,8 @@
 
 phase 種類:`## Phase N:` 標題是反引號包住的 `.feature` 路徑時是 feature(Feature File phase),`NFR 重構` 是 nfr-refactor,
            `Setup` 是 setup,`全域測試區` 是 global;舊格式的 Foundational、Polish 照舊認得,其餘是 other
-phase 欄位:Feature File phase 底下的 `- **Endpoint**:`、`- **依賴**:`、`- **Story**:`、`- **Runner**:`,以及不縮排的 `- 📎`
+phase 欄位:Feature File phase 底下的 `- **Endpoint**:`、`- **Story**:`、`- **Runner**:`,以及不縮排的 `- 📎`
+依賴:〈端點〉表下方 `### 依賴矩陣` 裡這個 phase 那一列填「依賴」的每一欄(提供端的 Feature File);舊格式寫在 phase 底下的 `- **依賴**:` 照舊認得
 車道 lane:Endpoint 是 `E<序號> …` 的寫 `subagent E<序號>`,`跨端點` 寫 `main-after-endpoints`,其他 phase 寫 `main`
 前置:Setup 在所有 phase 之前;feature 要等同一個 Endpoint 編號較小的 phase 與「依賴」寫的 Feature File 的 phase;
       跨端點要等所有 Endpoint 的 phase;NFR 重構要等所有 Feature File phase;全域測試區要等以上全部;
@@ -222,6 +223,32 @@ def affected_files(index: int, phases: list[dict], endpoints: dict[str, dict], i
     return result
 
 
+def read_matrix(text: str) -> dict[str, list[str]]:
+    """讀〈端點〉表下方的 `### 依賴矩陣`:回傳 消費端 Feature File → 這一列填「依賴」的提供端 Feature File(「不依賴」的格不算)。"""
+    result: dict[str, list[str]] = {}
+    header: list[str] | None = None
+    inside = False
+    for line in text.splitlines():
+        if line.strip() == "### 依賴矩陣":
+            inside, header = True, None
+            continue
+        if inside and line.startswith("#"):
+            break
+        if not inside or not line.strip().startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if all(set(c) <= set("-: ") for c in cells):
+            continue
+        names = [(re.findall(r"`([^`]+)`", c) or [c])[0] for c in cells]
+        if header is None:
+            header = names
+            continue
+        for column, cell in zip(header[1:], cells[1:]):
+            if cell.startswith("依賴") and column.endswith(".feature"):
+                result.setdefault(names[0], []).append(column)
+    return result
+
+
 def parse_tasks(text: str) -> list[dict]:
     phases: list[dict] = []
     current_task: dict | None = None
@@ -286,9 +313,11 @@ def parse_tasks(text: str) -> list[dict]:
             else:
                 phase["questions"] |= ids
     result = [p for p in phases if p["kind"] != "outside"]
+    matrix = read_matrix(text)
     for phase in result:
         phase["endpoint_key"] = endpoint_key(phase["endpoint"])
-        phase["depends_files"] = [c for c in CODE.findall(phase["depends_text"] or "") if c.endswith(".feature")]
+        phase["depends_files"] = list(dict.fromkeys(
+            [c for c in CODE.findall(phase["depends_text"] or "") if c.endswith(".feature")] + matrix.get(phase.get("feature_file") or "", [])))
         key = phase["endpoint_key"]
         if phase["kind"] == "feature" and key and key.startswith("E"):
             phase["lane"] = f"subagent {key}"

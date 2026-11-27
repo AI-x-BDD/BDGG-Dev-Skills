@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["pyyaml>=6,<7", "pydbml>=1.1,<2", "gherkin-official>=43.0.0,<44"]
 # ///
-"""檢查一份以 Feature File 為單位的 tasks.md:錨點、介面覆蓋、Feature File 與 phase、〈端點〉表、依賴、NFR 判斷表與量測。
+"""檢查一份以 Feature File 為單位的 tasks.md:錨點、介面覆蓋、Feature File 與 phase、〈端點〉表、依賴矩陣、NFR 判斷表、量測與已交付的 acceptance。
 
 這次迭代要排哪些 Feature File,以 Plan 的 truth-changes.md(這次對 specs/truth 的變更清單)為準,加上 Plan 的 features/acceptance/;
 Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是別次迭代的,不檢查。清單本身對不對得上 git 由 check_truth_changes.py 檢查。
@@ -26,7 +26,8 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
   Feature File 與 phase
                   清單裡有列的每個 Feature File(寫成清單「Truth 檔」欄的 `features/<端點>/<檔名>.feature`)與
                   Plan 的 `features/acceptance/<檔名>.feature` 恰好一個 phase;清單沒有登記的 Truth Feature File 不排 phase;
-                  這次範圍的 Scenario 都帶 @人工、又沒有 DELETE 的檔不排 phase;phase 編號照位置從 1 起連號;
+                  這次範圍的 Scenario 都帶 @人工、又沒有 DELETE 的檔不排 🔴🟢🔵;它的 Rule 留下孤兒句型時排一個只有 🗑 移除的 phase,
+                  沒有就不排 phase;phase 編號照位置從 1 起連號;
                   先後是 Setup、端點的 Feature File、acceptance 的 Feature File、NFR 重構、全域測試區
   三個任務        有這次範圍 Scenario 的 Feature File phase 是一組以上的 🔴、🟢、🔵,同一組的編號連續、不帶字尾;
                   只有 DELETE 的 phase 不排 🔴🟢🔵
@@ -39,8 +40,17 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
   〈端點〉表      `## 端點` 在第一個 phase 之前,每個要排 phase 的資料夾一列;名稱對得上 plan.md〈端點盤點〉的 E 編號與名稱,
                   acceptance 寫「跨端點」;「資料夾 Runner」帶 `--tags "not @人工"`,端點以 `specs/truth/features/<資料夾>` 結尾、
                   acceptance 以 `<Plan 資料夾>/features/acceptance` 結尾;「回歸」不排除 @人工,端點都要寫,acceptance 寫「無」
-  依賴            依賴寫的 Feature File 在這次的範圍裡、有自己的 phase、在另一個 Endpoint,後面括號寫原因;跨端點的 phase 不寫依賴;
-                  依賴加上同一個 Endpoint 依編號串行的先後,沒有循環
+  依賴            〈端點〉表下方有一行「- **呼叫關係**:E1 → E2」(消費端 → 提供端,多組用、分隔,沒有就寫「無」),編號都在〈端點〉表;
+                  有呼叫關係時接著一張 `### 依賴矩陣`:第一欄是消費端有 🔴🟢🔵 的 phase 的 Feature File 路徑,其餘每一欄是提供端有 phase 的
+                  Feature File 路徑,每一格以「依賴」或「不依賴:<理由>」開頭,不多不少;phase 底下不再寫 **依賴**;
+                  「依賴」的格加上同一個 Endpoint 依編號串行的先後,沒有循環
+  新句型          要給 --impact。summary.new_sentences 每一個新句型(分支起點的 dsl.md 沒有的),同一條車道第一個用到它、
+                  有 🔴 的 phase,🔴 任務文字要寫出這個句型的原文
+  量測護欄        有 📏 量測任務時,specs/truth/techstack.md 有 `## 量測護欄`;每個 📏 的 📎 寫 `specs/truth/techstack.md` § 量測護欄,
+                  任務文字寫出判定者
+  已交付的 acceptance
+                  specs/plans/ 底下其他狀態是「已交付」、有 features/acceptance/*.feature 的 Plan,它的 acceptance 路徑
+                  (`specs/plans/<Plan>/features/acceptance`)還出現在 specs/ 以外受 git 追蹤、不是 .md 的檔時,Setup 要有任務寫出那個 Plan 的資料夾名稱,並以反引號寫出那個檔或它上層的資料夾
   NFR 判斷表      spec.md 有 NFR 時有 `## Phase N: NFR 重構`,判斷表每條 NFR 一列、判斷有寫;任務欄的任務都是 🔵 NFR 重構,
                   每個 🔵 NFR 重構任務都在表上,它的 📎 指到那一列的 NFR
   Checkpoint      端點的 Feature File phase 不寫 **Checkpoint**;跨端點、NFR 重構與全域測試區的 phase 都寫
@@ -59,7 +69,7 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
                   「- `<Truth 檔>` § <元素>:<判讀與去處>」;
                   summary.orphan_sentences 每一個孤兒句型,在那個 Feature File 的 phase 有一個 🗑 移除任務寫出這個句型;
                   summary.removed_definitions 每一個 dsl.md 已經刪掉的定義,在同一個端點某個 phase 有一個 🗑 移除任務寫出它的名稱
-結果以 JSON 寫到 stdout(含 element_phases:元素 → 列了它的 phase;lanes:Endpoint → phase;depends:phase → 依賴;
+結果以 JSON 寫到 stdout(含 element_phases:元素 → 列了它的 phase;lanes:Endpoint → phase;depends:phase → 依賴矩陣填「依賴」的檔;calls:呼叫關係;
 manual_only_files:這次範圍整個 @人工、不排 phase 的檔;impact_rows:〈影響〉表要有的列數(by_file)、表上的列數與 possible_files 的檔數;feature_files:每個檔的 scope(whole 整個檔、partial 只有這次改的 Rule、
 deleted 整個檔被刪)、pickles 與 manual(整個檔,Runner 跑得到的是 pickles - manual)、scope_pickles 與 scope_manual(這次範圍)、
 deletes(DELETE 的列數));有任何一項不過時 exit code 是 1,輸入有錯時是 2。
@@ -68,6 +78,7 @@ deletes(DELETE 的列數));有任何一項不過時 exit code 是 1,輸入有錯
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -131,14 +142,25 @@ C_REMOVE = "清單裡 DELETE 的 Rule 與整個檔都有 🗑 移除任務"
 C_SCOPE = "端點的 Feature File phase 的範圍照抄變更清單"
 C_FIELDS = "Feature File phase 都寫了 Endpoint、Story、Runner、⚙、📎,而且對得上"
 C_ENDPOINT_TABLE = "〈端點〉表每個資料夾一列,名稱與指令對得上"
-C_DEPEND = "依賴的 Feature File 存在、有 phase、在另一個 Endpoint,沒有循環"
+C_DEPEND = "依賴矩陣對提供端的每個 Feature File 都有交代,沒有循環"
+C_SENTENCE = "新句型寫在同一條車道第一個用到它的 phase 的 🔴"
+C_GUARD = "📏 量測照 techstack.md 的量測護欄,寫出判定者"
+C_RETIRE = "已交付 Plan 的 acceptance 由 Setup 退役"
 C_NFR = "NFR 判斷表涵蓋每條 NFR,任務都是 🔵 NFR 重構"
 C_CHECKPOINT = "只有跨端點、NFR 重構與全域測試區寫 Checkpoint"
 C_CLIP_TAGS = "Feature File phase 的 📎 涵蓋這次的 tag 與清單依據的 CH、FR、NFR、SC"
 C_DSL = "dsl.md 的 MODIFY 與 DELETE 都寫在同一個端點某個 phase 的 📎"
 C_IMPACT = "〈影響〉表列出清單外每個被波及的檔,去處的 phase 或待決問題對得上"
 CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_SC, C_STEP, C_FLASK, C_GREEN_FILE, C_FEATURE_PHASE,
-          C_TRIPLE, C_REMOVE, C_SCOPE, C_FIELDS, C_ENDPOINT_TABLE, C_DEPEND, C_NFR, C_CHECKPOINT, C_CLIP_TAGS, C_DSL, C_IMPACT]
+          C_TRIPLE, C_REMOVE, C_SCOPE, C_FIELDS, C_ENDPOINT_TABLE, C_DEPEND, C_NFR, C_CHECKPOINT, C_CLIP_TAGS, C_DSL, C_IMPACT,
+          C_SENTENCE, C_GUARD, C_RETIRE]
+CALLS = re.compile(r"^- \*\*呼叫關係\*\*\s*[::]\s*(.*)$")
+CALL_PAIR = re.compile(r"(E\d+)\s*(?:→|->)\s*(E\d+)")
+MATRIX_HEADING = "### 依賴矩陣"
+CELL_NO = re.compile(r"^不依賴\s*[::]\s*\S")
+CELL_YES = re.compile(r"^依賴(?:\s*[::(( ]|$)")
+DELIVERED = re.compile(r"^\*\*狀態\*\*\s*[::]\s*已交付\s*$", re.MULTILINE)
+GUARD_HEADING = re.compile(r"^## 量測護欄\s*$", re.MULTILINE)
 IMPACT_FEATURE = re.compile(r"^`(features/[^`]+\.feature)`$")
 IMPACT_SUMMARY = re.compile(r"^可能波及\s*[::]\s*(\d+)\s*個檔")
 IMPACT_UNRESOLVED = re.compile(r"^追不到\s*[::]\s*(\d+)\s*項")
@@ -233,7 +255,8 @@ def read_impact(path: Path) -> tuple[dict[tuple, list[str]], int, dict]:
             continue
         key = (feature, bare(source.get("truth_file", "")), bare(source.get("element", "")))
         needed.setdefault(key, []).extend(r for r in row.get("rules", []) if r)
-    extra = {"orphans": summary["orphan_sentences"], "removed": summary["removed_definitions"], "unresolved": summary["unresolved_items"]}
+    extra = {"orphans": summary["orphan_sentences"], "removed": summary["removed_definitions"], "unresolved": summary["unresolved_items"],
+             "new": summary.get("new_sentences", [])}
     return needed, len(summary["possible_files"]), extra
 
 
@@ -756,6 +779,9 @@ def main() -> int:
     endpoint_heading: int | None = None
     impact_rows: list[tuple[int, list[str]]] = []
     impact_heading: int | None = None
+    calls_line: tuple[int, str] | None = None
+    matrix_heading: int | None = None
+    matrix_rows: list[tuple[int, list[str]]] = []
     impact_summary: tuple[int, int] | None = None
     unresolved_summary: tuple[int, int] | None = None
     unresolved_lines: list[tuple[int, str, str]] = []
@@ -782,8 +808,15 @@ def main() -> int:
             current = None
             continue
         if section == "endpoints":
+            call = CALLS.match(line)
+            if call:
+                calls_line = (number, call.group(1).strip())
+            if line.strip() == MATRIX_HEADING:
+                matrix_heading = number
             cells = table_cells(line)
-            if cells and cells[0] != "Endpoint":
+            if cells and matrix_heading is not None:
+                matrix_rows.append((number, cells))
+            elif cells and cells[0] != "Endpoint":
                 endpoint_rows.append((number, cells))
             continue
         if section == "impact":
@@ -918,8 +951,9 @@ def main() -> int:
         if path not in feature_files:
             where = f"{plan_dir / 'features' / 'acceptance'} 裡沒有這個檔" if path.startswith(ACCEPTANCE) else "truth-changes.md 沒有登記這個檔;這次沒有改到的 Truth Feature File 不排 phase,有改到就回 dsl-refine 登記"
             bad(C_FEATURE_PHASE, phase["line"], path, f"`{path}` 不在這次的範圍:{where}")
-        elif path in manual_only:
-            bad(C_FEATURE_PHASE, phase["line"], path, f"`{path}` 這次範圍的 {feature_files[path]['scope_pickles']} 個 Scenario 都帶 @人工,不排 phase;由 /implement 的完成報告列為待人工驗證")
+        elif path in manual_only and (not phase["tasks"] or any(tasks[t]["step"] != "remove" for t in phase["tasks"])):
+            bad(C_FEATURE_PHASE, phase["line"], path, f"`{path}` 這次範圍的 {feature_files[path]['scope_pickles']} 個 Scenario 都帶 @人工,不排 🔴🟢🔵,由 /implement 的完成報告列為待人工驗證;"
+                "它的 Rule 留下孤兒句型時 phase 只排 🗑 移除,沒有就不排 phase")
         if path in feature_phases:
             bad(C_FEATURE_PHASE, phase["line"], path, f"`{path}` 已經有 Phase {feature_phases[path]['number']};一個 Feature File 只排一個 phase")
         else:
@@ -1096,39 +1130,128 @@ def main() -> int:
         elif phase["checkpoint"]:
             bad(C_CHECKPOINT, phase["checkpoint"], title, f"端點的 Feature File phase 不寫 **Checkpoint**,完成條件照 Format;Phase {phase['number']} 寫了")
 
-    # 依賴:存在、有 phase、另一個 Endpoint、沒有循環(加上同一個 Endpoint 依編號串行的先後)
+    # 依賴矩陣:呼叫關係的每一組(消費端 → 提供端),消費端有 🔴🟢🔵 的 phase × 提供端有 phase 的檔,每一格都有交代
     depends: dict[str, list[str]] = {}
     graph: dict[str, set[str]] = {path: set() for path in feature_phases}
     for lane in lanes.values():
         for before, after in zip(lane, lane[1:]):
             graph.setdefault(after, set()).add(before)
     for path, phase in feature_phases.items():
-        if "依賴" not in phase["fields"]:
-            continue
-        line_no, value = phase["fields"]["依賴"]
-        if path.startswith("features/acceptance/"):
-            bad(C_DEPEND, line_no, value[:60], "跨端點的 phase 等所有 Endpoint 的 phase 做完才開始,不寫依賴")
-        targets = re.findall(r"`([^`]+\.feature)`(\s*[((])?", value)
-        if not targets:
-            bad(C_DEPEND, line_no, value[:60], "依賴要以反引號寫出 Feature File 路徑,沒有依賴就不寫這一行")
-        own_endpoint = endpoint_name(phase["fields"].get("Endpoint", (0, ""))[1])
-        for target, reason in targets:
-            depends.setdefault(path, []).append(target)
-            if not reason:
-                bad(C_DEPEND, line_no, target, f"依賴 `{target}` 後面要用括號寫出原因(用到它的哪個行為,或共用哪個檔)")
-            if target not in feature_files:
-                bad(C_DEPEND, line_no, target, f"依賴的 `{target}` 不在這次的範圍(truth-changes.md 沒有登記它);這次沒有改到的 Feature File 已經做好,不用等")
+        if "依賴" in phase["fields"]:
+            line_no, value = phase["fields"]["依賴"]
+            bad(C_DEPEND, line_no, value[:60], "phase 底下不寫 **依賴**;依賴寫在〈端點〉表下方的 `### 依賴矩陣`,一個消費端 phase 一列")
+    codes = {name.split()[0]: name for name in lanes if re.match(r"E\d+\b", name)}
+    table_codes = {name.split()[0] for name in rows if re.match(r"E\d+\b", name)}
+    calls: list[tuple[str, str]] = []
+    if calls_line is None:
+        if len(table_codes) > 1:
+            bad(C_DEPEND, endpoint_heading or 0, "呼叫關係", "〈端點〉表下方沒有「- **呼叫關係**:…」這一行;寫出哪個 Endpoint 的測試要靠哪個 Endpoint 的行為(`E1 → E2`,消費端 → 提供端),都沒有就寫「無」")
+    else:
+        line_no, value = calls_line
+        calls = list(dict.fromkeys(CALL_PAIR.findall(value)))
+        if not calls and not value.startswith("無"):
+            bad(C_DEPEND, line_no, value[:60], "呼叫關係要寫成 `E1 → E2`(消費端 → 提供端),多組用、分隔;都沒有就寫「無」")
+        for consumer, provider in calls:
+            for code in (consumer, provider):
+                if code not in table_codes:
+                    bad(C_DEPEND, line_no, code, f"呼叫關係寫了 {code},〈端點〉表沒有這個 Endpoint")
+            if consumer == provider:
+                bad(C_DEPEND, line_no, f"{consumer} → {provider}", "呼叫關係的兩邊是同一個 Endpoint;同一個 Endpoint 依編號串行,不用寫")
+    wanted_cells: dict[str, list[str]] = {}
+    for consumer, provider in calls:
+        providers = lanes.get(codes.get(provider, ""), [])
+        for path in lanes.get(codes.get(consumer, ""), []):
+            if any(tasks[t]["step"] != "remove" for t in feature_phases[path]["tasks"]) if path in feature_phases else False:
+                wanted_cells.setdefault(path, [])
+                wanted_cells[path] += [target for target in providers if target not in wanted_cells[path]]
+    wanted_cells = {path: targets for path, targets in wanted_cells.items() if targets}
+    if wanted_cells and not matrix_rows:
+        bad(C_DEPEND, calls_line[0] if calls_line else 0, MATRIX_HEADING, f"呼叫關係底下沒有 `{MATRIX_HEADING}` 表;{len(wanted_cells)} 個消費端 phase 各一列,"
+            "提供端這次範圍的每個 Feature File 一欄,每格填「依賴」或「不依賴:<理由>」")
+    elif matrix_rows:
+        header_line, header = matrix_rows[0]
+        columns = [(BACKTICK.findall(cell) or [cell.strip()])[0] for cell in header[1:]]
+        all_targets = list(dict.fromkeys(t for targets in wanted_cells.values() for t in targets))
+        for column in columns:
+            if column not in all_targets:
+                bad(C_DEPEND, header_line, column[:80], f"依賴矩陣的欄 `{column}` 不是提供端這次有 phase 的 Feature File;欄只列呼叫關係裡提供端的 phase 標題路徑")
+        for target in all_targets:
+            if target not in columns:
+                bad(C_DEPEND, header_line, target, f"依賴矩陣少了提供端 `{target}` 這一欄;提供端這次有 phase 的每個 Feature File 一欄")
+        seen_rows: set[str] = set()
+        for number, cells in matrix_rows[1:]:
+            name = (BACKTICK.findall(cells[0]) or [cells[0].strip()])[0]
+            if name not in wanted_cells:
+                bad(C_DEPEND, number, name[:80], f"依賴矩陣的列 `{name}` 不是消費端有 🔴🟢🔵 的 phase;列只寫呼叫關係裡消費端的 phase 標題路徑,只有 🗑 的 phase 不寫")
                 continue
-            target_phase = feature_phases.get(target)
-            if not target_phase:
-                bad(C_DEPEND, line_no, target, f"依賴的 `{target}` 在 tasks.md 沒有自己的 phase")
+            if name in seen_rows:
+                bad(C_DEPEND, number, name, f"`{name}` 在依賴矩陣出現兩列;一個消費端 phase 一列")
+            seen_rows.add(name)
+            if len(cells) != len(header):
+                bad(C_DEPEND, number, name, f"這一列有 {len(cells)} 欄,表頭有 {len(header)} 欄;格子裡不能有 |")
                 continue
-            if endpoint_name(target_phase["fields"].get("Endpoint", (0, ""))[1]) == own_endpoint:
-                bad(C_DEPEND, line_no, target, f"`{target}` 和這個 phase 是同一個 Endpoint;同一個 Endpoint 依編號串行,不寫依賴")
-            graph.setdefault(path, set()).add(target)
+            for column, cell in zip(columns, cells[1:]):
+                if column not in wanted_cells[name]:
+                    if cell.strip() not in ("", "—", "-"):
+                        bad(C_DEPEND, number, f"{name} × {column}"[:80], "這一格不在呼叫關係裡(這個消費端不靠這個提供端),寫「—」")
+                    continue
+                text = cell.strip()
+                if CELL_NO.match(text):
+                    continue
+                if text.startswith("不依賴"):
+                    bad(C_DEPEND, number, f"{name} × {column}"[:80], "「不依賴」後面要寫理由:`不依賴:<這個 phase 這次範圍的每個 Scenario 為什麼都走不到它定義的行為>`")
+                elif CELL_YES.match(text):
+                    depends.setdefault(name, []).append(column)
+                    graph.setdefault(name, set()).add(column)
+                else:
+                    bad(C_DEPEND, number, f"{name} × {column}"[:80], f"這一格寫的是「{text[:30]}」;每一格以「依賴」或「不依賴:<理由>」開頭,不能留空")
+        for name in wanted_cells:
+            if name not in seen_rows:
+                bad(C_DEPEND, header_line, name, f"依賴矩陣少了消費端 `{name}` 這一列;消費端有 🔴🟢🔵 的每個 phase 一列")
     cycle = find_cycle(graph)
     if cycle:
-        bad(C_DEPEND, 0, " → ".join(cycle), "依賴加上同一個 Endpoint 依編號串行的先後形成循環,沒有一個 phase 能先開始")
+        bad(C_DEPEND, 0, " → ".join(cycle), "依賴矩陣填「依賴」的格加上同一個 Endpoint 依編號串行的先後形成循環,沒有一個 phase 能先開始")
+
+    # 量測護欄:techstack.md 有這一段,每個 📏 的 📎 指到它、寫出判定者
+    measure_tasks = [t for t in order if tasks[t]["step"] == "measure"]
+    if measure_tasks:
+        techstack = truth / "techstack.md"
+        if not techstack.is_file() or not GUARD_HEADING.search(read_text(techstack)):
+            bad(C_GUARD, 0, f"{TRUTH}/techstack.md", f"{techstack} 沒有 `## 量測護欄`;📏 量測的護欄與判定者照抄這一段,沒有就回 technical-research 補,不自己寫、不沿用前面 Plan 的 plan.md")
+        for task_id in measure_tasks:
+            info = tasks[task_id]
+            if not any(name == f"{TRUTH}/techstack.md" and "量測護欄" in text for name, text in info["clips"]):
+                bad(C_GUARD, info["line"], task_id, f"{task_id} 是 📏 量測,它的 📎 沒有寫 `{TRUTH}/techstack.md` § 量測護欄")
+            if "判定者" not in info["text"]:
+                bad(C_GUARD, info["line"], task_id, f"{task_id} 是 📏 量測,任務文字沒有寫「判定者:…」;照抄 techstack.md § 量測護欄的判定者")
+
+    # 已交付 Plan 的 acceptance:設定裡還有它的路徑時,Setup 要有任務寫出那個檔與那個 Plan
+    retire_found: dict[str, list[str]] = {}
+    plans_root = repo / "specs" / "plans"
+    setup_texts = [tasks[t]["text"] for p in phases if p["kind"] == "setup" for t in p["tasks"]]
+
+    def retired(hit: str, plan_name: str) -> bool:
+        """Setup 有任務寫出那個 Plan 的資料夾名稱,並以反引號寫出這個檔或它上層的資料夾。"""
+        for text in setup_texts:
+            if plan_name in text and any(hit == token or hit.startswith(token.rstrip("/") + "/") for token in BACKTICK.findall(text)):
+                return True
+        return False
+
+    for spec in sorted(plans_root.glob("*/spec.md")) if plans_root.is_dir() else []:
+        other = spec.parent
+        if other.resolve() == plan_dir or not DELIVERED.search(read_text(spec).split("\n## ", 1)[0]):
+            continue
+        if not any((other / "features" / "acceptance").glob("*.feature")):
+            continue
+        needle = f"specs/plans/{other.name}/features/acceptance"
+        done = subprocess.run(["git", "-C", str(repo), "-c", "core.quotepath=false", "grep", "-l", "-F", needle, "--", ".", ":(exclude)specs", ":(exclude)*.md"], capture_output=True, text=True, encoding="utf-8")
+        if done.returncode not in (0, 1):
+            continue
+        for hit in sorted(filter(None, done.stdout.splitlines())):
+            retire_found.setdefault(other.name, []).append(hit)
+            if not retired(hit, other.name):
+                bad(C_RETIRE, 0, hit, f"`{other.name}` 已交付,它的 acceptance 路徑 `{needle}` 還在 `{hit}`;Setup 排一個任務把它從 runner 設定移除、刪掉只給它用的步驟,"
+                    f"任務文字要寫出 `{other.name}`,並以反引號寫出 `{hit}` 或它上層的資料夾")
 
     # NFR 判斷表
     spec_nfrs = sorted(set(re.findall(r"^\s*- \*\*(NFR-\d{3})\*\*", spec_text, re.MULTILINE)))
@@ -1188,7 +1311,7 @@ def main() -> int:
     # 影響:by_file 每一列(清單外、定義改變的檔 × 來源變更)在〈影響〉表恰好一列,去處對得上;可能波及只核對摘要的檔數
     needed: dict[tuple, list[str]] = {}
     possible = 0
-    extra: dict = {"orphans": [], "removed": [], "unresolved": []}
+    extra: dict = {"orphans": [], "removed": [], "unresolved": [], "new": []}
     if args.impact:
         needed, possible, extra = read_impact(args.impact)
         own_phase = {p["feature"]: p for p in phases if p["kind"] == "feature" and any(tasks[t]["step"] == "green" for t in p["tasks"])}
@@ -1278,6 +1401,17 @@ def main() -> int:
             for number, truth_file, element in unresolved_lines:
                 if (truth_file, element) not in wanted:
                     bad(C_IMPACT, number, f"`{truth_file}` § {element}"[:80], "find_truth_impact 的 unresolved_items 沒有這一項;Truth 檔與元素要照抄 unresolved_items")
+        # 新句型:同一條車道第一個用到它、有 🔴 的 phase,🔴 寫出句型原文
+        position = {p["feature"]: p["number"] for p in phases if p["feature"]}
+        for fresh in extra["new"]:
+            users = [p for p in phases if p["feature"] in fresh["users"] and any(tasks[t]["step"] == "red" for t in p["tasks"])]
+            if not users:
+                continue
+            first = min(users, key=lambda p: position[p["feature"]])
+            reds = [tasks[t] for t in first["tasks"] if tasks[t]["step"] == "red"]
+            if not any(fresh["sentence"] in info["text"] for info in reds):
+                bad(C_SENTENCE, reds[0]["line"], fresh["sentence"][:80], f"{fresh['type']} 句型「{fresh['sentence']}」是這次新增的,`{fresh['endpoint']}/` 這條車道第一個用到它的是 Phase {first['number']} `{first['feature']}`;"
+                    "它的 🔴 要寫出這個句型的原文與 Step Definition 檔,後面的 phase 寫沿用")
         # 孤兒句型:那個 Feature File 的 phase 有 🗑 寫出這個句型
         for orphan in extra["orphans"]:
             phase = next((p for p in phases if p["feature"] == orphan["feature"]), None)
@@ -1329,7 +1463,10 @@ def main() -> int:
         C_SCOPE: "每個端點的 Feature File phase 的範圍都照抄了清單的列",
         C_FIELDS: "每個 Feature File phase 的 Endpoint、Story、Runner、⚙、📎 都在,而且對得上",
         C_ENDPOINT_TABLE: f"〈端點〉表 {len(rows)} 列,資料夾、名稱與指令都對得上",
-        C_DEPEND: f"{sum(len(v) for v in depends.values())} 條依賴都指到另一個 Endpoint 的 phase,沒有循環",
+        C_DEPEND: f"呼叫關係 {len(calls)} 組,依賴矩陣 {sum(len(v) for v in wanted_cells.values())} 格都有交代,其中 {sum(len(v) for v in depends.values())} 格是依賴,沒有循環",
+        C_SENTENCE: f"{len(extra['new'])} 個新句型都寫在車道裡第一個用到它的 phase 的 🔴",
+        C_GUARD: f"{len(measure_tasks)} 個 📏 量測都照 techstack.md 的量測護欄、寫了判定者",
+        C_RETIRE: f"已交付 Plan 的 acceptance 還留在設定裡的 {sum(len(v) for v in retire_found.values())} 處都有 Setup 任務退役",
         C_NFR: f"NFR 判斷表涵蓋 {len(spec_nfrs)} 條 NFR,{len(listed_tasks)} 個 🔵 NFR 重構任務都在表上",
         C_CHECKPOINT: "端點的 Feature File phase 都沒有 Checkpoint,跨端點、NFR 重構與全域測試區都有",
         C_CLIP_TAGS: "每個 Feature File phase 的 📎 都涵蓋這次的 tag 與清單依據的 CH、FR、NFR、SC",
@@ -1341,7 +1478,7 @@ def main() -> int:
     checks = [
         {
             "check": check,
-            "result": "不過" if violations[check] else NOT_CHECKED if check == C_IMPACT and not args.impact else "過",
+            "result": "不過" if violations[check] else NOT_CHECKED if check in (C_IMPACT, C_SENTENCE) and not args.impact else "過",
             "evidence": ";".join(f"第 {v['line']} 行:{v['reason']}" if v["line"] else v["text"] + ":" + v["reason"] for v in violations[check][:20])
             if violations[check]
             else evidence[check],
@@ -1353,7 +1490,7 @@ def main() -> int:
     print(f"檢查了 {len(phases)} 個 phase、{len(order)} 個任務、{len(feature_files)} 個 Feature File,{sum(len(v) for v in violations.values())} 個不符項", file=sys.stderr)
     output = {
         "tasks": str(args.tasks), "plan": str(args.plan), "repo": str(repo), "prefix": prefix, "passed": passed, "checks": checks,
-        "element_phases": element_phases, "lanes": lanes, "depends": depends, "manual_only_files": manual_only,
+        "element_phases": element_phases, "lanes": lanes, "depends": depends, "calls": [f"{a} → {b}" for a, b in calls], "manual_only_files": manual_only,
         "impact_rows": {"needed": len(needed), "rows": len(impact_rows), "possible_files": possible, "unresolved": len(extra["unresolved"]),
                         "orphan_sentences": len(extra["orphans"]), "removed_definitions": len(extra["removed"])} if args.impact else None,
         "feature_files": {path: {"scope": data["scope"], "pickles": data["pickles"], "manual": data["manual"], "scope_pickles": data["scope_pickles"],

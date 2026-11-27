@@ -1,0 +1,294 @@
+"""shared/scripts/check_tasks.py 在 004 實跑之後加的五項:依賴矩陣、新句型、量測護欄、已交付的 acceptance、整個 @人工 的檔只排 🗑。
+
+fixture 是暫存目錄裡的最小 Plan / Truth(git repo):tasks.md 直接用 tasks skill 的 templates/tasks.example.md(002-in-game-chat),
+每個測試只看自己那一項的結果,其他項目不在這裡測。
+涵蓋:
+  依賴矩陣  範例原樣 → 過;清空一格、不依賴沒寫理由、少一列、少一欄、沒有呼叫關係、phase 底下寫 **依賴** → 不過
+  新句型    第一個用到它的 phase 的 🔴 寫了句型 → 過;寫在後面的 phase → 不過;沒給 --impact → 未檢查
+  量測護欄  techstack.md 有這一節而且 📏 指到它 → 過;techstack.md 沒有這一節、📎 指到 plan.md、沒寫判定者 → 不過
+  退役      已交付 Plan 的 acceptance 路徑還在 runner 設定裡:Setup 沒有任務 → 不過,有任務 → 過;那個 Plan 還沒交付、路徑只出現在 .md → 過
+  人工檔    這次範圍整個 @人工 的檔:排 🔴🟢🔵 → 不過,只排 🗑 → 這一條不再被判
+另外兩項是這幾條檢查的上下游:
+  find_truth_impact.py 的 summary.new_sentences:分支起點之後加進 dsl.md 的句型與用到它的 Feature File;既有的句型不列
+  implement 的 plan_scope.py 與 tasks 的 estimate_tasks.py:從依賴矩陣讀出每個 phase 的依賴,「不依賴」的格不算
+用法:uv run --with pyyaml --with 'pydbml>=1.1,<2' --with 'gherkin-official>=43.0.0,<44' python -m unittest ci.test_check_tasks_planning
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+# CHECK_TASKS 環境變數可以指到別的版本,拿改壞的腳本當對照組
+SCRIPT = Path(os.environ.get("CHECK_TASKS", ROOT / "shared" / "scripts" / "check_tasks.py"))
+EXAMPLE = ROOT / ".agents" / "skills" / "tasks" / "templates" / "tasks.example.md"
+
+SPEC = "# 規格\n\n**狀態**:已核准\n\n### 使用者故事 1\n\n- **FR-002** 訊息內容限制\n- **NFR-003** 純文字顯示\n- **CH-001** 範例\n"
+PLAN = "# Plan\n\n## 待決問題\n\n| 編號 | 提出的步驟 | 問題 | 擋住 | 決定 |\n|---|---|---|---|---|\n| Q1 | system-analysis | 範例 | — | 已決 |\n"
+CHANGES = ("| Truth 檔 | 元素 | 動作 | 登記者 | 依據 |\n|---|---|---|---|---|\n"
+           "| `features/backend/訊息內容限制.feature` | (整個檔) | ADD | dsl-refine | FR-002 |\n")
+FEATURE = "# language: zh-TW\n功能: 訊息內容限制\n\n  @002-US1-BE-04\n  場景: 空白訊息\n    當 \"房主\" 傳訊息 \"\"\n"
+TECHSTACK = "# 技術堆疊\n\n## 量測護欄\n\n- 判定者:Claude,使用者尚未複核(002-R6)\n- P1:只啟動本機子行程(002-R6)\n"
+C_DEPEND = "依賴矩陣"
+C_SENTENCE = "新句型"
+C_GUARD = "📏 量測照 techstack.md"
+C_RETIRE = "已交付 Plan 的 acceptance"
+ROW_CHAT = "| `features/frontend/對戰中聊天.feature` |"
+CELL = "不依賴:送出的訊息都在長度與內容限制內,走不到拒絕"
+SENTENCE = '"{玩家}" 傳訊息 "{內容}"'
+OLD_PLAN = "001-online-guess-number-pvp"
+NEEDLE = f"specs/plans/{OLD_PLAN}/features/acceptance"
+RETIRE_TASK = (f"- [ ] T001 退役 `{OLD_PLAN}` 的 acceptance:從 `frontend/playwright.acceptance.config.ts` 移除它的專案,刪掉 `frontend/src/steps/舊旅程/`\n"
+               "  - 📎 `plan.md` § Project Structure\n")
+
+
+def impact(new: list[dict]) -> dict:
+    return {"plan": "specs/plans/002-in-game-chat", "repo": ".", "base": None, "mode": "from-changes", "notes": [], "elements": [],
+            "summary": {"by_file": [], "possible_files": [], "orphan_sentences": [], "removed_definitions": [], "unresolved_items": [],
+                        "new_sentences": new}}
+
+
+def fresh(users: list[str]) -> dict:
+    return {"endpoint": "features/backend", "type": "When", "sentence": SENTENCE, "users": [f"features/backend/{name}.feature" for name in users]}
+
+
+class PlanningCheckTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = tempfile.TemporaryDirectory()
+        self.repo = Path(self.dir.name)
+        self.plan = self.repo / "specs" / "plans" / "002-in-game-chat"
+        self.plan.mkdir(parents=True)
+        (self.plan / "spec.md").write_text(SPEC, encoding="utf-8")
+        (self.plan / "plan.md").write_text(PLAN, encoding="utf-8")
+        (self.plan / "truth-changes.md").write_text(CHANGES, encoding="utf-8")
+        self.truth = self.repo / "specs" / "truth"
+        (self.truth / "features" / "backend").mkdir(parents=True)
+        (self.truth / "features" / "backend" / "訊息內容限制.feature").write_text(FEATURE, encoding="utf-8")
+        (self.truth / "techstack.md").write_text(TECHSTACK, encoding="utf-8")
+        self.tasks = self.plan / "tasks.md"
+        self.example = EXAMPLE.read_text(encoding="utf-8")
+        self.impact = self.repo / "impact.json"
+        self.git("init", "-q")
+
+    def tearDown(self) -> None:
+        self.dir.cleanup()
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], check=True, capture_output=True)
+
+    def check(self, name: str, tasks: str, report: dict | None = None) -> dict:
+        self.tasks.write_text(tasks, encoding="utf-8")
+        args = [sys.executable, str(SCRIPT), "--tasks", str(self.tasks), "--plan", str(self.plan), "--repo", str(self.repo)]
+        if report is not None:
+            self.impact.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+            args += ["--impact", str(self.impact)]
+        done = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
+        self.assertIn(done.returncode, (0, 1), done.stderr)
+        return next(c for c in json.loads(done.stdout)["checks"] if c["check"].startswith(name))
+
+    def reasons(self, check: dict) -> str:
+        return " ".join(v["reason"] for v in check["violations"])
+
+    # ---- 依賴矩陣
+    def test_matrix_example_passes(self) -> None:
+        check = self.check(C_DEPEND, self.example)
+        self.assertEqual(check["result"], "過", self.reasons(check))
+
+    def test_matrix_empty_cell_fails(self) -> None:
+        self.assertIn(CELL, self.example)
+        check = self.check(C_DEPEND, self.example.replace(CELL, " ", 1))
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("不能留空", self.reasons(check))
+
+    def test_matrix_no_reason_fails(self) -> None:
+        check = self.check(C_DEPEND, self.example.replace(CELL, "不依賴", 1))
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("後面要寫理由", self.reasons(check))
+
+    def test_matrix_missing_row_fails(self) -> None:
+        row = next(line for line in self.example.splitlines() if line.startswith(ROW_CHAT))
+        check = self.check(C_DEPEND, self.example.replace(row + "\n", ""))
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("少了消費端", self.reasons(check))
+
+    def test_matrix_missing_column_fails(self) -> None:
+        lines = self.example.splitlines()
+        start = lines.index("### 依賴矩陣")
+        for index in range(start + 2, start + 7):
+            cells = lines[index].strip().strip("|").split("|")
+            lines[index] = "|" + "|".join(cells[:-1]) + "|"
+        check = self.check(C_DEPEND, "\n".join(lines) + "\n")
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("少了提供端", self.reasons(check))
+
+    def test_matrix_without_calls_fails(self) -> None:
+        check = self.check(C_DEPEND, self.example.replace("- **呼叫關係**:E1 → E2\n", ""))
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("呼叫關係", self.reasons(check))
+
+    def test_depends_field_in_phase_fails(self) -> None:
+        text = self.example.replace("- **Story**:US1(P1)\n", "- **依賴**:`features/backend/傳送訊息.feature`(順序)\n- **Story**:US1(P1)\n", 1)
+        self.assertNotEqual(text, self.example)
+        check = self.check(C_DEPEND, text)
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("phase 底下不寫", self.reasons(check))
+
+    # ---- 新句型
+    def test_sentence_in_first_user_passes(self) -> None:
+        check = self.check(C_SENTENCE, self.example, impact([fresh(["傳送訊息", "訊息內容限制"])]))
+        self.assertEqual(check["result"], "過", self.reasons(check))
+
+    def test_sentence_in_later_phase_fails(self) -> None:
+        text = self.example.replace(f"When「{SENTENCE}」、", "", 1)
+        text = text.replace("- [ ] T005 🔴 /bdd Red:", f"- [ ] T005 🔴 /bdd Red:(When「{SENTENCE}」)", 1)
+        self.assertEqual(text.count(SENTENCE), 1)
+        check = self.check(C_SENTENCE, text, impact([fresh(["傳送訊息", "訊息內容限制"])]))
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("Phase 2", self.reasons(check))
+
+    def test_sentence_without_impact_is_unchecked(self) -> None:
+        self.assertEqual(self.check(C_SENTENCE, self.example)["result"], "未檢查")
+
+    # ---- 量測護欄
+    def test_guard_example_passes(self) -> None:
+        check = self.check(C_GUARD, self.example)
+        self.assertEqual(check["result"], "過", self.reasons(check))
+
+    def test_guard_missing_section_fails(self) -> None:
+        (self.truth / "techstack.md").write_text("# 技術堆疊\n\n## 一覽\n", encoding="utf-8")
+        check = self.check(C_GUARD, self.example)
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("回 technical-research", self.reasons(check))
+
+    def test_guard_pointing_to_plan_fails(self) -> None:
+        check = self.check(C_GUARD, self.example.replace("  - 📎 `specs/truth/techstack.md` § 量測護欄", "  - 📎 `plan.md` § Q1", 1))
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("T031", self.reasons(check))
+
+    def test_guard_without_judge_fails(self) -> None:
+        text = re.sub(r"(- \[ \] T032 📏[^\n]*?);判定者:[^\n]*", r"\1", self.example)
+        self.assertNotEqual(text, self.example)
+        check = self.check(C_GUARD, text)
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("判定者", self.reasons(check))
+
+    # ---- 已交付 Plan 的 acceptance
+    def old_plan(self, status: str = "已交付", config: str = "frontend/playwright.acceptance.config.ts") -> None:
+        old = self.repo / "specs" / "plans" / OLD_PLAN
+        (old / "features" / "acceptance").mkdir(parents=True)
+        (old / "spec.md").write_text(f"# 規格\n\n**狀態**:{status}\n\n## 需求\n", encoding="utf-8")
+        (old / "features" / "acceptance" / "對局.feature").write_text("Feature: 對局\n", encoding="utf-8")
+        path = self.repo / config
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"features: ['../{NEEDLE}/*.feature']\n", encoding="utf-8")
+        self.git("add", "-A")
+
+    def test_retire_missing_task_fails(self) -> None:
+        self.old_plan()
+        check = self.check(C_RETIRE, self.example)
+        self.assertEqual(check["result"], "不過")
+        self.assertIn(OLD_PLAN, self.reasons(check))
+
+    def test_retire_task_passes(self) -> None:
+        self.old_plan()
+        text = self.example.replace("  - 📎 `plan.md` § Project Structure\n", "  - 📎 `plan.md` § Project Structure\n" + RETIRE_TASK.replace("T001 ", "T034 "), 1)
+        self.assertIn("T034 退役", text)
+        check = self.check(C_RETIRE, text)
+        self.assertEqual(check["result"], "過", self.reasons(check))
+
+    def test_retire_not_delivered_passes(self) -> None:
+        self.old_plan(status="已核准")
+        self.assertEqual(self.check(C_RETIRE, self.example)["result"], "過")
+
+    def test_retire_ignores_markdown(self) -> None:
+        self.old_plan(config="docs/說明.md")
+        self.assertEqual(self.check(C_RETIRE, self.example)["result"], "過")
+
+    # ---- 整個 @人工 的檔
+    def manual_only(self) -> None:
+        (self.plan / "truth-changes.md").write_text(
+            "| Truth 檔 | 元素 | 動作 | 登記者 | 依據 |\n|---|---|---|---|---|\n"
+            "| `features/backend/訊息內容限制.feature` | Rule「空白訊息必須被拒絕」 | MODIFY | dsl-refine | CH-001 |\n", encoding="utf-8")
+        (self.truth / "features" / "backend" / "訊息內容限制.feature").write_text(
+            "# language: zh-TW\n功能: 訊息內容限制\n\n  規則: 空白訊息必須被拒絕\n\n    @002-US1-BE-04 @人工\n    場景: 空白訊息\n      當 \"房主\" 傳訊息 \"\"\n", encoding="utf-8")
+
+    def test_manual_only_with_bdd_tasks_fails(self) -> None:
+        self.manual_only()
+        check = self.check("變更清單與 acceptance", self.example)
+        self.assertIn("都帶 @人工", self.reasons(check))
+
+    def test_manual_only_with_remove_only_is_allowed(self) -> None:
+        self.manual_only()
+        lines = self.example.splitlines()
+        start = next(i for i, line in enumerate(lines) if line.startswith("- [ ] T005 🔴"))
+        lines[start:start + 3] = ["- [ ] T005 🗑 移除:刪掉 `backend/features/steps/聊天/傳送訊息.py` 裡句型「已傳空白訊息」的 Step Definition"]
+        check = self.check("變更清單與 acceptance", "\n".join(lines) + "\n")
+        self.assertNotIn("都帶 @人工", self.reasons(check))
+
+
+DSL_BASE = ("# dsl\n\n## When 句型\n\n| 句型 | Gherkin 參數 | Data Table | 預設參數 | 測試撰寫語意 | 用到它的案例 |\n|---|---|---|---|---|---|\n"
+            "| `\"{玩家}\" 猜 \"{猜測}\"` | 無 | 不支援 | 無 | 送出猜測 | 001-US1-BE-01 |\n")
+DSL_NEW_ROW = "| `\"{玩家}\" 把答案換成 \"{新答案}\"` | 無 | 不支援 | 無 | 送出新答案 | 004-US2-BE-01 |\n"
+GUESS = "Feature: 猜測\n\n  Rule: 輪流猜\n\n    @001-US1-BE-01\n    Example: 猜一次\n      When \"甲\" 猜 \"0123\"\n"
+SWAP = "Feature: 更換答案\n\n  Rule: 可以換\n\n    @004-US2-BE-01\n    Example: 換一次\n      When \"乙\" 把答案換成 \"9876\"\n"
+
+
+class NewSentencesTest(unittest.TestCase):
+    def test_new_sentence_lists_users(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder)
+
+            def git(*args: str) -> str:
+                return subprocess.run(["git", "-C", folder, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                                      check=True, capture_output=True, text=True).stdout.strip()
+
+            backend = repo / "specs" / "truth" / "features" / "backend"
+            backend.mkdir(parents=True)
+            (backend / "dsl.md").write_text(DSL_BASE, encoding="utf-8")
+            (backend / "猜測.feature").write_text(GUESS, encoding="utf-8")
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-q", "-m", "起點")
+            base = git("rev-parse", "HEAD")
+            (backend / "dsl.md").write_text(DSL_BASE + DSL_NEW_ROW, encoding="utf-8")
+            (backend / "更換答案.feature").write_text(SWAP, encoding="utf-8")
+            plan = repo / "specs" / "plans" / "004-換答案"
+            plan.mkdir(parents=True)
+            (plan / "spec.md").write_text(f"# 規格\n\n**分支起點**:`{base}`\n\n- **FR-001** 範例\n", encoding="utf-8")
+            (plan / "truth-changes.md").write_text("| Truth 檔 | 元素 | 動作 | 登記者 | 依據 |\n|---|---|---|---|---|\n"
+                                                    "| `features/backend/更換答案.feature` | (整個檔) | ADD | dsl-refine | FR-001 |\n", encoding="utf-8")
+            done = subprocess.run([sys.executable, str(ROOT / "shared" / "scripts" / "find_truth_impact.py"), "--plan", str(plan), "--repo", folder, "--from-changes"],
+                                  capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            new = json.loads(done.stdout)["summary"]["new_sentences"]
+            self.assertEqual(new, [{"endpoint": "features/backend", "type": "When", "sentence": '"{玩家}" 把答案換成 "{新答案}"',
+                                    "users": ["features/backend/更換答案.feature"]}])
+
+
+class MatrixReaderTest(unittest.TestCase):
+    def read(self, script: Path) -> dict:
+        # 兩支腳本各自帶一份 read_matrix(不是共用檔),只取出這個函式來執行,不載入整支腳本的相依套件
+        code = ("import json, sys\n"
+                "source = open(sys.argv[1], encoding='utf-8').read()\n"
+                "start = source.index('def read_matrix'); end = source.index('\\n\\n\\ndef ', start)\n"
+                "scope = {'re': __import__('re')}\n"
+                "exec(source[start:end], scope)\n"
+                "print(json.dumps(scope['read_matrix'](sys.stdin.read()), ensure_ascii=False))\n")
+        done = subprocess.run([sys.executable, "-c", code, str(script)], input=EXAMPLE.read_text(encoding="utf-8"), capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_readers_take_only_depend_cells(self) -> None:
+        for script in (ROOT / ".agents" / "skills" / "implement" / "scripts" / "plan_scope.py", ROOT / ".agents" / "skills" / "tasks" / "scripts" / "estimate_tasks.py"):
+            matrix = self.read(script)
+            self.assertEqual(matrix["features/frontend/對戰中聊天.feature"], ["features/backend/傳送訊息.feature", "features/backend/對戰中聊天.feature"], script.name)
+            self.assertEqual(len(matrix["features/frontend/聊天區的開放與關閉.feature"]), 4, script.name)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -15,7 +15,7 @@
                 寫了 **Checkpoint** 的 phase 另加一次 --full-test-minutes(〈端點〉表每一列都跑一次的分鐘數)
   估時          Scenario 數 × 單價 + 測試時間
   加總          依 phase 的 **Story**(跨故事的 phase 自成一列,例如 US1、US2)與 **Endpoint** 加總
-  關鍵路徑      同一個 Endpoint 的 phase 依編號串行;寫了「依賴」的等那個 Feature File 的 phase;
+  關鍵路徑      同一個 Endpoint 的 phase 依編號串行;依賴矩陣填「依賴」的等那個 Feature File 的 phase;
                 Setup 最先;跨端點、NFR 重構與全域測試區等前面所有 phase;最晚做完的時間就是關鍵路徑
   時間預算      Plan 的 spec.md 表頭 `**時間預算**` 的小時數;寫「不設」或沒有這一行時不比較;
                 預算含規劃,比較的是「--elapsed-minutes + 關鍵路徑」
@@ -88,6 +88,32 @@ def phase_kind(title: str) -> str:
     return "global" if title.startswith("全域測試區") else "other"
 
 
+def read_matrix(text: str) -> dict[str, list[str]]:
+    """讀〈端點〉表下方的 `### 依賴矩陣`:回傳 消費端 Feature File → 這一列填「依賴」的提供端 Feature File(「不依賴」的格不算)。"""
+    result: dict[str, list[str]] = {}
+    header: list[str] | None = None
+    inside = False
+    for line in text.splitlines():
+        if line.strip() == "### 依賴矩陣":
+            inside, header = True, None
+            continue
+        if inside and line.startswith("#"):
+            break
+        if not inside or not line.strip().startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if all(set(c) <= set("-: ") for c in cells):
+            continue
+        names = [(re.findall(r"`([^`]+)`", c) or [c])[0] for c in cells]
+        if header is None:
+            header = names
+            continue
+        for column, cell in zip(header[1:], cells[1:]):
+            if cell.startswith("依賴") and column.endswith(".feature"):
+                result.setdefault(names[0], []).append(column)
+    return result
+
+
 def read_phases(text: str) -> list[dict]:
     """回傳每個 phase 的編號、標題、種類、Feature File、Endpoint、Story、依賴、任務數(扣掉 ⏸)、其中 🗑 移除與其他任務各幾個、延後數與有沒有 Checkpoint。"""
     phases: list[dict | None] = []
@@ -126,7 +152,9 @@ def read_phases(text: str) -> list[dict]:
         elif CHECKPOINT.match(line):
             phase["checkpoint"] = True
     result = [p for p in phases if p]
+    matrix = read_matrix(text)
     for phase in result:
+        phase["depends"] = list(dict.fromkeys(phase["depends"] + [m.removeprefix("features/") for m in matrix.get(phase["feature"] or "", [])]))
         phase["skipped"] = phase["tasks"] == 0 and phase["paused"] > 0
     return result
 

@@ -6,14 +6,13 @@
 
 **Tests**: 以 Feature File 為單位。`truth-changes.md` 登記的每個 Feature File(在 `specs/truth/features/<端點>/`)與這次 Plan 的每個總驗收檔(`features/acceptance/`)自成一個 phase,固定三個任務:🔴 Red、🟢 Green、🔵 Refactor;這次範圍的 Scenario 一個一個走,交給 `/bdd`。整個檔新增的,範圍是整個檔;既有的檔,🔴 只做這次新增或修改的 Example(帶這次 plan 編號的標籤),🟢 與 🔵 仍然要整個檔全綠。清單裡 DELETE 的 Rule 或整個檔排 🗑 移除。
 
-**Organization**: Setup 之後,這次範圍的每個 Feature File 一個 phase。同一個 Endpoint 裡的先後:沒有「依賴」的檔排最前;有依賴的,照它依賴的 Feature File 在各自車道裡最晚排第幾個,越早湊齊的排越前;湊齊的時間相同時,再照使用者故事的優先順序。phase 編號只代表位置:同一個 Endpoint 的編號先後就是執行順序,不同 Endpoint 之間的編號先後不代表誰先做,執行順序看「依賴」。只有 🗑 移除的 phase 排在同一個 Endpoint 的最後。`features/acceptance/` 的檔排在所有端點檔之後;橫跨幾個故事的檔,Story 欄寫出全部故事。所有 Feature File 之後是 NFR 重構 phase,最後是只放 📏 量測的全域測試區。
+**Organization**: Setup 之後,這次範圍的每個 Feature File 一個 phase。同一個 Endpoint 裡的先後:〈端點〉的依賴矩陣那一列沒有任何「依賴」的檔排最前;有依賴的,照它依賴的 Feature File 在各自車道裡最晚排第幾個,越早湊齊的排越前;湊齊的時間相同時,再照使用者故事的優先順序。phase 編號只代表位置:同一個 Endpoint 的編號先後就是執行順序,不同 Endpoint 之間的編號先後不代表誰先做,執行順序看依賴矩陣。只有 🗑 移除的 phase 排在同一個 Endpoint 的最後。`features/acceptance/` 的檔排在所有端點檔之後;橫跨幾個故事的檔,Story 欄寫出全部故事。所有 Feature File 之後是 NFR 重構 phase,最後是只放 📏 量測的全域測試區。
 
 ## Format
 
 - **phase 標題**:Feature File 的路徑:端點的檔照 `truth-changes.md`「Truth 檔」欄寫成 `features/<端點>/<檔名>.feature`(檔在 `specs/truth/` 底下),總驗收寫成 `features/acceptance/<檔名>.feature`(檔在這個 Plan 底下);底下寫這個 phase 共用的資訊,三個任務不再重複:
   - **Endpoint**:這個檔屬於哪個端點(〈端點〉表的第一欄);`features/acceptance/` 的檔寫「跨端點」
   - **範圍**:照抄 `truth-changes.md` 在這個檔的每一列,寫成「動作 元素」,多列用;分隔;整個檔新增的寫 `ADD (整個檔)`;總驗收的 phase 不寫
-  - **依賴**:這個檔這次範圍的 Scenario 用到的 Given、When、Then,需要另一個 Endpoint 在這次迭代新增或修改的行為時,寫出定義那個行為的 Feature File 路徑;只看規格,不看目前的程式是否已經做到;同一個 Endpoint 的順序不寫;沒有就不寫這一行
   - **Story**:這個檔的案例所屬的使用者故事與優先順序,橫跨幾個故事寫 `US1、US2`
   - **Runner**:只執行這個檔(整個檔)的指令,照〈端點〉表「資料夾 Runner」那一欄的寫法換成這個檔的路徑;整個檔被刪掉的 phase 不寫
   - ⚙:這個檔要做出來或測到的介面元素,至少照 dsl.md「介面來源」表正式欄的規格錨點寫;Truth 的檔寫成從專案根目錄起的路徑(`specs/truth/contracts/…`、`specs/truth/data/…`),這次 Plan 的原型寫成相對於 Plan 的路徑(`ui/…`);`truth-changes.md` 在契約與資料檔登記的每一列,都要出現在某個 phase 的 ⚙
@@ -21,17 +20,17 @@
 - **此刻應綠範圍**:〈端點〉表這個 Endpoint 的「回歸」,扣掉這次同一個 Endpoint 還有任務沒勾的其他 phase 的 Feature File(Truth 在規劃時就改好了,那些檔這次的 Example 要等它的 phase 做完才會綠),加上這個 phase 的 Feature File;清單由 `/implement` 依勾選狀態算出
 - **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠(整個檔,既有的 Scenario 不能被改壞),〈影響〉表去處是這個 phase、類別是「跟著改實作」的被波及檔也全綠;🔵 與 🗑 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
 - **任務**:`[ID] [步驟] Description`,編號從 T001 起連號
-  - 🔴 `/bdd Red`:寫出 Step Definition 檔;對這次範圍裡每個還沒做的 Scenario 依序呼叫 `/bdd Red`,直到每個 Scenario 都有紅燈證據(Scenario 的 Given 要靠同一個檔前面的 Scenario 🟢 之後才成立時,`/implement` 會把 🔴 與 🟢 交錯著做,兩個任務照樣各勾各的);既有的檔寫出這次範圍的 `@案例ID`,dsl.md 改到既有定義時寫出要跟著改的既有 Step Definition 檔;已經被既有程式或同一個 Endpoint 前面的 phase 做到的 Scenario,列出 `@案例ID` 與做到它的位置,寫成對照組
+  - 🔴 `/bdd Red`:寫出 Step Definition 檔,以及這個 phase 是同一條車道第一個用到的新句型(`new_sentences`)原文;對這次範圍裡每個還沒做的 Scenario 依序呼叫 `/bdd Red`,直到每個 Scenario 都有紅燈證據(Scenario 的 Given 要靠同一個檔前面的 Scenario 🟢 之後才成立時,`/implement` 會把 🔴 與 🟢 交錯著做,兩個任務照樣各勾各的);既有的檔寫出這次範圍的 `@案例ID`,dsl.md 改到既有定義時寫出要跟著改的既有 Step Definition 檔;已經被既有程式或同一個 Endpoint 前面的 phase 做到的 Scenario,列出 `@案例ID` 與做到它的位置,寫成對照組
   - 🟢 `/bdd Green`:寫出要改的實作檔;對這次範圍的每個 Scenario 依序呼叫 `/bdd Green`,只寫剛好讓它通過的程式碼,直到 Runner 與〈影響〉表指到這個 phase 的被波及檔全綠;有被波及檔時寫出它們的路徑
   - 🔵 `/bdd Refactor`:呼叫一次 `/bdd Refactor`,在此刻應綠範圍全綠下整理重構清單,每改一小步執行此刻應綠範圍,變紅就撤回那一步;任務裡只寫重構的範圍
-  - 🗑 移除:清單在這個檔有 DELETE、這個檔 MODIFY 的 Rule 留下孤兒句型(`orphan_sentences`),或這個 phase 的 📎 寫到 dsl.md 刪掉的定義(`removed_definitions`)時排在這個 phase 的最後;寫出要刪的 Step Definition 檔與不再需要的實作檔,還有人用的句型取自 `find_truth_impact.py` 的 `shared_sentences`,寫出誰在用、留著不刪;每刪一步執行此刻應綠範圍,變紅就撤回那一步
+  - 🗑 移除:清單在這個檔有 DELETE、這個檔 MODIFY 的 Rule 留下孤兒句型(`orphan_sentences`),或這個 phase 的 📎 寫到 dsl.md 刪掉的定義(`removed_definitions`)時排在這個 phase 的最後(這次範圍的 Scenario 都帶 `@人工` 的檔留下孤兒句型時,phase 只有這個 🗑);寫出要刪的 Step Definition 檔與不再需要的實作檔,還有人用的句型取自 `find_truth_impact.py` 的 `shared_sentences`,寫出誰在用、留著不刪;每刪一步執行此刻應綠範圍,變紅就撤回那一步
   - 🔵 NFR 重構:所有 Feature File 都綠之後,為了補上某條 NFR 的缺口重構既有程式;📎 指到那條 NFR,寫出要改的檔,以及重構完由哪個 Scenario 證明缺口補上了
-  - 📏 量測:照 spec.md 的 SC、NFR 自動量測(腳本或瀏覽器自動化),記下數字與門檻比較;🧪 指到它量的 SC、NFR
+  - 📏 量測:照 spec.md 的 SC、NFR 自動量測(腳本或瀏覽器自動化),記下數字與門檻比較;護欄與判定者照抄 `specs/truth/techstack.md` § 量測護欄;🧪 指到它量的 SC、NFR
   - 需要人工判定的事不排任務,免得開發流程卡在等人:`@人工` 案例由「資料夾 Runner」的指令排除,和只能人工量的 SC、NFR 一起由 `/implement` 的完成報告列為待人工驗證
-  - 不標步驟的只限 Setup 的三類:工具鏈設定、原樣複製 Plan 的規格檔、CI 設定
+  - 不標步驟的只限 Setup 的四類:工具鏈設定、原樣複製 Plan 的規格檔、CI 設定、退役已交付 Plan 的 acceptance
 - **怎麼排**:
   - 同一個 Endpoint 的 phase 依編號串行,它們共用同一批實作檔
-  - 不同 Endpoint 的 phase 可以平行;寫了「依賴」的,等那個 Feature File 的 phase 做完才開始
+  - 不同 Endpoint 的 phase 可以平行;依賴矩陣填「依賴」的,等那一欄的 Feature File 的 phase 做完才開始
   - 跨端點的 phase 等所有 Endpoint 的 phase 都做完、驗收過才開始
   - phase 裡照編號一次做一個任務,後一個依賴前一個
 
@@ -42,6 +41,16 @@
 | E1 前端畫面與互動 | `frontend/` | `cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend` | `cd frontend && npx bddgen && npx playwright test`(Truth 前端的全部 Feature File) |
 | E2 後端 WebSocket 訊息協定 | `backend/` | `cd backend && uv run behave --tags="not @人工" ../specs/truth/features/backend` | `cd backend && uv run behave`(Truth 後端的全部 Feature File) |
 | 跨端點 | `acceptance/` | `cd frontend && npx bddgen -c playwright.acceptance.config.ts --tags "not @人工" && npx playwright test -c playwright.acceptance.config.ts specs/plans/002-in-game-chat/features/acceptance` | 無(各次迭代的 acceptance 只在那次迭代的 Acceptance Gate 跑,不進回歸) |
+
+- **呼叫關係**:E1 → E2
+
+### 依賴矩陣
+
+| 消費端 phase | `features/backend/傳送訊息.feature` | `features/backend/訊息內容限制.feature` | `features/backend/對戰中聊天.feature` | `features/backend/房間關閉與聊天.feature` | `features/backend/離開與關房.feature` |
+|---|---|---|---|---|---|
+| `features/frontend/傳送與顯示訊息.feature` | 依賴:US1-AJ-03 的順序來自後端廣播 | 依賴:US1-AJ-04、US1-AJ-05 的「訊息太長」等提示由後端拒絕 | 不依賴:這個檔的 Scenario 都停在等待階段,沒有一例開始對局 | 不依賴:沒有一例有人離開或關房 | 不依賴:沒有一例有人離開 |
+| `features/frontend/對戰中聊天.feature` | 依賴:前置「已傳訊息」要後端轉送聊天 | 不依賴:送出的訊息都在長度與內容限制內,走不到拒絕 | 依賴:對戰中送出的訊息要後端接受 | 不依賴:沒有一例有人離開或關房 | 不依賴:沒有一例有人離開 |
+| `features/frontend/聊天區的開放與關閉.feature` | 依賴:US2-AJ-04 的前置「甲 已傳訊息」要後端轉送聊天 | 不依賴:送出的訊息都在長度與內容限制內,走不到拒絕 | 依賴:US2-AJ-01 在對局開始後傳訊息 | 依賴:US2-AJ-04 要同房號重開的新房聊天紀錄是空的,即 US2-BE-08 | 依賴:US2-AJ-02 對手離開後聊天區關閉,要後端通知房間關閉 |
 
 
 ## 影響
@@ -72,7 +81,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
 - 📎 `spec.md` § FR-001、FR-003
 
-- [ ] T002 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`、`backend/features/steps/聊天/收到訊息.py` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T002 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`、`backend/features/steps/聊天/收到訊息.py` 寫這個檔的 Step Definition(When「"{玩家}" 傳訊息 "{內容}"」、Then「"{玩家們}" 收到 "{身分}" 的聊天訊息 "{內容}"」),每個 Scenario 都有紅燈證據
 - [ ] T003 🟢 /bdd Green:在 `src/room.ts` 讓這個檔全綠
 - [ ] T004 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
 
@@ -97,7 +106,6 @@
 
 - **Endpoint**:E1 前端畫面與互動
 - **範圍**:ADD (整個檔)
-- **依賴**:`features/backend/傳送訊息.feature`(US1-AJ-03 的順序來自後端廣播)、`features/backend/訊息內容限制.feature`(US1-AJ-04、US1-AJ-05 的「訊息太長」等提示,是 acceptance dsl 的「前一個動作被拒絕」,由後端拒絕)
 - **Story**:US1(P1)
 - **Runner**:`cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend/傳送與顯示訊息`
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`;`ui/room.html` § `#chat`、`#chat-log`、`#chat-form`、`#chat-input`、`#chat-send`、`#chat-status`、`[data-state="normal"]`、`[data-state="empty"]`、`[data-state="toolong"]`;`ui/game.html` § `#chat`、`#chat-log`、`#chat-form`、`#chat-input`、`#chat-send`、`#chat-status`、`[data-state="normal"]`、`[data-state="empty"]`、`[data-state="toolong"]`
@@ -113,7 +121,6 @@
 
 - **Endpoint**:E1 前端畫面與互動
 - **範圍**:ADD (整個檔)
-- **依賴**:`features/backend/對戰中聊天.feature`(對戰中送出的訊息要後端接受)
 - **Story**:US2(P1)
 - **Runner**:`cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend/對戰中聊天`
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`;`ui/game.html` § `#chat-form`、`#chat-log`(對戰中送出與顯示)
@@ -174,7 +181,6 @@
 
 - **Endpoint**:E1 前端畫面與互動
 - **範圍**:ADD (整個檔)
-- **依賴**:`features/backend/傳送訊息.feature`(US2-AJ-04 的前置「甲 已傳訊息」要後端轉送聊天)、`features/backend/房間關閉與聊天.feature`(US2-AJ-04 要同房號重開的新房聊天紀錄是空的,靠後端在房間關閉時刪除聊天紀錄,即 US2-BE-08)
 - **Story**:US1、US2(P1)
 - **Runner**:`cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend/聊天區的開放與關閉`
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.sendChatted`;`ui/room.html` § `[data-state="locked"]`(聊天區等待對手)
@@ -240,12 +246,12 @@
 
 - [ ] T031 📏 量測:撰寫 `scripts/measure_chat.ts`(session 暫存區用,量完不進 repo),以 Playwright 開兩個獨立 context 進同一房號,在等待階段與對戰階段各互傳至少 1 則訊息,記下每則從送出到對方畫面出現的毫秒數與雙方畫面的內容、發話者、順序,和門檻(雙方一致 100%、每則 ≤ 1000 ms)比較,結果寫進 `specs/plans/002-in-game-chat/measurements.md`;只啟動本機 `bun run src/server.ts` 子行程(`PORT=0`、`GUESS_DEBUG=1`),不連 `http://192.168.1.50:3000` 或外部服務;判定者:Claude(使用者尚未複核)
   - 🧪 `spec.md` § SC-001、NFR-001
-  - 📎 `plan.md` § 量測護欄
+  - 📎 `specs/truth/techstack.md` § 量測護欄
 - [ ] T032 📏 量測:撰寫 `scripts/chat_cases.ts`,以空白、全空白、200 字、201 字、含 HTML 標籤的測試集各送一次,記下被接受與被拒絕的判定是否都符合預期、含 HTML 標籤的訊息是否顯示為原文,正確率和門檻(100%)比較,結果寫進 `specs/plans/002-in-game-chat/measurements.md`;只對本機 `bun run src/server.ts` 送;判定者:腳本比對預期值
   - 🧪 `spec.md` § SC-002
-  - 📎 `plan.md` § 量測護欄
+  - 📎 `specs/truth/techstack.md` § 量測護欄
 - [ ] T033 📏 量測:撰寫 `scripts/chat_isolation.ts`,同一組猜測序列穿插聊天與不聊天各跑一次,比對猜測紀錄與勝負結果,差異數和門檻(0)比較,結果寫進 `specs/plans/002-in-game-chat/measurements.md`;只對本機 `bun run src/server.ts` 送;判定者:腳本比對兩次的紀錄
   - 🧪 `spec.md` § SC-003
-  - 📎 `plan.md` § 量測護欄
+  - 📎 `specs/truth/techstack.md` § 量測護欄
 
 **Checkpoint**: `specs/plans/002-in-game-chat/measurements.md` 每一項都寫了數字與是否過門檻,沒過的列為待決問題

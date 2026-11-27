@@ -53,7 +53,7 @@ scope:命中的 (Feature File, Rule) 是 spec.md 某條 CH 的目標(`- **CH-001
 kind, scope, scope_reason, ch}], shared_sentences: [{sentence, used_by: [{feature, rule}]}], orphan_sentences: [句型],
 depends_on: [{kind(句型/列舉值/共用定義/情境結束檢查), dsl, name(truth-changes.md 的元素寫法), via}], removed, unresolved, notes}],
 summary: {elements, hits, definition_changed, possible, out_of_scope, in_scope, shared_sentences, depends_on, unresolved, by_file, possible_files,
-orphan_sentences, removed_definitions, unresolved_items}}。
+orphan_sentences, removed_definitions, unresolved_items, new_sentences}}。
 out_of_scope、in_scope 只算 kind 為「定義改變」的命中;possible 是「可能波及」的命中數。
 by_file:kind 為「定義改變」的命中,依「Feature File × 來源元素」彙總成 [{feature, source: {truth_file, element}, rules: [...], scope, listed}]
 (有任一條超出即「超出」)。所在 Feature File 沒有出現在 truth-changes.md 的命中全部都算(listed 為 false);所在檔在清單裡時,
@@ -62,7 +62,10 @@ by_file:kind 為「定義改變」的命中,依「Feature File × 來源元素�
 possible_files:kind 為「可能波及」、所在檔不在清單的 Feature File 路徑(去重排序)。
 orphan_sentences:[{feature, element, sentence}],每一項是一條 MODIFY 或 DELETE 的 Rule 留下的孤兒句型;
 removed_definitions:[{truth_file, element, base_users}],每一項是 dsl.md 已經刪掉、從分支起點讀回的定義;
-unresolved_items:[{truth_file, element, action, reason}],每一項是追不到的元素。這幾項是 tasks 排任務與 check_tasks.py 核對的依據。
+unresolved_items:[{truth_file, element, action, reason}],每一項是追不到的元素。
+new_sentences:[{endpoint, type, sentence, users}],每一項是工作目錄的 dsl.md 有、分支起點那一版沒有的句型(沒有分支起點時是空的),
+users 是這個端點裡有步驟對得上它的 Feature File(去重排序);tasks 把它的 Step Definition 排在同一條車道第一個用到它的 phase。
+這幾項是 tasks 排任務與 check_tasks.py 核對的依據。
 unresolved 是元素在 dsl.md(工作目錄與分支起點)或介面來源都找不到時的說明(找得到時為 null)。正常 exit 0;參數或檔案錯誤 exit 2。
 
 已知限制:比對是字面的,dsl.md 用不同說法提到同一件事時追不到;名稱很短或很常見(例如列舉值「房主」、token `message`)時會多報;
@@ -669,6 +672,22 @@ def trace_orphans(project: Project, truth_file: str, element: str, orphans: list
             orphans.append(s["text"])
 
 
+def new_sentences(project: Project) -> list[dict]:
+    """工作目錄的 dsl.md 有、分支起點那一版沒有的句型,與這個端點裡有步驟對得上它的 Feature File。"""
+    found = []
+    if project.base is None:
+        return found
+    for key, endpoint in sorted(project.endpoints.items()):
+        base = project.base_endpoint(key)
+        old = {(s["type"], s["text"]) for s in base["dsl"]["sentences"]} if base else set()
+        for s in endpoint["dsl"]["sentences"]:
+            if (s["type"], s["text"]) in old:
+                continue
+            users = sorted({ex["feature"] for ex in endpoint["examples"] for st in ex["steps"] if st[0] == s["type"] and s["regex"].match(st[1])})
+            found.append({"endpoint": key, "type": s["type"], "sentence": s["text"], "users": users})
+    return found
+
+
 DEP_ORDER = {"句型": 0, "列舉值": 1, "共用定義": 2, "情境結束檢查": 3}
 
 
@@ -913,6 +932,7 @@ def main() -> int:
                                       for r in results if r["removed"]]
     summary["unresolved_items"] = [{"truth_file": r["truth_file"], "element": r["element"], "action": r["action"], "reason": r["unresolved"]}
                                    for r in results if r["unresolved"]]
+    summary["new_sentences"] = new_sentences(project)
     report = {"plan": args.plan.as_posix(), "repo": args.repo.as_posix(), "base": base, "mode": "from-changes" if args.from_changes else "element",
               "notes": general_notes, "elements": results, "summary": summary}
     print(f"{summary['elements']} 個元素,命中 {summary['hits']} 條 Rule(定義改變 {summary['definition_changed']}、可能波及 {summary['possible']}),"
