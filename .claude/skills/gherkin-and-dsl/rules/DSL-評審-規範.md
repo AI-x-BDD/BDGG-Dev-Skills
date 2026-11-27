@@ -1,37 +1,58 @@
-# Rule 1 [must] - 專案憲法的約定優先於本檔
-- 專案憲法對本檔某條 Rule 有不同的約定時,照憲法判,不照本檔;那一條在問題表的「標準」欄註明「依憲法」
+# Rule 1 [must] - 憲法的條文照著判,既有的違反不算必修
+- `constitution_rules.py` 交回的條文和本檔某條標準要求相反時,照條文判,不照本檔;那一條在問題表的「標準」欄註明「依憲法」
+- 例外:那條標準管的是 dsl-refine 鎖住的結構(dsl.md 的章節與欄位、介面來源、展開說明、測試撰寫語意與驗證層次)時,照本檔判,摘要寫出它和哪一條條文衝突
+- 評審對象違反條文也列成問題:「標準」欄寫 `憲法〈條文名稱〉`,條文是 must 列必修,should 列建議
+- 評審對象在 `specs/truth/` 底下時,違反條文的地方不在這次 Plan 的 truth-changes.md 登記的範圍裡,就不列進問題表,改列進報告的「既有違反」,不算必修
 - 憲法沒有提到的,照本檔判
-- 為什麼:本檔是給沒有約定的專案用的預設;團隊已經在憲法裡定好的寫法,照本檔判會把他們刻意的選擇報成問題,問題表裡就混進一堆不該修的項目
+- 為什麼:本檔是給沒有約定的專案用的預設;團隊已經在憲法裡定好的寫法,照本檔判會把他們刻意的選擇報成問題。但 dsl.md 的章節與測試撰寫語意被下游腳本與 bdd 讀取,照條文放行,Step Definition 就沒有依據;憲法比 Truth 晚出現時,把這次沒改到的舊定義也列成必修,這次的迭代會被和它無關的東西擋住
 
 ## good example
-- 範例資料沒有憲法,**以下的憲法與拿掉段落的 dsl.md 都是假設**:憲法約定 dsl.md 不放「驗證層次」段落、改放在共用的測試指南;**照憲法判,不報 C1**
+- 範例資料沒有憲法,**以下的條文與改名的參數都是假設**:條文要參數名稱一律用英文;**照條文判,不報 C3**
 ```
-憲法  (假設)constitution/testing.md:驗證層次統一寫在 docs/testing-guide.md,dsl.md 不重複
-dsl   (假設)features/backend/dsl.md 拿掉「## 驗證層次」,其餘照舊:測試接縫、共用定義、情境結束檢查、列舉值、Given 句型、When 句型、Then 句型
+條文  (假設)constitution/dsl-refine/dsl.md〈參數名稱一律用英文 camelCase〉
+句型  (假設)"{member}" 的訂單成立,狀態是 "{orderStatus}"
 判定  符合憲法;不列入問題表
 ```
 
 ## bad example
-- 同一份假設的憲法,但**仍照本檔的 C1 報成問題**
+- 同一條假設的條文,但**仍照本檔的 C3 報成問題**,要團隊把參數改回規格的中文用語
 ```
-憲法  (假設)constitution/testing.md:驗證層次統一寫在 docs/testing-guide.md,dsl.md 不重複
-問題  C1 建議:features/backend/dsl.md 缺少「驗證層次」段落
+條文  (假設)constitution/dsl-refine/dsl.md〈參數名稱一律用英文 camelCase〉
+句型  (假設)"{member}" 的訂單成立,狀態是 "{orderStatus}"
+問題  C3 建議:參數名稱不是規格的用語,請改成 {會員}、{訂單狀態}
 ```
 
 ## good example
-- 邊界:假設的憲法只把驗證層次移到別處,**沒有說嚴格度可以降低**;句型是把 `examples/電商訂單與優惠/features/backend/dsl.md:149` 假設改成只驗 `status`,C6 照本檔判
+- 邊界:假設的條文說 dsl.md 不放「驗證層次」段落,**和 C1 相反,但 dsl.md 的章節是 dsl-refine 鎖住的結構**;C1 照本檔判,摘要寫出衝突
 ```
-憲法  (假設)constitution/testing.md:驗證層次統一寫在 docs/testing-guide.md,dsl.md 不重複
-句型  "{會員}" 的訂單成立,狀態是 "{訂單狀態}" — (假設)測試撰寫語意只寫「取這位會員最近一次結帳,`status` 等於訂單狀態」
-問題  C6 必修:只驗回應的一個欄位,沒有 ② 讀 `orders`
+條文  (假設)constitution/dsl-refine/dsl.md〈驗證層次統一寫在 docs/testing-guide.md〉
+dsl   (假設)features/backend/dsl.md 拿掉「## 驗證層次」,其餘照舊
+問題  C1 建議:features/backend/dsl.md 缺少「驗證層次」段落;和條文〈驗證層次統一寫在 docs/testing-guide.md〉衝突,dsl-refine 的規範不可取代
 ```
 
 ## bad example
-- 邊界:同一份假設的憲法與同一個假設的句型,**因為驗證層次寫在別處,就不判 C6**
+- 邊界:同一條假設的條文與同一份 dsl.md,**因為憲法有約定就不判 C1**;句型裡的 ①②③ 對不到任何定義
 ```
-憲法  (假設)constitution/testing.md:驗證層次統一寫在 docs/testing-guide.md,dsl.md 不重複
-句型  "{會員}" 的訂單成立,狀態是 "{訂單狀態}" — (假設)測試撰寫語意只寫「取這位會員最近一次結帳,`status` 等於訂單狀態」
+條文  (假設)constitution/dsl-refine/dsl.md〈驗證層次統一寫在 docs/testing-guide.md〉
+dsl   (假設)features/backend/dsl.md 拿掉「## 驗證層次」,其餘照舊
 判定  驗證層次依憲法另有文件,不判
+```
+
+## good example
+- 邊界:評審對象在 Truth,假設的條文要 When 句型寫出等待上限;**這次登記修改的句型不符合,列必修;沒登記的舊句型列進既有違反**
+```
+條文              (假設)constitution/dsl-refine/dsl.md〈When 句型的語意寫出等待上限的秒數〉[must]
+truth-changes.md  MODIFY specs/truth/features/backend/dsl.md § When "{會員}" 用 "{優惠碼}" 結帳
+問題              憲法〈When 句型的語意寫出等待上限的秒數〉 必修:dsl.md:132 這次修改的句型沒有寫等待上限
+既有違反          dsl.md:140 When "{會員}" 取消訂單(這次沒有登記)
+```
+
+## bad example
+- 邊界:同一條假設的條文、同一份變更清單,**每一個舊的 When 句型都列成必修**;判定變成不能開始,擋住它的是這次沒有改的句型
+```
+條文              (假設)constitution/dsl-refine/dsl.md〈When 句型的語意寫出等待上限的秒數〉[must]
+truth-changes.md  MODIFY specs/truth/features/backend/dsl.md § When "{會員}" 用 "{優惠碼}" 結帳
+問題              憲法〈When 句型的語意寫出等待上限的秒數〉 必修:dsl.md:132、140、147、155
 ```
 
 # Rule 2 [must] - C2 參數寫出型別與語意

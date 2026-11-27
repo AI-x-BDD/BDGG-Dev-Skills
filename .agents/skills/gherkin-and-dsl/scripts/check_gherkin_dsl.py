@@ -365,7 +365,7 @@ def main():
                     help="放 *.feature 與 dsl.md 的資料夾,可重複給多次;給上層資料夾(例如 features/)時展開成底下每一個同時有這兩種檔的子資料夾。共用同一份測試計畫的資料夾要在同一次執行一起給,D4 才不會誤報")
     ap.add_argument("--plan", help="測試計畫(例如 testplan.md)的路徑;給了才檢查 D4,並以它的案例 ID 認 tag")
     ap.add_argument("--plan-prefix", help="tag 上案例 ID 帶的 plan 前綴(三位數,例如 004);沒給時取測試計畫所在資料夾名稱開頭的三位數,資料夾名稱不是這種開頭就當作 tag 不帶前綴")
-    ap.add_argument("--conventions", help="覆寫預設約定的 JSON 檔路徑(專案憲法有不同約定時用);只寫要改的鍵")
+    ap.add_argument("--conventions", help="覆寫預設約定的 JSON 檔路徑(不走 SDD 流程、單獨評審的專案才用;SDD 流程裡這些約定是流程契約,憲法不能改);只寫要改的鍵")
     ap.add_argument("--json", action="store_true", help="把結果以一份 JSON 寫到 stdout")
     args = ap.parse_args()
     findings = []

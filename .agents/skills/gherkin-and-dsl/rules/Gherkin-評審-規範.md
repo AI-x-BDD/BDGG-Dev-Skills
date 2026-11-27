@@ -1,38 +1,58 @@
-# Rule 1 [must] - 專案憲法的約定優先於本檔
-- 專案憲法對本檔某條 Rule 有不同的約定時,照憲法判,不照本檔;那一條在問題表的「標準」欄註明「依憲法」
+# Rule 1 [must] - 憲法的條文照著判,既有的違反不算必修
+- `constitution_rules.py` 交回的條文和本檔某條標準要求相反時,照條文判,不照本檔;那一條在問題表的「標準」欄註明「依憲法」
+- 例外:那條標準管的是 dsl-refine 鎖住的結構(Rule 原子化、單一 When、`@旅程` 與案例 tag、引號)時,照本檔判,摘要寫出它和哪一條條文衝突
+- 評審對象違反條文也列成問題:「標準」欄寫 `憲法〈條文名稱〉`,條文是 must 列必修,should 列建議
+- 評審對象在 `specs/truth/` 底下時,違反條文的地方不在這次 Plan 的 truth-changes.md 登記的範圍裡,就不列進問題表,改列進報告的「既有違反」,不算必修
 - 憲法沒有提到的,照本檔判
-- 為什麼:本檔是給沒有約定的專案用的預設;團隊已經在憲法裡定好的寫法,照本檔判會把他們刻意的選擇報成問題,問題表裡就混進一堆不該修的項目
+- 為什麼:本檔是給沒有約定的專案用的預設;團隊已經在憲法裡定好的寫法,照本檔判會把他們刻意的選擇報成問題。但 dsl-refine 鎖住的結構被下游腳本讀取,照條文放行,tasks 與 implement 會讀不到;憲法比 Truth 晚出現時,把這次沒改到的舊 Rule 也列成必修,這次的迭代會被和它無關的東西擋住
 
 ## good example
-- 範例資料沒有專案憲法;以 `examples/電商訂單與優惠/features/backend/優惠碼.feature:181` 的 Example 搭配一段**假設的**憲法條文。假設憲法寫明「Example 標題一律以案例 ID 開頭」;**照憲法判,不報 A3**
+- 範例資料沒有專案憲法;以 `examples/電商訂單與優惠/features/backend/優惠碼.feature:181` 的 Example 搭配一段**假設的**條文。條文寫明 Example 標題以案例 ID 開頭;**照條文判,不報 A3**
 ```
-憲法(假設)  constitution/gherkin.md:Example 標題格式為「<案例 ID> <資料情境>」
+條文(假設)  constitution/dsl-refine/feature.md〈Example 標題以案例 ID 開頭〉
 步驟        Example: TC-B-18 已過期的 SAVE150
 判定        符合憲法;不列入問題表
 ```
 
 ## bad example
-- 同一份假設的憲法、同一個 Example,但**仍照本檔的 A3 報成問題**,要團隊把他們刻意加上的 TC-B-18 拿掉
+- 同一條假設的條文、同一個 Example,但**仍照本檔的 A3 報成問題**,要團隊把他們刻意加上的 TC-B-18 拿掉
 ```
-憲法(假設)  constitution/gherkin.md:Example 標題格式為「<案例 ID> <資料情境>」
+條文(假設)  constitution/dsl-refine/feature.md〈Example 標題以案例 ID 開頭〉
 步驟        Example: TC-B-18 已過期的 SAVE150
 問題        A3 建議:Example 標題不是資料情境名稱,請拿掉 TC-B-18
 ```
 
 ## good example
-- 邊界:同一份假設的憲法只約定了 Example 標題,**沒有提到 Rule 要不要原子化**;A2 照本檔判。評審對象是假設把 `examples/電商訂單與優惠/features/backend/優惠碼.feature:17-70` 的兩條 SAVE150 Rule 併成一條
+- 邊界:假設的條文說同一張優惠碼的規則可以併成一條 Rule,**和 A2 相反,但 Rule 原子化是 dsl-refine 鎖住的結構**;A2 照本檔判,摘要寫出衝突。評審對象是假設把 `examples/電商訂單與優惠/features/backend/優惠碼.feature:17-70` 的兩條 SAVE150 Rule 併成一條
 ```
-憲法(假設)  constitution/gherkin.md:Example 標題格式為「<案例 ID> <資料情境>」
+條文(假設)  constitution/dsl-refine/feature.md〈同一張優惠碼的規則併成一條 Rule〉
 Rule        SAVE150 必須依條件使用(底下的 Example 驗的是「滿 1,500」與「全站限量 1,000 次」兩件事)
-問題        A2 必修:Rule 沒有原子化
+問題        A2 必修:Rule 沒有原子化;和條文〈同一張優惠碼的規則併成一條 Rule〉衝突,dsl-refine 的規範不可取代
 ```
 
 ## bad example
-- 邊界:同一份假設的憲法、同一條併起來的 Rule,**因為憲法談過 Gherkin 就把 A2 也當成被覆寫**,沒有報
+- 邊界:同一條假設的條文、同一條併起來的 Rule,**因為憲法有約定就把 A2 當成被覆寫**,沒有報
 ```
-憲法(假設)  constitution/gherkin.md:Example 標題格式為「<案例 ID> <資料情境>」
+條文(假設)  constitution/dsl-refine/feature.md〈同一張優惠碼的規則併成一條 Rule〉
 Rule        SAVE150 必須依條件使用(底下的 Example 驗的是「滿 1,500」與「全站限量 1,000 次」兩件事)
 判定        憲法已有約定,不判
+```
+
+## good example
+- 邊界:評審對象在 Truth,假設的條文要 Rule 標題帶編號;**這次登記的那條 Rule 不符合,列必修;沒登記的舊 Rule 列進既有違反**
+```
+條文(假設)        constitution/dsl-refine/feature.md〈Rule 標題以 BR-<兩位數> 開頭〉[must]
+truth-changes.md  MODIFY specs/truth/features/backend/優惠碼.feature § Rule: SAVE150 要滿 1,500 才能用
+問題              憲法〈Rule 標題以 BR-<兩位數> 開頭〉 必修:優惠碼.feature:17 這次修改的 Rule 標題沒有編號
+既有違反          優惠碼.feature:45 Rule: SAVE150 全站限量 1,000 次(這次沒有登記)
+```
+
+## bad example
+- 邊界:同一條假設的條文、同一份變更清單,**整個檔每一條舊 Rule 都列成必修**;判定變成不能開始,擋住它的是這次沒有改的 Rule
+```
+條文(假設)        constitution/dsl-refine/feature.md〈Rule 標題以 BR-<兩位數> 開頭〉[must]
+truth-changes.md  MODIFY specs/truth/features/backend/優惠碼.feature § Rule: SAVE150 要滿 1,500 才能用
+問題              憲法〈Rule 標題以 BR-<兩位數> 開頭〉 必修:優惠碼.feature:17、45、71、98
 ```
 
 # Rule 2 [must] - A2 Rule 原子化

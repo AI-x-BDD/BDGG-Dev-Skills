@@ -6,13 +6,14 @@ description: Feature File 與 dsl.md 寫好、要開始寫 Step Definition 之�
 # SOP
 
 ## Phase 1: 取得腳本檢查結果
-1. Read **要評審的對象與追溯來源**:使用者沒有指定時,用專案裡每一個同時有 `*.feature` 與 `dsl.md` 的資料夾(分成 Plan 與 Truth 的專案是 `specs/truth/features/` 底下的端點資料夾);有測試計畫(例如 testplan.md)與專案憲法時一起讀,憲法對引號、dsl.md 欄位或 tag 有約定時記下來。
-2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/check_gherkin_dsl.py --features <資料夾>`(共用同一份測試計畫的資料夾一次全部給;有測試計畫時加 `--plan <測試計畫的路徑>`,憲法有約定時加 `--conventions <約定 JSON 的路徑>`)**取得腳本檢查結果**;若有 Feature File 解析失敗 → 跳至 Phase 4 Step 1。
+1. Read **要評審的對象與追溯來源**:使用者沒有指定時,用專案裡每一個同時有 `*.feature` 與 `dsl.md` 的資料夾(分成 Plan 與 Truth 的專案是 `specs/truth/features/` 底下的端點資料夾);有測試計畫(例如 testplan.md)時一起讀;評審對象在 `specs/truth/` 底下時,也讀這次 Plan 的 truth-changes.md。
+2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/constitution_rules.py --constitution <專案根目錄>/constitution --artifact dsl-refine/feature --artifact dsl-refine/dsl` **取得套用的憲法條文**:Feature File 與 dsl.md 各自的條文。
+3. Delegate 執行 `uv run scripts/check_gherkin_dsl.py --features <資料夾>`(共用同一份測試計畫的資料夾一次全部給;有測試計畫時加 `--plan <測試計畫的路徑>`)**取得腳本檢查結果**;若有 Feature File 解析失敗 → 跳至 Phase 4 Step 1。
 
 ## Phase 2: 列出規準判斷的問題
 1. Read **每一個 Feature File 與 dsl.md 的全文**。
-2. Think 依 `rules/Gherkin-評審-規範.md` **列出 Feature File 的問題**:每一項寫出標準編號、位置、嚴重度、摘要與修法;專案憲法有不同約定時以憲法為準。
-3. Think 依 `rules/DSL-評審-規範.md` **列出 dsl.md 的問題**:每一項寫出標準編號、位置、嚴重度、摘要與修法;專案憲法有不同約定時以憲法為準。
+2. Think 依 `rules/Gherkin-評審-規範.md` **列出 Feature File 的問題**:每一項寫出標準編號、位置、嚴重度、摘要與修法;違反憲法條文的也列進來。
+3. Think 依 `rules/DSL-評審-規範.md` **列出 dsl.md 的問題**:每一項寫出標準編號、位置、嚴重度、摘要與修法;違反憲法條文的也列進來。
 
 ## Phase 3: 取得落地試寫結果
 1. Think 依 `rules/試寫抽樣-規範.md` **選出要試寫的句型與 Example**。
@@ -30,8 +31,9 @@ description: Feature File 與 dsl.md 寫好、要開始寫 Step Definition 之�
 flowchart TD
     subgraph P1["Phase 1: 取得腳本檢查結果"]
         P1S1["1. Read：要評審的對象與追溯來源"]
-        P1S2["2. Delegate：取得腳本檢查結果"]
-        G_P1S2_1{"有 Feature File<br/>解析失敗？"}
+        P1S2["2. Delegate：取得套用的憲法條文"]
+        P1S3["3. Delegate：取得腳本檢查結果"]
+        G_P1S3_1{"有 Feature File<br/>解析失敗？"}
     end
     subgraph P2["Phase 2: 列出規準判斷的問題"]
         P2S1["1. Read：每一個 Feature<br/>File 與 dsl.md 的全文"]
@@ -49,9 +51,10 @@ flowchart TD
     end
     End["結束"]
     P1S1 --> P1S2
-    P1S2 --> G_P1S2_1
-    G_P1S2_1 -->|是| P4S1
-    G_P1S2_1 -->|否| P2S1
+    P1S2 --> P1S3
+    P1S3 --> G_P1S3_1
+    G_P1S3_1 -->|是| P4S1
+    G_P1S3_1 -->|否| P2S1
     P2S1 --> P2S2
     P2S2 --> P2S3
     P2S3 --> P3S1

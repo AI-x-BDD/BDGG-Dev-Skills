@@ -9,17 +9,18 @@ description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成
 1. Read **這次 Plan 的規格、變更清單與介面產出**:Plan 是使用者指定的資料夾,沒指定時用 `specs/plans/` 底下狀態不是「已交付」、編號最大的那一個;讀它的 spec.md(含「對既有行為的變更」的 CH)、truth-changes.md、`features/acceptance/`、plan.md 與 `ui/`,以及 `specs/truth/` 的 `contracts/`、`data/` 與 techstack.md。
 2. Think 依 `rules/端點與介面-規範.md` **列出要展開的端點與每個端點的介面依據**。
 3. Read **端點在 Truth 既有的 Rule 與 dsl.md**:每個要展開的端點在 `specs/truth/features/<端點>/` 底下的每一個 Feature File 與 dsl.md;還沒有這個資料夾的端點沒有既有的 Rule。
-4. Ask **補問缺少的測試資訊**:測試工具與其他端點的測試接縫;若沒有缺 → 跳至 Phase 1 Step 5。
-5. Write 依骨架 `templates/系統分析假設.md` 與範例 `templates/系統分析假設.example.md` **沒有正式產出的介面,寫成系統分析假設**,放進 Plan 的 `features/系統分析假設.md`;若每個介面都有正式產出 → 跳至 Phase 2 Step 1。
+4. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/constitution_rules.py --constitution <專案根目錄>/constitution --artifact dsl-refine/feature --artifact dsl-refine/dsl` **取得套用的憲法條文**:端點 Feature File 與 dsl.md 各自的條文。
+5. Ask **補問缺少的測試資訊**:測試工具與其他端點的測試接縫;若沒有缺 → 跳至 Phase 1 Step 6。
+6. Write 依骨架 `templates/系統分析假設.md` 與範例 `templates/系統分析假設.example.md` **沒有正式產出的介面,寫成系統分析假設**,放進 Plan 的 `features/系統分析假設.md`;若每個介面都有正式產出 → 跳至 Phase 2 Step 1。
 
 ## Phase 2: 寫出各端點的 Feature File
 1. Think 依 `rules/展開-規範.md` 把 acceptance 的每個旅程**拆成原子 Rule 與單一 When 的 Example**,分給各端點。
 2. Think 依 `rules/既有Rule-規範.md` 對照每個端點既有的 Rule,**判定每條 Rule 是新增、修改或刪除**:新增的寫明放進哪個既有的 Feature File 或開新檔,修改與刪除的寫明依哪一條 CH。
-3. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --element "<Truth 檔>|<元素>|<動作>"` **取得每項 Rule 變更波及的既有 Rule**:每條要 MODIFY 或 DELETE 的 Rule 一個 `--element`;輸出的 depends_on 是那條 Rule 改之前依賴的 dsl.md 定義,留給 Phase 3。
+3. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --element "<Truth 檔>|<元素>|<動作>"` **取得每項 Rule 變更波及的既有 Rule**:每條要 MODIFY 或 DELETE 的 Rule 一個 `--element`;輸出的 depends_on 是那條 Rule 改之前依賴的 dsl.md 定義,留給 Phase 3。
 4. Think 依 `rules/變更清單-共通.md` **判讀命中的意思變不變**:「定義改變 + 超出」的命中以 Feature File × 來源元素逐列分成跟著改實作或意思會變。
 5. Delegate 轉交 `clarify`,**問要不要改沒有 CH 的既有 Rule**:列出這次需求會讓它不再成立、spec.md 卻沒有對應 CH 的每一條,以及判成意思會變的命中和影響表;若沒有這種 Rule → 跳至 Phase 2 Step 7。
 6. Delegate 把使用者同意修改或刪除的既有 Rule 轉交 specify **補上對應的 CH**,補完重讀 spec.md 的「對既有行為的變更」;使用者不同意的維持原樣,留到交付時回報;若補上了 CH → 跳至 Phase 2 Step 2。
-7. Write 依骨架 `templates/端點功能.feature` 與範例 `templates/端點功能.example.feature` 在 `specs/truth/features/<端點>/` **就地新增、修改、刪除 Rule**。
+7. Write 依 `rules/憲法-規範.md`、骨架 `templates/端點功能.feature` 與範例 `templates/端點功能.example.feature` 在 `specs/truth/features/<端點>/` **就地新增、修改、刪除 Rule**。
 
 ## Phase 3: 寫出各端點的 dsl.md
 1. Think 依 `rules/dsl-規範.md` 逐項**判讀依賴的定義還成立嗎**:Phase 2 Step 3 輸出的每一項 depends_on,加上用不成立的那句話在同一份 dsl.md 搜出的定義;不成立的列為這次要 MODIFY 的定義。
@@ -28,7 +29,8 @@ description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成
 4. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --element "<Truth 檔>|<元素>|<動作>"` **取得 dsl.md 變更波及的既有 Rule**:每個要 MODIFY 或 DELETE 的句型、列舉值、共用定義與情境結束檢查一個 `--element`。
 5. Think 照 Phase 2 Step 4 的準則**判讀 dsl.md 命中的意思變不變**;若有意思會變的命中 → 跳至 Phase 2 Step 5。
 6. Write 依骨架 `templates/dsl.md` 與範例 `templates/dsl.example.md` 就地合併**每個端點的 dsl.md**:每個端點只有 `specs/truth/features/<端點>/dsl.md` 一份,這次的句型、列舉值與定義併進去,沒有步驟用到的刪掉。
-7. Delegate 執行 `uv run scripts/check_dsl.py --features <Truth 的端點資料夾>`(專案憲法對引號、dsl.md 欄位或 tag 有約定時加 `--conventions <約定 JSON 的路徑>`)**取得 gherkin-and-dsl 腳本的必修項**;若有必修 → 跳至 Phase 3 Step 3。
+7. Delegate 執行 `uv run scripts/check_dsl.py --features <Truth 的端點資料夾>` **取得 gherkin-and-dsl 腳本的必修項**;若有必修 → 跳至 Phase 3 Step 3。
+8. Think **逐條對照憲法的條文**:只對照這次新增與修改的 Rule、Example 與 dsl.md 定義,既有的違反列成清單;若 Feature File 有不過 → 跳至 Phase 2 Step 7;若 dsl.md 有不過 → 跳至 Phase 3 Step 6。
 
 ## Phase 4: 交出追溯過關的展開結果
 1. Write 依 `rules/變更清單-規範.md` **把每一項變更登記進 truth-changes.md**:Plan 資料夾底下的那一份,只追加或更新 dsl-refine 自己的列。
@@ -36,7 +38,7 @@ description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成
 3. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --from-changes` **取得清單的影響與依賴定義**:stdout 存成一個 JSON 檔,給下一步的 `--impact`。
 4. Delegate 執行 `uv run scripts/check_trace.py --plan <Plan 資料夾的路徑> --endpoints <Truth 的端點資料夾> --impact <上一步存的 JSON 檔>` **取得追溯與依賴定義判讀的檢查結果**;若〈依賴定義都判讀過〉不過 → 跳至 Phase 3 Step 1;若其他項有不過 → 跳至 Phase 2 Step 1。
 5. Write 依骨架 `templates/退回清單.md` 與範例 `templates/退回清單.example.md` **把展不開的步驟寫成退回清單**,放進 Plan 的 `features/退回清單.md`;沒有退回的步驟時退回清單只寫「沒有」。
-6. Report **交出各端點的檔案與退回清單**:這次新增、修改、刪除的 Rule 與 dsl.md 的變更、依賴定義判讀判成不成立而改掉的定義、使用者沒有同意修改的既有 Rule,並提醒下一步另外跑 gherkin-and-dsl 的完整評審;影響範圍的命中附影響表,含類別欄(跟著改實作或意思會變)。
+6. Report **交出各端點的檔案與退回清單**:憲法的對照結果與既有違反清單、這次新增、修改、刪除的 Rule 與 dsl.md 的變更、依賴定義判讀判成不成立而改掉的定義、使用者沒有同意修改的既有 Rule,並提醒下一步另外跑 gherkin-and-dsl 的完整評審;影響範圍的命中附影響表,含類別欄(跟著改實作或意思會變)。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
@@ -47,10 +49,11 @@ flowchart TD
         P1S1["1. Read：這次 Plan 的規<br/>格、變更清單與介面產出"]
         P1S2["2. Think：列出要展開的端<br/>點與每個端點的介面依據"]
         P1S3["3. Read：端點在 Truth<br/>既有的 Rule 與 dsl.md"]
-        P1S4["4. Ask：補問缺少的測試資訊"]
-        G_P1S4_1{"沒有缺？"}
-        P1S5["5. Write：沒有正式產出<br/>的介面,寫成系統分析假設"]
-        G_P1S5_1{"每個介面都有正式產出？"}
+        P1S4["4. Delegate：取得套用的憲法條文"]
+        P1S5["5. Ask：補問缺少的測試資訊"]
+        G_P1S5_1{"沒有缺？"}
+        P1S6["6. Write：沒有正式產出<br/>的介面,寫成系統分析假設"]
+        G_P1S6_1{"每個介面都有正式產出？"}
     end
     subgraph P2["Phase 2: 寫出各端點的 Feature File"]
         P2S1["1. Think：拆成原子 Rule<br/>與單一 When 的 Example"]
@@ -73,6 +76,9 @@ flowchart TD
         P3S6["6. Write：每個端點的 dsl.md"]
         P3S7["7. Delegate：取得<br/>gherkin-and-dsl 腳本的必修項"]
         G_P3S7_1{"有必修？"}
+        P3S8["8. Think：逐條對照憲法的條文"]
+        G_P3S8_1{"Feature File 有不過？"}
+        G_P3S8_2{"dsl.md 有不過？"}
     end
     subgraph P4["Phase 4: 交出追溯過關的展開結果"]
         P4S1["1. Write：把每一項變更<br/>登記進 truth-changes.md"]
@@ -89,12 +95,13 @@ flowchart TD
     P1S1 --> P1S2
     P1S2 --> P1S3
     P1S3 --> P1S4
-    P1S4 --> G_P1S4_1
-    G_P1S4_1 -->|是| P1S5
-    G_P1S4_1 -->|否| P1S5
+    P1S4 --> P1S5
     P1S5 --> G_P1S5_1
-    G_P1S5_1 -->|是| P2S1
-    G_P1S5_1 -->|否| P2S1
+    G_P1S5_1 -->|是| P1S6
+    G_P1S5_1 -->|否| P1S6
+    P1S6 --> G_P1S6_1
+    G_P1S6_1 -->|是| P2S1
+    G_P1S6_1 -->|否| P2S1
     P2S1 --> P2S2
     P2S2 --> P2S3
     P2S3 --> P2S4
@@ -116,7 +123,12 @@ flowchart TD
     P3S6 --> P3S7
     P3S7 --> G_P3S7_1
     G_P3S7_1 -->|是| P3S3
-    G_P3S7_1 -->|否| P4S1
+    G_P3S7_1 -->|否| P3S8
+    P3S8 --> G_P3S8_1
+    G_P3S8_1 -->|是| P2S7
+    G_P3S8_1 -->|否| G_P3S8_2
+    G_P3S8_2 -->|是| P3S6
+    G_P3S8_2 -->|否| P4S1
     P4S1 --> P4S2
     P4S2 --> G_P4S2_1
     G_P4S2_1 -->|是| P2S2
@@ -138,7 +150,7 @@ sequenceDiagram
     participant Sub_1 as `clarify`
     participant Sub_2 as specify 補上對應的 CH
     Note over User,Sub_2: Phase 1: 定出端點與介面依據
-    Main->>User: 4. Ask：補問缺少的測試資訊
+    Main->>User: 5. Ask：補問缺少的測試資訊
     User-->>Main: 回覆確認
     Note over User,Sub_2: Phase 2: 寫出各端點的 Feature File
     Main->>Sub_1: 5. Delegate：問要不要改沒有 CH 的既有 Rule
