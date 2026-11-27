@@ -28,7 +28,7 @@ BLOCKING = {"CRITICAL", "HIGH"}
 STATUSES = {"✅ 已修正", "✅ 已澄清", "❌ 仍存在"}
 SKILLS = {
     "/specify", "/clarify-over-specs", "/spec-by-example", "/technical-research", "/system-analysis", "/testplan", "/api-plan",
-    "/data-plan", "/ui-plan", "/deploy-plan", "/dsl-refine", "/tasks", "/constitution",
+    "/data-plan", "/ui-plan", "/deploy-plan", "/dsl-refine", "/tasks", "/implement", "/constitution",
 }
 
 VERDICT = re.compile(r"^\*\*最新一輪:第 (\d+) 輪\((.+?)\)— (✅ 可以進 `/implement`|⛔ 不能進 `/implement`)\*\*$")
