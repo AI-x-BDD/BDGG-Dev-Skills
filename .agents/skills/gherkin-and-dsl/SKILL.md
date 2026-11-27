@@ -12,17 +12,17 @@ description: Feature File 與 dsl.md 寫好、要開始寫 Step Definition 之�
 
 ## Phase 2: 列出規準判斷的問題
 1. Read **每一個 Feature File 與 dsl.md 的全文**。
-2. Think 依 `rules/Gherkin-評審-規範.md` **列出 Feature File 的問題**:每一項寫出標準編號、位置、嚴重度、摘要與修法;違反憲法條文的也列進來。
-3. Think 依 `rules/DSL-評審-規範.md` **列出 dsl.md 的問題**:每一項寫出標準編號、位置、嚴重度、摘要與修法;違反憲法條文的也列進來。
+2. Think 依 `rules/Gherkin-評審-規範.md` **列出 Feature File 的問題**:每一項寫出標準編號、位置、嚴重度、摘要與修法;違反憲法條文的也列進來,落在這次變更清單沒有登記的 Rule 上的改列既有違反。
+3. Think 依 `rules/DSL-評審-規範.md` **列出 dsl.md 的問題**:每一項寫出標準編號、位置、嚴重度、摘要與修法;違反憲法條文的也列進來,落在這次變更清單沒有登記的定義上的改列既有違反。
 
 ## Phase 3: 取得落地試寫結果
 1. Think 依 `rules/試寫抽樣-規範.md` **選出要試寫的句型與 Example**。
 2. Delegate 依骨架 `templates/試寫指示.md` 與範例 `templates/試寫指示.example.md` 把選出的句型、它們所在的 Feature File 與 dsl.md 交給不帶這場對話脈絡的 subagent 試寫 Step Definition,只給這三樣、不給被測程式碼,**取得試寫的骨架與被迫的假設**。
-3. Think 依 `rules/假設問題-規範.md` **把每一個被迫的假設判成問題**。
+3. Think 依 `rules/假設問題-規範.md` **把每一個被迫的假設判成問題**;落在這次變更清單沒有登記的句型上的改列既有違反。
 
 ## Phase 4: 交出評審報告
 1. Write 依骨架 `templates/評審報告.md` 與範例 `templates/評審報告.example.md` 在評審的資料夾**寫出評審報告**:只新增 `gherkin-and-dsl-評審.md`,Feature File 與 dsl.md 一律不改;評審對象在 `specs/truth/` 底下時,報告改放這次 Plan 的 `features/`(`specs/plans/<NNN>-<簡稱>/features/`),不放進 Truth。
-2. Report **交出判定與下一步**:報告的路徑、必修與建議各幾項、能不能開始寫 Step Definition;解析失敗時,改交出失敗的檔與錯誤訊息。
+2. Report **交出判定與下一步**:報告的路徑、必修與建議各幾項、既有違反幾項、能不能開始寫 Step Definition;解析失敗時,改交出失敗的檔與錯誤訊息。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>

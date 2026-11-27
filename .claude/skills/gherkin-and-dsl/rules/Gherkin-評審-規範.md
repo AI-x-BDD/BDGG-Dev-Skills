@@ -2,9 +2,10 @@
 - `constitution_rules.py` 交回的條文和本檔某條標準要求相反時,照條文判,不照本檔;那一條在問題表的「標準」欄註明「依憲法」
 - 例外:那條標準管的是 dsl-refine 鎖住的結構(Rule 原子化、單一 When、`@旅程` 與案例 tag、引號)時,照本檔判,摘要寫出它和哪一條條文衝突
 - 評審對象違反條文也列成問題:「標準」欄寫 `憲法〈條文名稱〉`,條文是 must 列必修,should 列建議
-- 評審對象在 `specs/truth/` 底下時,違反條文的地方不在這次 Plan 的 truth-changes.md 登記的範圍裡,就不列進問題表,改列進報告的「既有違反」,不算必修
+- 評審對象在 `specs/truth/` 底下、這次 Plan 有 truth-changes.md 時,違反的地方不在它登記的範圍裡(登記的 Rule 與它底下的 Example),就不列進問題表,改列進報告的「既有違反」,不算必修也不算建議;違反的是憲法條文、本檔的標準或試寫判成的問題都一樣。腳本檢查的結果不適用這一條,照腳本的嚴重度
+- 沒有 truth-changes.md 時(不走 SDD 流程,或整個資料夾都是這次新寫的),每一處都照常列進問題表
 - 憲法沒有提到的,照本檔判
-- 為什麼:本檔是給沒有約定的專案用的預設;團隊已經在憲法裡定好的寫法,照本檔判會把他們刻意的選擇報成問題。但 dsl-refine 鎖住的結構被下游腳本讀取,照條文放行,tasks 與 implement 會讀不到;憲法比 Truth 晚出現時,把這次沒改到的舊 Rule 也列成必修,這次的迭代會被和它無關的東西擋住
+- 為什麼:本檔是給沒有約定的專案用的預設;團隊已經在憲法裡定好的寫法,照本檔判會把他們刻意的選擇報成問題。但 dsl-refine 鎖住的結構被下游腳本讀取,照條文放行,tasks 與 implement 會讀不到;把這次沒改到的舊 Rule 也列成必修,這次的迭代會被和它無關的東西擋住
 
 ## good example
 - 範例資料沒有專案憲法;以 `examples/電商訂單與優惠/features/backend/優惠碼.feature:181` 的 Example 搭配一段**假設的**條文。條文寫明 Example 標題以案例 ID 開頭;**照條文判,不報 A3**
@@ -53,6 +54,22 @@ truth-changes.md  MODIFY specs/truth/features/backend/優惠碼.feature § Rule:
 條文(假設)        constitution/dsl-refine/feature.md〈Rule 標題以 BR-<兩位數> 開頭〉[must]
 truth-changes.md  MODIFY specs/truth/features/backend/優惠碼.feature § Rule: SAVE150 要滿 1,500 才能用
 問題              憲法〈Rule 標題以 BR-<兩位數> 開頭〉 必修:優惠碼.feature:17、45、71、98
+```
+
+## good example
+- 邊界:違反的是本檔自己的標準,不是憲法條文;**判法一樣:這次沒登記的舊 Rule 列進既有違反**。評審對象是假設 `examples/電商訂單與優惠/features/backend/優惠碼.feature` 在 Truth,這次只登記修改第 17 行的 Rule,第 45 行的舊 Rule 底下有一個 Example 標題用了案例編號
+```
+truth-changes.md  MODIFY specs/truth/features/backend/優惠碼.feature § Rule: SAVE150 要滿 1,500 才能用
+第 45 行的 Rule   Example: TC-B-21 第 1,001 次使用(這次沒有登記)
+問題表            (不列)
+既有違反          A3:優惠碼.feature:52 Example 標題不是資料情境名稱
+```
+
+## bad example
+- 邊界:同一份變更清單,**因為違反的是本檔的標準就照常列成問題**;dsl-refine 依規則不能動 CH 範圍以外的 Rule,這一項每次迭代都修不掉
+```
+truth-changes.md  MODIFY specs/truth/features/backend/優惠碼.feature § Rule: SAVE150 要滿 1,500 才能用
+問題              A3 建議:優惠碼.feature:52 Example 標題不是資料情境名稱
 ```
 
 # Rule 2 [must] - A2 Rule 原子化
