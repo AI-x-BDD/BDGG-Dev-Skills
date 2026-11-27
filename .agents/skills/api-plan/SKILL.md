@@ -22,8 +22,8 @@ description: 要分析後端對外的 API(REST、WebSocket 訊息協定,或從 A
 6. Write 依 `rules/變更清單-規範.md` 在 Plan 的 truth-changes.md **登記這次對契約的每一項變更**。
 7. Delegate 執行 `uv run scripts/check_api.py --openapi <openapi.yaml 的路徑> --asyncapi <asyncapi.yaml 的路徑> --plan <plan.md 的路徑> --spec <spec.md 的路徑> --step <S 編號> --waive <waive 的每一項>` **取得規格檔的驗證結果**:沒寫的那一份省略它的參數,waive 是空的就不給 `--waive`,這次 Plan 的前綴由 `--spec` 所在資料夾名稱的前三碼取得;若有不過 → 跳至 Phase 2 Step 1。
 8. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <這次 Plan 資料夾的路徑> --repo <專案根目錄>` **取得變更清單的核對結果**;若有不過 → 跳至 Phase 2 Step 1。
-9. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 2 Step 1。
-10. Report **交出規格檔與待決問題**,附上憲法的對照結果與登記的變更:拿不準、要使用者決定的事不在中途詢問,一起列在這裡;沒有 CH 而沒做的刪除與不相容修改,寫明各自擋住哪一項變更;影響範圍的命中附影響表。
+9. Think **逐條對照憲法的條文**:只對照這次新增與修改的元素,既有的違反列成清單;若有不過 → 跳至 Phase 2 Step 1。
+10. Report **交出規格檔與待決問題**,附上憲法的對照結果、既有違反清單與登記的變更:拿不準、要使用者決定的事不在中途詢問,一起列在這裡;沒有 CH 而沒做的刪除與不相容修改,寫明各自擋住哪一項變更;影響範圍的命中附影響表。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>

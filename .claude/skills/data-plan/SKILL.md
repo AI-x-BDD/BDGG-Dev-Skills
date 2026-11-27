@@ -21,8 +21,8 @@ description: 要分析資料庫要存什麼、手上已經有功能規格或 pla
 5. Write 依 `rules/變更清單-規範.md` 在 Plan 的 truth-changes.md **登記這次對 DBML 的每一項變更**。
 6. Delegate 執行 `uv run scripts/check_dbml.py --dbml <schema.dbml 的路徑> --plan <plan.md 的路徑> --spec <spec.md 的路徑> --step <S 編號>` **取得 DBML 的驗證結果**:這次 Plan 的前綴由 `--spec` 所在資料夾名稱的前三碼取得;若有不過 → 跳至 Phase 2 Step 4。
 7. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <這次 Plan 資料夾的路徑> --repo <專案根目錄>` **取得變更清單的核對結果**;若有不過 → 跳至 Phase 2 Step 4。
-8. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 2 Step 4。
-9. Report **交出 DBML 與待決問題**,附上憲法的對照結果與登記的變更:拿不準、要使用者決定的事不在中途詢問,一起列在這裡;沒有 CH 而沒做的刪除與不相容修改,寫明各自擋住哪一項變更;影響範圍的命中附影響表。
+8. Think **逐條對照憲法的條文**:只對照這次新增與修改的元素,既有的違反列成清單;若有不過 → 跳至 Phase 2 Step 4。
+9. Report **交出 DBML 與待決問題**,附上憲法的對照結果、既有違反清單與登記的變更:拿不準、要使用者決定的事不在中途詢問,一起列在這裡;沒有 CH 而沒做的刪除與不相容修改,寫明各自擋住哪一項變更;影響範圍的命中附影響表。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>

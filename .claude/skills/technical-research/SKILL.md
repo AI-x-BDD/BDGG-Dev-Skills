@@ -27,8 +27,8 @@ description: 要依功能規格開始規劃實作、需要先研究技術選型�
 1. Delegate 執行 `uv run scripts/check_research.py --research <research.md 的路徑>` **取得 research.md 的結構檢查結果**;若有不過 → 跳至 Phase 2 Step 5。
 2. Delegate 執行 `uv run scripts/check_techstack.py --techstack <specs/truth/techstack.md 的路徑> --plan <Plan 資料夾的路徑>` **取得 techstack.md 的結構檢查結果**;若有不過 → 跳至 Phase 2 Step 8。
 3. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得變更清單的核對結果**;若有不過 → 跳至 Phase 2 Step 9。
-4. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 2 Step 5。
-5. Ask **提出研究摘要**,附上憲法的對照結果與影響範圍的影響表,問使用者是否同意;若使用者要修改 → 跳至 Phase 2 Step 4。
+4. Think **逐條對照憲法的條文**:techstack.md 只對照這次新增與修改的列,既有的違反列成清單;若有不過 → 跳至 Phase 2 Step 5。
+5. Ask **提出研究摘要**,附上憲法的對照結果、既有違反清單與影響範圍的影響表,問使用者是否同意;若使用者要修改 → 跳至 Phase 2 Step 4。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
