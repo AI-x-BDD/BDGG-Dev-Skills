@@ -24,7 +24,8 @@ Truth 的端點資料夾裡有別次迭代的 Feature File 與標籤;這支腳�
   5. 依賴定義都判讀過(給 --impact 才檢查,沒給時結果是「未檢查」、不算不過):--impact 是
      `find_truth_impact.py --from-changes` 的 JSON;清單裡每條 MODIFY、DELETE 的 Rule 的 depends_on,每一項在 Plan 的
      `features/依賴定義判讀.md` 都被涵蓋:表是一個定義一列,依賴的定義欄相同、Rule 欄(多條以 <br> 分隔)含那條 Rule 即涵蓋
-     (標題寫改之前或改之後的都認,句型的元素有沒有 Given/When/Then 前綴都認);同一個定義只能有一列;
+     (標題寫改之前或改之後的都認,句型的元素有沒有 Given/When/Then 前綴都認);清單登記為 `(整個檔)` DELETE 的檔沒有 Rule 標題,
+     那一列的 Rule 欄寫了這個檔的任一條 Rule,或寫 `<端點>/<檔名>.feature (整個檔)`,即涵蓋;同一個定義只能有一列;
      每一列的還成立嗎只寫成立或不成立;成立的處置是「不改」;不成立的處置以 MODIFY 開頭,而且 truth-changes.md 有 dsl-refine
      登記的那個定義的 MODIFY 列。Rule 欄的 `同句搜出:<來源定義>` 是 dsl-refine 用不成立的那句話搜出的定義,腳本只核對它那一列
      的判定與處置,不核對有沒有搜齊(腳本看不到);表的 CH 欄不核對。
@@ -52,6 +53,7 @@ LIST_COLUMNS = 5
 JUDGEMENT_FILE = Path("features") / "依賴定義判讀.md"
 JUDGEMENT_COLUMNS = ["CH", "Rule", "依賴的定義", "還成立嗎", "理由", "處置"]
 RULE_CELL = re.compile(r"^`?([^`]+?\.feature)`?\s*Rule「(.*)」$")
+WHOLE_CELL = re.compile(r"^`?([^`]+?\.feature)`?\s*" + re.escape(WHOLE_FILE) + "$")
 RULE_SEPARATOR = re.compile(r"<br\s*/?>")
 SEARCHED = re.compile(r"^同句搜出[::]\s*\S")
 DEF_CELL = re.compile(r"^`?(features/[^`]+?/dsl\.md)`?\s*(.+)$")
@@ -206,9 +208,10 @@ def check_dependencies(plan: Path, impact_path: Path) -> tuple[list[dict], str] 
         truth_file = element.get("truth_file", "")
         if not truth_file.endswith(".feature") or element.get("action") not in ("MODIFY", "DELETE"):
             continue
+        whole = element.get("element") == WHOLE_FILE
         titles = {rule_of(element.get("element", "")), old_title(element.get("element", ""))} - {None}
         for dep in element.get("depends_on", []):
-            items.append({"feature": truth_file.removeprefix("features/"), "titles": titles, "dsl": dep["dsl"], "name": norm_name(dep["name"])})
+            items.append({"feature": truth_file.removeprefix("features/"), "titles": titles, "whole": whole, "dsl": dep["dsl"], "name": norm_name(dep["name"])})
     if not items:
         return [], "清單裡 MODIFY、DELETE 的 Rule 沒有依賴任何 dsl.md 定義"
 
@@ -234,8 +237,10 @@ def check_dependencies(plan: Path, impact_path: Path) -> tuple[list[dict], str] 
         for part in (p.strip() for p in RULE_SEPARATOR.split(cells[1]) if p.strip()):
             if (m := RULE_CELL.match(part)):
                 rules.add((m.group(1), m.group(2)))
+            elif (m := WHOLE_CELL.match(part)):
+                rules.add((m.group(1), WHOLE_FILE))
             elif not SEARCHED.match(part):
-                violations.append({"line": number, "reason": f"{table_path} 第 {number} 行的 Rule 欄「{part}」看不懂;每條寫 `<端點>/<檔名>.feature` Rule「標題」或 同句搜出:<來源定義>,多條以 <br> 分隔"})
+                violations.append({"line": number, "reason": f"{table_path} 第 {number} 行的 Rule 欄「{part}」看不懂;每條寫 `<端點>/<檔名>.feature` Rule「標題」、整個檔 DELETE 時也可以寫 `<端點>/<檔名>.feature` (整個檔),或 同句搜出:<來源定義>,多條以 <br> 分隔"})
         rows.append({"line": number, "rules": rules, "dsl": def_cell.group(1), "name": norm_name(def_cell.group(2)), "holds": cells[3], "action": cells[5]})
 
     changes_text = read_text(plan / "truth-changes.md")
@@ -264,9 +269,11 @@ def check_dependencies(plan: Path, impact_path: Path) -> tuple[list[dict], str] 
         elif row["holds"] == "不成立" and key not in modified:
             violations.append({"line": row["line"], "reason": f"{label}:判成不成立,truth-changes.md 卻沒有 {OWNER} 登記的「`{row['dsl']}` | {row['name']} | MODIFY」;就地改掉這個定義並登記"})
     for item in items:
-        covered = any(r["dsl"] == item["dsl"] and r["name"] == item["name"] and any(f == item["feature"] and t in item["titles"] for f, t in r["rules"]) for r in rows)
+        covered = any(r["dsl"] == item["dsl"] and r["name"] == item["name"]
+                      and any(f == item["feature"] and (item["whole"] or t in item["titles"]) for f, t in r["rules"]) for r in rows)
         if not covered:
-            violations.append({"reason": f"{item['feature']} Rule「{'/'.join(sorted(item['titles']))}」依賴的 {item['dsl']} {item['name']} 沒有被 {JUDGEMENT_FILE.as_posix()} 的任何一列涵蓋;在那個定義的那一列的 Rule 欄加上這條 Rule(還沒有那一列就新增一列並判讀)"})
+            where = f"{item['feature']} {WHOLE_FILE}" if item["whole"] else f"{item['feature']} Rule「{'/'.join(sorted(item['titles']))}」"
+            violations.append({"reason": f"{where} 依賴的 {item['dsl']} {item['name']} 沒有被 {JUDGEMENT_FILE.as_posix()} 的任何一列涵蓋;在那個定義的那一列的 Rule 欄加上這條 Rule(還沒有那一列就新增一列並判讀)"})
     broken = sum(1 for r in rows if r["holds"] == "不成立")
     return violations, f"{len(items)} 項依賴都被判讀表的 {len(rows)} 列涵蓋,其中 {broken} 個定義不成立,都已登記 MODIFY"
 

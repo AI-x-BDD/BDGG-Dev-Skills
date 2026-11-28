@@ -6,6 +6,8 @@ DELETE 一條 Rule、MODIFY 一條改了標題的 Rule,各依賴兩項定義(其
 涵蓋:沒給 --impact → 未檢查、不算不過;判讀表不存在 → 不過(對照組);某條 Rule 沒寫進那個定義的 Rule 欄 → 不過;
 不成立卻沒有 MODIFY 列 → 不過(同句搜出的列也一樣);同一個定義兩列 → 不過;Rule 欄寫法看不懂 → 不過;處置和判定對不上 → 不過;
 全部對上 → 過(Rule 欄以 <br> 列多條、寫改之前的標題、清單的句型帶 Given 前綴、同句搜出的列都認);不是 --from-changes 的輸出 → exit 2。
+整個檔 DELETE(元素是 `(整個檔)`、沒有 Rule 標題,005 的 重複猜測.feature):Rule 欄列了那個檔的任一條 Rule → 過(005 的寫法);
+寫 `<端點>/<檔名>.feature (整個檔)` → 過;那個定義的列沒有提到這個檔 → 不過(對照組,改前的版本三種都不過)。
 用法:uv run --with 'gherkin-official>=43.0.0,<44' python -m unittest ci.test_check_trace_dependencies(沒裝 gherkin-official 時整組跳過)
 """
 
@@ -154,6 +156,50 @@ class DependencyJudgementTest(unittest.TestCase):
     def test_not_from_changes_exit_2(self) -> None:
         self.impact.write_text(json.dumps({**IMPACT, "mode": "element"}, ensure_ascii=False), encoding="utf-8")
         self.assertEqual(self.run_check("--impact", str(self.impact))[0], 2)
+
+
+WHOLE_DELETE = {"truth_file": "features/backend/重複猜測.feature", "element": "(整個檔)", "action": "DELETE", "hits": [], "shared_sentences": [],
+                "depends_on": [dep("情境結束檢查", "情境結束檢查「E4」")]}
+WHOLE_ROW = "| `features/backend/重複猜測.feature` | (整個檔) | DELETE | dsl-refine | CH-004 |\n"
+
+
+@unittest.skipUnless(HAS_GHERKIN, "要 gherkin-official")
+class WholeFileDeleteTest(DependencyJudgementTest):
+    """整個檔 DELETE 的依賴:沿用上面的 fixture,清單多一列整個檔 DELETE,--impact 多一個 `(整個檔)` 元素。"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.impact.write_text(json.dumps({**IMPACT, "elements": IMPACT["elements"] + [WHOLE_DELETE]}, ensure_ascii=False), encoding="utf-8")
+        self.write_changes(CHANGES_HEAD + WHOLE_ROW + E4_MODIFY)
+
+    def test_all_rows_pass(self) -> None:
+        self.write_table([ROW_E4.replace(RULE_RENAMED_OLD, RULE_RENAMED_OLD + "<br>`backend/重複猜測.feature` Rule「重複猜測不能扣對手的 HP」")] + ROWS[1:])
+        code, check = self.dependency_check()
+        self.assertEqual((code, check["result"]), (0, "過"), check)
+
+    def test_whole_file_marker_passes(self) -> None:
+        self.write_table([ROW_E4.replace(RULE_RENAMED_OLD, RULE_RENAMED_OLD + "<br>`backend/重複猜測.feature` (整個檔)")] + ROWS[1:])
+        code, check = self.dependency_check()
+        self.assertEqual((code, check["result"]), (0, "過"), check)
+
+    def test_whole_file_not_listed_fails(self) -> None:
+        self.write_table(ROWS)
+        code, check = self.dependency_check()
+        self.assertEqual((code, check["result"]), (1, "不過"))
+        self.assertEqual(len(check["violations"]), 1, check)
+        self.assertIn("重複猜測.feature (整個檔)", check["violations"][0]["reason"])
+
+    def test_rule_missing_from_rule_cell_fails(self) -> None:
+        self.write_table([ROW_E4.replace(f"<br>{RULE_RENAMED_OLD}", "<br>`backend/重複猜測.feature` (整個檔)")] + ROWS[1:])
+        code, check = self.dependency_check()
+        self.assertEqual(check["result"], "不過")
+        self.assertEqual(len(check["violations"]), 1, check)
+        self.assertIn("設定答案", check["violations"][0]["reason"])
+
+    def test_broken_without_modify_row_fails(self) -> None:
+        self.write_table(ROWS)
+        self.write_changes(CHANGES_HEAD + WHOLE_ROW)
+        self.assertEqual(self.dependency_check()[1]["result"], "不過")
 
 
 if __name__ == "__main__":
