@@ -9,7 +9,7 @@
 「Planner」欄只有四支 planner 或「無合適的 planner」、「平行」欄和同一波的步驟一致、結尾的總數、
 Documentation 樹分成 Plan 資料夾與 specs/truth/ 兩個根:每一支指派的 planner 都有產出且步驟、端點、所在的根與檔案種類對得上、同一波不共用產出路徑,
 specs/truth/ 底下的檔標 ADD 或 MODIFY 且和分支起點當時的 Truth 對得上(MODIFY 的檔當時已經存在、ADD 的檔當時不存在;分支起點讀自 --spec 的 spec.md 檔頭)、
-「待決問題」表的編號與步驟都存在;寫「取代 Q<n>:」的題目,Q<n> 在它前面且註明「已被 Q<新> 取代」(「提出的步驟」可以是 S<步驟>、tasks、testplan 或 implement T<編號>(編號可帶小寫字尾,例如 T122b))、
+「待決問題」表的編號與步驟都存在;寫「取代 Q<n>:」的題目,Q<n> 在它前面且註明「已被 Q<新> 取代」(「提出的步驟」可以是 S<步驟>、dsl-refine、tasks、testplan 或 implement T<編號>(編號可帶小寫字尾,例如 T122b))、
 Documentation 樹列出的產出檔裡引用的待決問題都登記在表裡,以及(給了 --spec 時)需求出處的編號都在 spec.md 裡。
 專案根目錄預設從 plan.md 往上找第一個底下有 specs/truth 的資料夾,找不到時以 --repo 指定。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
@@ -36,7 +36,7 @@ TRUTH_ROOT = "specs/truth/"
 CHANGE_NEW = "新增"
 CHANGE_MODIFY = re.compile(r"^修改既有[((]先讀 (`[^`]+`(?:、`[^`]+`)*)[))]$")
 BASE = re.compile(r"^\*\*分支起點\*\*:`([0-9a-f]{7,40})`\s*$")
-QUESTION_ROW = re.compile(r"^\| Q(\d+) \| (?:S(\d+)|tasks|testplan|implement T\d+[a-z]?) \|(.*)\|((?:\\.|[^|\\])*)\|((?:\\.|[^|\\])*)\|$")
+QUESTION_ROW = re.compile(r"^\| Q(\d+) \| (?:S(\d+)|dsl-refine|tasks|testplan|implement T\d+[a-z]?) \|(.*)\|((?:\\.|[^|\\])*)\|((?:\\.|[^|\\])*)\|$")
 QUESTION_REF = re.compile(r"待決問題\s*(Q\d+(?:\s*(?:[–-]\s*Q?\d+|[、,,和與及]\s*Q\d+))*)?")
 PLANNERS = {"ui-plan", "data-plan", "api-plan", "deploy-plan"}
 NO_PLANNER = "無合適的 planner"
@@ -329,7 +329,7 @@ def main() -> int:
     for expected, (number, line) in enumerate(question_rows, start=1):
         m = QUESTION_ROW.match(line)
         if not m:
-            bad(R_QUESTIONS, "列要寫成「| Q<序號> | S<步驟>、tasks、testplan 或 implement T<編號>(編號可帶小寫字尾,例如 T122b) | 問題 | 擋住 | 決定 |」", number, line)
+            bad(R_QUESTIONS, "列要寫成「| Q<序號> | S<步驟>、dsl-refine、tasks、testplan 或 implement T<編號>(編號可帶小寫字尾,例如 T122b) | 問題 | 擋住 | 決定 |」", number, line)
             continue
         if int(m.group(1)) != expected:
             bad(R_QUESTIONS, f"第 {expected} 列是 Q{m.group(1)},要從 Q1 連號", number)
