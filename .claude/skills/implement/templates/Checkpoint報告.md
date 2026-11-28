@@ -18,6 +18,14 @@
 
 - {{check_evidence.py 的 untouched_changed_earlier 與 untouched_control_only 一個檔一行,寫成「`檔` ← 點名它的任務編號 點名;先前改過的寫「Phase 序號(任務編號)已改過」,對照組寫「Phase 序號 是對照組,🔴🟢 commit 只有證據」」;untouched_red_files 不列這裡,已登記成待決問題;都沒有時寫「無」}}
 
+## 沒點名而改到的測試支援檔
+
+- {{check_evidence.py 的 unnamed_test_files 一個檔一行,寫成「`檔` ← Phase 序號:原因(照 subagent 回報〈該改但不在範圍內的檔〉)」;都沒有時寫「無」}}
+
+## 長指令警告
+
+- {{check_evidence.py 每個 phase 的 warnings 照貼,一筆一行,寫成「Phase 序號 seq <seq>:<seconds> 秒,`<command>`,<reason>」;都沒有時寫「無」}}
+
 ## 這次改到的 Truth
 
 - 變更清單:{{truth-changes.md 列到的 Truth 檔數}} 個檔、{{列數}} 列,ADD {{列數}}、MODIFY {{列數}}、DELETE {{列數}}(`check_features.py` 的 `truth_changes`);實作沒有改 `specs/truth/`:{{這次驗收過的 phase 改到的檔裡有沒有 specs/truth/ 底下的,沒有寫「是」,有就列出檔與處理方式}}

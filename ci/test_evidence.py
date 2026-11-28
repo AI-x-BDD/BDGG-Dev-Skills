@@ -2,9 +2,12 @@
 
 夾具是一個暫時的 git repo:`out.txt` 的內容就是「runner 的輸出」,指令是 `cat out.txt`,改 out.txt 就等於改了程式碼與測試結果。
 要擋下的:測試之後又改檔才 commit(tree 對不上)、同一個突變沒有理由就當成兩個來源的證據(分開的兩筆存檔)、多個來源一次突變卻沒有 --site、
-通過數和 Feature File 的 Scenario 數不符、要做突變的來源沒有突變、突變沒有變紅、commit 改到規格檔、抽查的計數和存檔不一致;
-要放行的:正常的一輪、相容擴充的來源沒做突變、沒有重構時沿用 🟢、多個來源加 --site 一次突變、舊格式(只有 source)的 manifest。
-另外核對結束訊號(last.json 與 stdout 最後一行的 RESULT)與點名沒改到的檔的三種分類。
+通過數和 Feature File 的 Scenario 數不符、要做突變的來源沒有突變、突變沒有變紅、commit 改到規格檔、抽查的計數和存檔不一致、
+改到沒點名的產品碼;
+要放行的:正常的一輪、相容擴充的來源沒做突變、沒有重構時沿用 🟢、多個來源加 --site 一次突變、舊格式(只有 source)的 manifest、
+改到沒點名的測試支援檔(列在 unnamed_test_files)、改到「範圍限」目錄底下的檔。
+另外核對結束訊號(last.json 與 stdout 最後一行的 RESULT)、點名沒改到的檔的三種分類,以及 `--run command` 的長指令警告(--phase 與 --summary)。
+夾具的 Endpoint 測試資料夾是 `steps/`(段檔 endpoints 的 feature_command 開頭 `cd steps`);out.txt 是 🟢 點名的產品碼。
 用法:python3 -m unittest ci.test_evidence(需要 gherkin-official 與 git;沒有時整組跳過)
 """
 
@@ -33,6 +36,7 @@ SOURCE = "`features/backend/dsl.md` § 句型「甲」"
 OTHER = "`features/backend/dsl.md` § 句型「乙」"
 THIRD = "`features/backend/dsl.md` § 句型「丙」"
 SITE = "src/room.ts:closeRoom"
+ENDPOINT = "E2 後端"
 
 
 def run_raw(script: Path, *args: str) -> subprocess.CompletedProcess:
@@ -92,11 +96,13 @@ class EvidenceTest(unittest.TestCase):
         if affected is None:
             affected = [{"feature_file": "features/backend/b.feature", "sources": mutate + compatible, "mutate": mutate,
                          "compatible": compatible, "command": "cat out.txt"}]
-        phase = {"number": 1, "runner": "cat out.txt",
+        phase = {"number": 1, "runner": "cat out.txt", "endpoint": ENDPOINT,
                  "green_scope": {"commands": ["cat out.txt"], "command_files": [["features/backend/a.feature"]]},
                  "affected": affected,
-                 "tasks": [{"id": f"T00{i}", "step": step, "files": ["steps/步驟.py"] if step == "red" else []} for i, step in enumerate(steps, 1)]}
-        self.scope.write_text(json.dumps({"phases": [phase]}, ensure_ascii=False), encoding="utf-8")
+                 "tasks": [{"id": f"T00{i}", "step": step, "files": {"red": ["steps/步驟.py"], "green": ["out.txt"]}.get(step, []),
+                            "scopes": ["lib/"] if step == "refactor" else []} for i, step in enumerate(steps, 1)]}
+        endpoints = [{"endpoint": ENDPOINT, "folder": "steps/", "feature_command": "cd steps && cat ../out.txt", "regression_command": None}]
+        self.scope.write_text(json.dumps({"endpoints": endpoints, "phases": [phase]}, ensure_ascii=False), encoding="utf-8")
 
     def run_tests(self, what: str, label: str, source: str | list[str] | None = None, reason: str | None = None, site: str | None = None,
                   expect: int = 0) -> dict:
@@ -121,12 +127,15 @@ class EvidenceTest(unittest.TestCase):
         return call(CHECK, "--dir", str(self.dir), "--scope-file", str(self.scope), "--repo", str(self.repo), "--plan", str(self.plan),
                     "--phase", "1", "--green-commit", green, *extra)
 
-    def go_green(self, mutation: bool = True) -> str:
-        """紅燈 → 改成綠 → 全綠的存檔 →(突變並還原)→ commit;回傳 🔴🟢 的 commit。"""
+    def go_green(self, mutation: bool = True, extra: tuple[str, ...] = ()) -> str:
+        """紅燈 → 改成綠(extra 的每個檔也一起寫)→ 全綠的存檔 →(突變並還原)→ commit;回傳 🔴🟢 的 commit。"""
         self.run_tests("runner", "red")
         (self.repo / "out.txt").write_text(GREEN, encoding="utf-8")
         (self.repo / "steps").mkdir(exist_ok=True)
         (self.repo / "steps" / "步驟.py").write_text("# step\n", encoding="utf-8")
+        for name in extra:
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_text("// 沒點名\n", encoding="utf-8")
         self.assertTrue(self.run_tests("green_scope", "green")["all_green"])
         self.run_tests("affected", "green")
         if mutation:
@@ -309,6 +318,60 @@ class EvidenceTest(unittest.TestCase):
         self.scope.write_text(json.dumps(scope, ensure_ascii=False), encoding="utf-8")
         self.git("commit", "-q", "--allow-empty", "-m", "refactor: 沒有")
         return self.git("rev-parse", "HEAD")
+
+    def test_unnamed_test_file_is_listed_and_passes(self) -> None:
+        """005 E1 Phase 10 的情況:改了沒點名的 support 檔;在測試資料夾底下,列在 unnamed_test_files,ok 不受影響。"""
+        code, result = self.check(self.go_green(extra=("steps/support/world.ts",)))
+        self.assertEqual(code, 0, result)
+        self.assertEqual((result["unnamed_test_files"], result["unnamed_product_files"]), (["steps/support/world.ts"], []))
+
+    def test_unnamed_product_file_fails(self) -> None:
+        code, result = self.check(self.go_green(extra=("src/x.ts",)))
+        self.assertEqual(code, 1)
+        self.assertEqual((result["unnamed_test_files"], result["unnamed_product_files"]), ([], ["src/x.ts"]))
+        self.assertTrue(any("src/x.ts" in p and "待決" in p for p in result["problems"]), result["problems"])
+
+    def test_scope_folder_counts_as_named(self) -> None:
+        """對照組:🔵 的「範圍限 `lib/`」點名了 lib/ 底下的檔,lib/x.ts 不算沒點名。"""
+        code, result = self.check(self.go_green(extra=("lib/x.ts",)))
+        self.assertEqual(code, 0, result)
+        self.assertEqual((result["unnamed_test_files"], result["unnamed_product_files"]), ([], []))
+
+    def test_unnamed_without_test_folder_counts_as_product(self) -> None:
+        """段檔找不到這個 Endpoint 的 `cd <資料夾>` 時分不出測試支援檔,沒點名的都當產品碼,並寫進 notes。"""
+        green = self.go_green(extra=("steps/support/world.ts",))
+        scope = json.loads(self.scope.read_text(encoding="utf-8"))
+        scope["endpoints"] = []
+        self.scope.write_text(json.dumps(scope, ensure_ascii=False), encoding="utf-8")
+        code, result = self.check(green)
+        self.assertEqual(code, 1)
+        self.assertEqual(result["unnamed_product_files"], ["steps/support/world.ts"])
+        self.assertTrue(any("cd <資料夾>" in n for n in result["notes"]), result["notes"])
+
+    def test_long_command_warnings(self) -> None:
+        """005 E1 Phase 11 的情況:`--run command` 跑整個 features 資料夾、或超過 120 秒,列在 warnings,ok 不受影響;
+        對照組:指到單一 .feature 的、或不是 --run command 的長執行(red 的 runner)不列。"""
+        whole = "cat out.txt # specs/truth/features/backend"
+        single = "cat out.txt # specs/truth/features/backend/a.feature"
+        self.run_tests("runner", "red")
+        for command in (whole, single, single):
+            code, _ = call(RUN, "--dir", str(self.dir), "--repo", str(self.repo), "--scope-file", str(self.scope), "--phase", "1",
+                           "--run", "command", "--command", command, "--label", "other")
+            self.assertEqual(code, 0)
+        manifest = self.dir / "manifest.jsonl"
+        rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
+        for row in rows:
+            if row["seq"] in (1, 3):  # red 的 runner 與第一筆單一 .feature 的指令改成 250 秒
+                row["seconds"] = 250.0
+        manifest.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        code, result = self.check(self.go_green())
+        self.assertEqual(code, 0, result)
+        self.assertEqual([(w["seq"], w["reason"]) for w in result["warnings"]],
+                         [(2, "跑整個 features 資料夾,沒有指到單一 .feature 或 Scenario"), (3, "超過 120 秒")])
+        self.assertEqual(result["warnings"][0]["command"], whole)
+        code, result = call(CHECK, "--dir", str(self.dir), "--summary")
+        self.assertEqual(code, 0, result)
+        self.assertEqual([(w["phase"], w["seq"]) for w in result["warnings"]], [(1, 2), (1, 3)])
 
     def test_compatible_source_needs_no_mutation(self) -> None:
         self.write_scope(mutate=[], compatible=[SOURCE])

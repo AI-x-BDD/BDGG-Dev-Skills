@@ -25,6 +25,14 @@
 
 - 無
 
+## 沒點名而改到的測試支援檔
+
+- 無
+
+## 長指令警告
+
+- 無
+
 ## 這次改到的 Truth
 
 - 變更清單:9 個檔、14 列,ADD 12、MODIFY 2、DELETE 0(`check_features.py` 的 `truth_changes`);實作沒有改 `specs/truth/`:是

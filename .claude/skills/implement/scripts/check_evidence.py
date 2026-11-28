@@ -26,9 +26,17 @@
           untouched_changed_earlier  本分支先前的 commit 改過:分支起點(Plan 的 spec.md 檔頭 `**分支起點**`,和 check_truth_changes.py 同一個)
                                      之後、這個 phase 第一個 commit 之前的 commit 改過的檔
           untouched_red_files        其餘的;只有這一類要登記待決問題。spec.md 沒有分支起點時,沒辦法判斷先前改過,全部列這裡並寫進 notes
+        這幾個 commit 改到、但這個 phase 任何任務(不只 🔴)描述都沒有以反引號寫到的檔(沒點名的檔),`specs/` 底下的除外,分兩類:
+          unnamed_test_files     在這個 Endpoint 的測試資料夾底下:--scope-file 的 endpoints 裡,Endpoint 和 phase 相同的那一列
+                                 feature_command 開頭 `cd <資料夾>` 的那個資料夾(例如 `frontend/`);可以改,列進回報,不影響 ok
+          unnamed_product_files  其他的(產品碼,例如 `src/`、`public/`);寫進 problems。找不到測試資料夾時,沒點名的檔都列這裡並寫進 notes
+        任務描述寫的目錄(以 / 結尾,例如 🔵 的「範圍限 `public/`」)算點名了那個目錄底下的每個檔
+  長指令  這個 phase 以 `--run command` 存下的執行裡,超過 120 秒的,或跑整個 features 資料夾的(指令以 `specs/truth/features` 或
+        `specs/truth/features/<端點>` 結尾,沒有指到單一 .feature 或 Scenario),列在 warnings:seq、秒數、指令摘要、原因;不影響 ok
 抽查(--spot):主 agent 以 `run_evidence.py --label spot --run green_scope` 重跑之後,比對每一條指令的計數和存檔裡最後被採用的那一次
         (refactor,沒有時 green,再沒有時 remove)完全相同;沒有加 --rebased 時 tree 也要相同
-量測(--summary):每個 phase 的測試執行次數、秒數(依 label 分)、第一次到最後一次執行的間隔,以及 segment.json 記的車道與模型
+量測(--summary):每個 phase 的測試執行次數、秒數(依 label 分)、第一次到最後一次執行的間隔,以及 segment.json 記的車道與模型;
+        warnings 列出每個 phase 和 --phase 同樣的長指令警告(多一個 phase 欄)
 結果以 JSON 寫到 stdout。核對或抽查通過時 exit code 是 0,有不過的是 1,參數、檔案或 git 有問題時是 2。
 """
 
@@ -46,6 +54,11 @@ from gherkin.pickles.compiler import Compiler
 BAD = ("failed", "skipped", "undefined", "pending", "untested", "flaky", "did not run", "interrupted", "errored", "error")
 MANUAL = "@人工"
 BASE = re.compile(r"^\*\*分支起點\*\*:`([0-9a-f]{7,40})`\s*$")
+CD = re.compile(r"^\s*cd\s+([^\s&;|]+)")
+ENDPOINT_ID = re.compile(r"^(E\d+)\b")
+WHOLE_FOLDER = re.compile(r"""(?:^|[\s/"'])specs/truth/features(?:/[^/\s"']+)?/?["']?$""")
+LONG_SECONDS = 120
+COMMAND_CHARS = 160
 
 
 def fail(message: str) -> None:
@@ -99,6 +112,40 @@ def branch_base(plan: Path) -> str | None:
     if not spec.is_file():
         return None
     return next((m.group(1) for line in spec.read_text(encoding="utf-8").splitlines() if (m := BASE.match(line.strip()))), None)
+
+
+def test_folder(scope: dict, phase: dict) -> str | None:
+    """這個 phase 的 Endpoint 的測試資料夾:段檔 endpoints 裡 Endpoint 相同(全文相同,或開頭的 `E<序號>` 相同)那一列
+    feature_command 開頭 `cd <資料夾>` 的資料夾,以 / 結尾;找不到時回傳 None。"""
+    name = (phase.get("endpoint") or "").strip()
+    key = ENDPOINT_ID.match(name)
+    for row in scope.get("endpoints") or []:
+        other = (row.get("endpoint") or "").strip()
+        other_key = ENDPOINT_ID.match(other)
+        if name and (other == name or (key and other_key and key.group(1) == other_key.group(1))):
+            match = CD.match(row.get("feature_command") or "")
+            if match:
+                folder = match.group(1).strip("\"'").removeprefix("./").rstrip("/")
+                return folder + "/" if folder and folder != "." else None
+    return None
+
+
+def long_runs(records: list[dict]) -> list[dict]:
+    """`--run command` 存下的執行(target 是 command)裡,超過 120 秒或跑整個 features 資料夾的,每筆寫 seq、秒數、指令摘要與原因。"""
+    found = []
+    for r in records:
+        if r.get("target") != "command":
+            continue
+        command = (r.get("command") or "").strip()
+        reasons = []
+        if (r.get("seconds") or 0) > LONG_SECONDS:
+            reasons.append(f"超過 {LONG_SECONDS} 秒")
+        if WHOLE_FOLDER.search(command):
+            reasons.append("跑整個 features 資料夾,沒有指到單一 .feature 或 Scenario")
+        if reasons:
+            brief = command if len(command) <= COMMAND_CHARS else command[:COMMAND_CHARS - 1] + "…"
+            found.append({"seq": r["seq"], "seconds": r["seconds"], "command": brief, "reason": ";".join(reasons), "log": r["log"]})
+    return found
 
 
 def green(record: dict) -> bool:
@@ -248,8 +295,22 @@ def check_phase(args: argparse.Namespace) -> int:
             red_files = [f for f in untouched if f not in earlier]
     else:
         red_files = untouched
-    result.update({"ok": not problems, "problems": problems, "unverified": unverified, "notes": notes, "changed_files": changed,
-                   "untouched_red_files": red_files, "untouched_changed_earlier": changed_earlier, "untouched_control_only": control_only})
+    named_files = {f for t in phase["tasks"] for f in t.get("files", [])}
+    named_dirs = [d for t in phase["tasks"] for d in t.get("scopes", [])]
+    unnamed = [f for f in changed if not f.startswith("specs/") and f not in named_files and not any(f.startswith(d) for d in named_dirs)]
+    folder = test_folder(scope, phase)
+    if unnamed and folder is None:
+        notes.append(f"段檔的 endpoints 找不到 Endpoint「{phase.get('endpoint')}」的 feature_command 開頭的 `cd <資料夾>`,"
+                     "分不出測試支援檔,沒點名的檔都列在 unnamed_product_files")
+    unnamed_test = [f for f in unnamed if folder and f.startswith(folder)]
+    unnamed_product = [f for f in unnamed if f not in unnamed_test]
+    for name in unnamed_product:
+        problems.append(f"改到沒點名的產品碼 `{name}`:這個 phase 沒有任務描述寫到它;還原它,停下要改它的任務,"
+                        "登記待決問題(提出的步驟 implement T<編號>)")
+    warnings = long_runs(records)
+    result.update({"ok": not problems, "problems": problems, "unverified": unverified, "notes": notes, "warnings": warnings, "changed_files": changed,
+                   "untouched_red_files": red_files, "untouched_changed_earlier": changed_earlier, "untouched_control_only": control_only,
+                   "unnamed_test_files": unnamed_test, "unnamed_product_files": unnamed_product})
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if not problems else 1
 
@@ -284,6 +345,7 @@ def summary(args: argparse.Namespace) -> int:
     records = load_manifest(args.dir)
     segment = load_json(args.dir / "segment.json", "證據資料夾要先以 run_evidence.py --init 開好。")
     phases = []
+    warnings: list[dict] = []
     for number in sorted({r["phase"] for r in records}):
         mine = [r for r in records if r["phase"] == number]
         by_label: dict[str, dict] = {}
@@ -298,8 +360,9 @@ def summary(args: argparse.Namespace) -> int:
             span = round((last - first).total_seconds() + own[-1]["seconds"], 1)
         phases.append({"phase": number, "runs": len(own), "test_seconds": round(sum(r["seconds"] for r in own), 1),
                        "span_seconds": span, "by_label": by_label})
+        warnings.extend({"phase": number, **w} for w in long_runs(mine))
     result = {"lane": segment["lane"], "segment_phases": segment["phases"], "model": segment["model"], "started": segment["started"],
-              "phases": phases,
+              "phases": phases, "warnings": warnings,
               "total": {"runs": sum(p["runs"] for p in phases), "test_seconds": round(sum(p["test_seconds"] for p in phases), 1),
                         "spot_seconds": round(sum(r["seconds"] for r in records if r["label"] == "spot"), 1)}}
     print(json.dumps(result, ensure_ascii=False, indent=2))
