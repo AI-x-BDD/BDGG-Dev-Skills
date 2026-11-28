@@ -11,14 +11,21 @@
   突變  被波及檔每一個要做突變的來源變更(--scope-file 裡 affected 的 mutate;compatible 的不用),要有 label 是 mutation、帶那個來源的存檔,
         而且當時的 tree 和全綠那次不同;一個來源底下沒有任何檔變紅就不過,只有某個檔沒變紅的列在 unverified。
         還原不必重跑:commit 的 tree 等於全綠那次的 tree,就證明突變已經還原。
-        兩個來源的突變執行時的 tree 相同(同一個改法)時,較晚做的那個來源的存檔要有 shared_reason(run_evidence.py --shared-reason),
-        沒有就不過;有理由的列在 shared_mutations,理由成不成立由讀的人判斷
+        一筆存檔帶多個來源(run_evidence.py 重複給 --source 並加 --site)時,那幾個來源各自算有了那個檔的突變證據,列在 shared_mutations
+        並附 site;舊格式只有 source 的存檔照樣讀(當成只有那一個來源)。
+        不同筆存檔、兩個來源的突變執行時的 tree 相同(同一個改法)時,較晚做的那個來源的存檔要有 shared_reason(run_evidence.py --shared-reason),
+        沒有就不過;有理由的也列在 shared_mutations。理由與 site 成不成立由讀的人判斷
   重構  有 --refactor-commit 而且它的 tree 和 🟢 的不同時,label 是 refactor 的存檔要在它的 tree 上跑過此刻應綠範圍每一條,全綠,
         通過數和 🟢 那次一樣;沒有給、或 tree 相同(沒有重構),沿用 🟢 的結果
   移除  phase 有 🗑 時要給 --remove-commit,label 是 remove 的存檔要在它的 tree 上跑過此刻應綠範圍每一條,全綠
   紅燈  phase 有 🔴 時要有 label 是 red 的存檔;列在 red(計數與 log 路徑),是不是斷言不符由讀的人判斷
-  改到的檔  每個 commit 改到的檔不能在 specs/truth/ 與 Plan 資料夾底下;changed_files 是這幾個 commit 改到的全部檔,
-        untouched_red_files 是 🔴 任務描述以反引號寫到、卻沒被改到的檔
+  改到的檔  每個 commit 改到的檔不能在 specs/truth/ 與 Plan 資料夾底下;changed_files 是這幾個 commit 改到的全部檔。
+        🔴 任務描述以反引號寫到(點名)、卻沒被改到的檔分三類:
+          untouched_control_only     這個 phase 的 🗑 與 🔴🟢 commit(--remove-commit、--green-commit)沒有改到任何檔(只放證據的空 commit)時,
+                                     它點名的檔都列這裡
+          untouched_changed_earlier  本分支先前的 commit 改過:分支起點(Plan 的 spec.md 檔頭 `**分支起點**`,和 check_truth_changes.py 同一個)
+                                     之後、這個 phase 第一個 commit 之前的 commit 改過的檔
+          untouched_red_files        其餘的;只有這一類要登記待決問題。spec.md 沒有分支起點時,沒辦法判斷先前改過,全部列這裡並寫進 notes
 抽查(--spot):主 agent 以 `run_evidence.py --label spot --run green_scope` 重跑之後,比對每一條指令的計數和存檔裡最後被採用的那一次
         (refactor,沒有時 green,再沒有時 remove)完全相同;沒有加 --rebased 時 tree 也要相同
 量測(--summary):每個 phase 的測試執行次數、秒數(依 label 分)、第一次到最後一次執行的間隔,以及 segment.json 記的車道與模型
@@ -27,6 +34,7 @@
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -37,6 +45,7 @@ from gherkin.pickles.compiler import Compiler
 
 BAD = ("failed", "skipped", "undefined", "pending", "untested", "flaky", "did not run", "interrupted", "errored", "error")
 MANUAL = "@人工"
+BASE = re.compile(r"^\*\*分支起點\*\*:`([0-9a-f]{7,40})`\s*$")
 
 
 def fail(message: str) -> None:
@@ -75,6 +84,21 @@ def expected_of(feature_files: list[str], repo: Path, plan: Path) -> int | None:
         pickles = Compiler().compile({**document, "uri": name})
         total += sum(1 for pk in pickles if MANUAL not in {t["name"] for t in pk["tags"]})
     return total
+
+
+def sources_of(record: dict) -> list[str]:
+    """一筆存檔的來源:新格式讀 sources,舊格式只有 source 時當成只有它一個。"""
+    if record.get("sources"):
+        return list(record["sources"])
+    return [record["source"]] if record.get("source") else []
+
+
+def branch_base(plan: Path) -> str | None:
+    """分支起點:Plan 的 spec.md 檔頭 `**分支起點**:`<sha>``(check_truth_changes.py 用的同一個);沒有時回傳 None。"""
+    spec = plan / "spec.md"
+    if not spec.is_file():
+        return None
+    return next((m.group(1) for line in spec.read_text(encoding="utf-8").splitlines() if (m := BASE.match(line.strip()))), None)
 
 
 def green(record: dict) -> bool:
@@ -143,25 +167,32 @@ def check_phase(args: argparse.Namespace) -> int:
         green_tree = git(repo, "rev-parse", f"{args.green_commit}^{{tree}}")
         seen: dict[str, dict] = {}
         shared: list[dict] = []
+        listed: set[int] = set()
         for source in dict.fromkeys(s for e in affected for s in e.get("mutate", e["sources"])):
             reds = 0
             for e in affected:
                 if source not in e.get("mutate", e["sources"]):
                     continue
                 target = f"affected:{e['feature_file']}"
-                mine = [r for r in records if r["label"] == "mutation" and r.get("source") == source and r["target"] == target]
+                mine = [r for r in records if r["label"] == "mutation" and source in sources_of(r) and r["target"] == target]
                 if not mine:
                     problems.append(f"突變 {source}:`{e['feature_file']}` 沒有存檔;以 run_evidence.py --label mutation --run affected --source 執行")
                     continue
                 record = mine[-1]
+                together = sources_of(record)
+                if len(together) > 1 and record["seq"] not in listed:
+                    listed.add(record["seq"])
+                    shared.append({"sources": together, "site": record.get("site"), "log": record["log"]})
                 first = seen.setdefault(record["tree"], record)
-                if first.get("source") != source:
+                if source not in sources_of(first):
                     reason = (record.get("shared_reason") or "").strip()
+                    first_sources = "、".join(sources_of(first))
                     if reason:
-                        shared.append({"source": source, "same_as": first.get("source"), "reason": reason, "log": record["log"]})
+                        shared.append({"source": source, "same_as": first_sources, "reason": reason, "site": record.get("site"), "log": record["log"]})
                     else:
-                        problems.append(f"突變 {source}:{record['log']} 和來源 {first.get('source')} 的 {first['log']} 是同一個改法(執行時的程式碼相同),"
-                                        "同一個突變不能當成兩個來源的證據;換一個只改回這個來源的改法,兩個來源的實作確實是同一處時以 --shared-reason 寫出理由重跑")
+                        problems.append(f"突變 {source}:{record['log']} 和來源 {first_sources} 的 {first['log']} 是同一個改法(執行時的程式碼相同),"
+                                        "同一個突變不能當成兩個來源的證據;換一個只改回這個來源的改法,兩個來源的實作確實是同一處時,"
+                                        "以一次執行重複給 --source 並加 --site,或以 --shared-reason 寫出理由重跑")
                 if record["tree"] == green_tree:
                     problems.append(f"突變 {source}:{record['log']} 執行時的程式碼和全綠那次相同,實作沒有真的改回舊行為")
                 elif (record.get("counts") or {}).get("failed", 0) > 0:
@@ -199,8 +230,26 @@ def check_phase(args: argparse.Namespace) -> int:
             if name.startswith("specs/truth/") or (plan_prefix and name.startswith(plan_prefix)):
                 problems.append(f"commit {commit[:8]} 改到規格檔 `{name}`;phase 的 commit 不能改 specs/truth/ 與 Plan 資料夾底下的檔")
     named = [f for t in phase["tasks"] if t["step"] == "red" for f in t["files"]]
+    untouched = [f for f in dict.fromkeys(named) if f not in changed]
+    control_only: list[str] = []
+    changed_earlier: list[str] = []
+    red_files: list[str] = []
+    phase_commits = [c for c in (args.remove_commit, args.green_commit) if c]
+    if untouched and phase_commits and not any(git(repo, "diff", "--name-only", f"{c}^", c) for c in phase_commits):
+        control_only = untouched
+    elif untouched and commits:
+        base = branch_base(plan)
+        if base is None:
+            notes.append("Plan 的 spec.md 沒有 `**分支起點**`,沒辦法判斷點名的檔是不是本分支先前改過,沒改到的都列在 untouched_red_files")
+            red_files = untouched
+        else:
+            earlier = set(git(repo, "log", "--format=", "--name-only", f"{base}..{commits[0]}^").splitlines())
+            changed_earlier = [f for f in untouched if f in earlier]
+            red_files = [f for f in untouched if f not in earlier]
+    else:
+        red_files = untouched
     result.update({"ok": not problems, "problems": problems, "unverified": unverified, "notes": notes, "changed_files": changed,
-                   "untouched_red_files": [f for f in dict.fromkeys(named) if f not in changed]})
+                   "untouched_red_files": red_files, "untouched_changed_earlier": changed_earlier, "untouched_control_only": control_only})
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if not problems else 1
 

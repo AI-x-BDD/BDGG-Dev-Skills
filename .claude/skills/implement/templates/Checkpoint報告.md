@@ -14,6 +14,10 @@
 |---|---|
 | {{Checkpoint 要的指令,用反引號包住;這次是一段交回時停下、沒有 Checkpoint 時寫「(這次沒有 Checkpoint)」}} | {{exit code 與 runner 印出的計數;沒有 Checkpoint 時寫「—」}} |
 
+## 點名沒改到的檔
+
+- {{check_evidence.py 的 untouched_changed_earlier 與 untouched_control_only 一個檔一行,寫成「`檔` ← 點名它的任務編號 點名;先前改過的寫「Phase 序號(任務編號)已改過」,對照組寫「Phase 序號 是對照組,🔴🟢 commit 只有證據」」;untouched_red_files 不列這裡,已登記成待決問題;都沒有時寫「無」}}
+
 ## 這次改到的 Truth
 
 - 變更清單:{{truth-changes.md 列到的 Truth 檔數}} 個檔、{{列數}} 列,ADD {{列數}}、MODIFY {{列數}}、DELETE {{列數}}(`check_features.py` 的 `truth_changes`);實作沒有改 `specs/truth/`:{{這次驗收過的 phase 改到的檔裡有沒有 specs/truth/ 底下的,沒有寫「是」,有就列出檔與處理方式}}

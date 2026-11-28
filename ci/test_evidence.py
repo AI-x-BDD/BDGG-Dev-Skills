@@ -1,8 +1,10 @@
 """implement 的 run_evidence.py(存證據)與 check_evidence.py(不重跑、只核對存檔)。
 
 夾具是一個暫時的 git repo:`out.txt` 的內容就是「runner 的輸出」,指令是 `cat out.txt`,改 out.txt 就等於改了程式碼與測試結果。
-要擋下的:測試之後又改檔才 commit(tree 對不上)、同一個突變沒有理由就當成兩個來源的證據、通過數和 Feature File 的 Scenario 數不符、要做突變的來源沒有突變、突變沒有變紅、
-commit 改到規格檔、抽查的計數和存檔不一致;要放行的:正常的一輪、相容擴充的來源沒做突變、沒有重構時沿用 🟢。
+要擋下的:測試之後又改檔才 commit(tree 對不上)、同一個突變沒有理由就當成兩個來源的證據(分開的兩筆存檔)、多個來源一次突變卻沒有 --site、
+通過數和 Feature File 的 Scenario 數不符、要做突變的來源沒有突變、突變沒有變紅、commit 改到規格檔、抽查的計數和存檔不一致;
+要放行的:正常的一輪、相容擴充的來源沒做突變、沒有重構時沿用 🟢、多個來源加 --site 一次突變、舊格式(只有 source)的 manifest。
+另外核對結束訊號(last.json 與 stdout 最後一行的 RESULT)與點名沒改到的檔的三種分類。
 用法:python3 -m unittest ci.test_evidence(需要 gherkin-official 與 git;沒有時整組跳過)
 """
 
@@ -29,14 +31,26 @@ RED = "1 scenario passed, 1 failed, 0 skipped\n"
 FEATURE = "Feature: 範例\n\n  Scenario: 第一個\n    Given 有一個東西\n\n  Scenario: 第二個\n    Given 有一個東西\n"
 SOURCE = "`features/backend/dsl.md` § 句型「甲」"
 OTHER = "`features/backend/dsl.md` § 句型「乙」"
+THIRD = "`features/backend/dsl.md` § 句型「丙」"
+SITE = "src/room.ts:closeRoom"
+
+
+def run_raw(script: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(script), *args], capture_output=True, text=True, encoding="utf-8")
 
 
 def call(script: Path, *args: str) -> tuple[int, dict]:
-    done = subprocess.run([sys.executable, str(script), *args], capture_output=True, text=True, encoding="utf-8")
+    """執行腳本,把 stdout 當 JSON 讀;run_evidence.py 最後一行的 RESULT 另外放在 result 鍵。"""
+    done = run_raw(script, *args)
+    lines = done.stdout.rstrip("\n").split("\n")
+    last = lines.pop() if lines and lines[-1].startswith("RESULT ") else None
     try:
-        return done.returncode, json.loads(done.stdout)
+        parsed = json.loads("\n".join(lines))
     except json.JSONDecodeError:
-        return done.returncode, {"stdout": done.stdout, "stderr": done.stderr}
+        parsed = {"stdout": done.stdout, "stderr": done.stderr}
+    if last is not None and isinstance(parsed, dict):
+        parsed["result"] = last
+    return done.returncode, parsed
 
 
 @unittest.skipUnless(HAS_GHERKIN and shutil.which("git"), "沒裝 gherkin-official 或沒有 git")
@@ -73,19 +87,35 @@ class EvidenceTest(unittest.TestCase):
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def write_scope(self, mutate: list[str], compatible: list[str], steps: tuple[str, ...] = ("red", "green", "refactor")) -> None:
+    def write_scope(self, mutate: list[str], compatible: list[str], steps: tuple[str, ...] = ("red", "green", "refactor"),
+                    affected: list[dict] | None = None) -> None:
+        if affected is None:
+            affected = [{"feature_file": "features/backend/b.feature", "sources": mutate + compatible, "mutate": mutate,
+                         "compatible": compatible, "command": "cat out.txt"}]
         phase = {"number": 1, "runner": "cat out.txt",
                  "green_scope": {"commands": ["cat out.txt"], "command_files": [["features/backend/a.feature"]]},
-                 "affected": [{"feature_file": "features/backend/b.feature", "sources": mutate + compatible, "mutate": mutate,
-                               "compatible": compatible, "command": "cat out.txt"}],
+                 "affected": affected,
                  "tasks": [{"id": f"T00{i}", "step": step, "files": ["steps/步驟.py"] if step == "red" else []} for i, step in enumerate(steps, 1)]}
         self.scope.write_text(json.dumps({"phases": [phase]}, ensure_ascii=False), encoding="utf-8")
 
-    def run_tests(self, what: str, label: str, source: str | None = None, reason: str | None = None) -> dict:
+    def run_tests(self, what: str, label: str, source: str | list[str] | None = None, reason: str | None = None, site: str | None = None,
+                  expect: int = 0) -> dict:
         args = ["--dir", str(self.dir), "--repo", str(self.repo), "--scope-file", str(self.scope), "--phase", "1", "--run", what, "--label", label]
-        code, result = call(RUN, *args, *(["--source", source] if source else []), *(["--shared-reason", reason] if reason else []))
-        self.assertEqual(code, 0, result)
+        sources = [source] if isinstance(source, str) else (source or [])
+        code, result = call(RUN, *args, *[a for s in sources for a in ("--source", s)], *(["--shared-reason", reason] if reason else []),
+                            *(["--site", site] if site else []))
+        self.assertEqual(code, expect, result)
         return result
+
+    def last(self) -> dict:
+        return json.loads((self.dir / "last.json").read_text(encoding="utf-8"))
+
+    def set_base(self) -> str:
+        """在 Plan 的 spec.md 寫下分支起點(此刻的 HEAD)並 commit;回傳分支起點。"""
+        base = self.git("rev-parse", "HEAD")
+        (self.plan / "spec.md").write_text(f"# Spec\n\n**分支起點**:`{base}`\n", encoding="utf-8")
+        self.commit("docs: spec")
+        return base
 
     def check(self, green: str, *extra: str) -> tuple[int, dict]:
         return call(CHECK, "--dir", str(self.dir), "--scope-file", str(self.scope), "--repo", str(self.repo), "--plan", str(self.plan),
@@ -178,6 +208,107 @@ class EvidenceTest(unittest.TestCase):
         code, result = self.two_sources(RED, "兩個句型都由 started 廣播的同一個欄位做出來")
         self.assertEqual(code, 0, result)
         self.assertEqual([(s["source"], s["same_as"]) for s in result["shared_mutations"]], [(OTHER, SOURCE)])
+
+    def multi_source_round(self, site: str | None = SITE, third: bool = False) -> tuple[int, dict]:
+        """b.feature 以 SOURCE 為來源、a.feature 以 SOURCE 與 OTHER 為來源;一次突變帶兩個來源。third 時另一筆存檔以 THIRD 跑同一個改法、沒有理由。"""
+        affected = [{"feature_file": "features/backend/b.feature", "sources": [SOURCE], "mutate": [SOURCE], "compatible": [], "command": "cat out.txt"},
+                    {"feature_file": "features/backend/a.feature", "sources": [SOURCE, OTHER] + ([THIRD] if third else []),
+                     "mutate": [SOURCE, OTHER] + ([THIRD] if third else []), "compatible": [], "command": "cat out.txt"}]
+        self.write_scope(mutate=[], compatible=[], affected=affected)
+        self.run_tests("runner", "red")
+        (self.repo / "out.txt").write_text(GREEN, encoding="utf-8")
+        self.run_tests("green_scope", "green")
+        self.run_tests("affected", "green")
+        (self.repo / "out.txt").write_text(RED, encoding="utf-8")
+        result = self.run_tests("affected", "mutation", [SOURCE, OTHER], site=site)
+        self.assertEqual(sorted(r["target"] for r in result["records"]), ["affected:features/backend/a.feature", "affected:features/backend/b.feature"])
+        self.assertEqual({(tuple(r["sources"]), r["source"], r["site"]) for r in result["records"]}, {((SOURCE, OTHER), SOURCE, site)})
+        if third:
+            self.run_tests("affected", "mutation", THIRD)
+        (self.repo / "out.txt").write_text(GREEN, encoding="utf-8")
+        return self.check(self.commit("feat: 綠"))
+
+    def test_multi_source_with_site_passes(self) -> None:
+        """一次突變帶兩個來源加 --site:被波及檔取聯集各跑一次,兩個來源都算有證據,列在 shared_mutations 並附 site。"""
+        code, result = self.multi_source_round()
+        self.assertEqual(code, 0, result)
+        self.assertEqual({(tuple(s["sources"]), s["site"]) for s in result["shared_mutations"]}, {((SOURCE, OTHER), SITE)})
+
+    def test_multi_source_without_site_exits_2(self) -> None:
+        self.run_tests("runner", "red")
+        (self.repo / "out.txt").write_text(GREEN, encoding="utf-8")
+        self.write_scope(mutate=[SOURCE, OTHER], compatible=[])
+        result = self.run_tests("affected", "mutation", [SOURCE, OTHER], expect=2)
+        self.assertIn("--site", result["stderr"])
+        self.assertEqual(self.last()["all_green"], None)
+        self.assertIn("--site", self.last()["error"])
+
+    def test_separate_record_same_tree_without_reason_still_fails(self) -> None:
+        """對照組:兩個來源一次突變之外,另一筆存檔以第三個來源跑同一個改法、沒有理由,照舊判不過。"""
+        code, result = self.multi_source_round(third=True)
+        self.assertEqual(code, 1)
+        self.assertTrue(any(p.startswith(f"突變 {THIRD}") and "同一個改法" in p for p in result["problems"]), result["problems"])
+
+    def test_old_manifest_with_only_source_is_read(self) -> None:
+        green = self.go_green()
+        manifest = self.dir / "manifest.jsonl"
+        rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
+        for row in rows:
+            row.pop("sources", None)
+            row.pop("site", None)
+        manifest.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        code, result = self.check(green)
+        self.assertEqual(code, 0, result)
+
+    def test_end_signal_on_green_red_and_fail(self) -> None:
+        result = self.run_tests("runner", "red")
+        self.assertRegex(result["result"], r"^RESULT all_green=false seqs=1 seconds=\d+$")
+        self.assertEqual((self.last()["all_green"], self.last()["seqs"], self.last()["error"]), (False, [1], None))
+        (self.repo / "out.txt").write_text(GREEN, encoding="utf-8")
+        result = self.run_tests("affected", "green")
+        self.assertRegex(result["result"], r"^RESULT all_green=true seqs=2 seconds=\d+$")
+        self.assertEqual((self.last()["all_green"], self.last()["seqs"]), (True, [2]))
+        self.assertTrue(self.last()["finished"])
+        done = run_raw(RUN, "--dir", str(self.dir), "--repo", str(self.repo), "--run", "runner", "--label", "red")  # 沒給 --phase
+        self.assertEqual(done.returncode, 2)
+        self.assertRegex(done.stdout.splitlines()[-1], r"^RESULT all_green=error seqs= seconds=\d+$")
+        self.assertEqual((self.last()["all_green"], self.last()["seqs"]), (None, []))
+        self.assertIn("--phase", self.last()["error"])
+        done = run_raw(RUN, "--repo", str(self.repo))  # 參數錯,--dir 還沒解析出來:只印 RESULT 行
+        self.assertEqual(done.returncode, 2)
+        self.assertEqual(done.stdout.splitlines()[-1].split(" seconds=")[0], "RESULT all_green=error seqs=")
+
+    def test_untouched_red_file_when_never_changed(self) -> None:
+        self.set_base()
+        code, result = self.check(self.go_green(), "--refactor-commit", self.empty_refactor())
+        self.assertEqual(result["untouched_red_files"], ["steps/其他.py"])
+        self.assertEqual((result["untouched_changed_earlier"], result["untouched_control_only"]), ([], []))
+
+    def test_untouched_changed_earlier_on_branch(self) -> None:
+        self.set_base()
+        (self.repo / "steps").mkdir()
+        (self.repo / "steps" / "其他.py").write_text("# 前一個 phase 寫的\n", encoding="utf-8")
+        self.commit("feat: 前一個 phase")
+        code, result = self.check(self.go_green(), "--refactor-commit", self.empty_refactor())
+        self.assertEqual(result["untouched_changed_earlier"], ["steps/其他.py"])
+        self.assertEqual((result["untouched_red_files"], result["untouched_control_only"]), ([], []))
+
+    def test_untouched_control_only_for_empty_commit(self) -> None:
+        self.set_base()
+        self.write_scope(mutate=[], compatible=[SOURCE])
+        self.run_tests("runner", "red")
+        self.git("commit", "-q", "--allow-empty", "-m", "test: 只放證據")
+        code, result = self.check(self.git("rev-parse", "HEAD"))
+        self.assertEqual(result["untouched_control_only"], ["steps/步驟.py"])
+        self.assertEqual((result["untouched_red_files"], result["untouched_changed_earlier"]), ([], []))
+
+    def empty_refactor(self) -> str:
+        """讓 🔴 多點名一個這個 phase 沒改到的檔 steps/其他.py;回傳一個空的 🔵 commit(不影響分類)。"""
+        scope = json.loads(self.scope.read_text(encoding="utf-8"))
+        scope["phases"][0]["tasks"][0]["files"].append("steps/其他.py")
+        self.scope.write_text(json.dumps(scope, ensure_ascii=False), encoding="utf-8")
+        self.git("commit", "-q", "--allow-empty", "-m", "refactor: 沒有")
+        return self.git("rev-parse", "HEAD")
 
     def test_compatible_source_needs_no_mutation(self) -> None:
         self.write_scope(mutate=[], compatible=[SOURCE])

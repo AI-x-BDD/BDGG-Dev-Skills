@@ -7,7 +7,10 @@ summary.by_file 和範例〈影響〉表的一列相同;possible_files 一個檔
 涵蓋:範例原樣 → 過;拿掉一列(對照組)→ 不過;沒給 --impact → 未檢查;🟢 沒寫被波及的檔、多出 by_file 以外的列 → 不過;
 不受影響沒理由 → 不過、有理由 → 過;意思會變沒寫 Rule 或 Q 在 plan.md 找不到 → 不過、都有 → 過;
 摘要行缺少或檔數和 possible_files 不同 → 不過;by_file 是空的時寫「沒有」→ 過,有列卻寫「沒有」→ 不過;沒有 by_file 的舊輸出 → exit 2;
-清單內的檔沒登記的 Rule 也要一列、去處是它自己的 phase;追不到的元素每項一行判讀;孤兒句型與 dsl.md 已刪掉的定義要有 🗑 寫出來。
+清單內的檔沒登記的 Rule 也要一列、去處是它自己的 phase;追不到的元素每項一行判讀;孤兒句型與 dsl.md 已刪掉的定義要有 🗑 寫出來;
+跟著改實作沒寫理由 → 不過;被波及檔扣掉 @人工 之後沒有 Scenario → 要跟著改實作的改寫人工驗證、去處是完成報告,寫成跟著改實作排進 Phase N → 不過(不受影響照常寫),
+還有 Scenario 的檔寫人工驗證 → 不過。
+範例的〈影響〉表若還是不帶理由的 `跟著改實作`,setUp 先換成帶理由的寫法(ROW_ENTER),讓這裡測的仍是範例原本的意圖。
 用法:uv run --with pyyaml --with 'pydbml>=1.1,<2' --with 'gherkin-official>=43.0.0,<44' python -m unittest ci.test_check_tasks_impact
 """
 
@@ -30,7 +33,11 @@ CHANGES = ("| Truth 檔 | 元素 | 動作 | 登記者 | 依據 |\n|---|---|---|-
            "| `features/backend/訊息內容限制.feature` | (整個檔) | ADD | dsl-refine | FR-002 |\n"
            "| `features/backend/dsl.md` | 列舉值「原因」 | MODIFY | dsl-refine | FR-002 |\n")
 FEATURE = "# language: zh-TW\n功能: 訊息內容限制\n\n  @002-US1-BE-04\n  場景: 空白訊息\n    當 \"房主\" 傳訊息 \"\"\n"
-ROW_ENTER = "| `features/backend/進入房間.feature` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作 | — | Phase 3 |\n"
+ROW_BARE = "| `features/backend/進入房間.feature` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作 | — | Phase 3 |\n"
+FOLLOW = "跟著改實作:房號格式那條 Rule 斷言拒絕原因是 \"房號格式不對\",改掉的就是這個原因"
+ROW_ENTER = ROW_BARE.replace("| 跟著改實作 |", f"| {FOLLOW} |")
+CELLS_FOLLOW = f"| {FOLLOW} | — | Phase 3 |"
+MANUAL_FEATURE = "# language: zh-TW\n功能: 對手離開\n\n  @001-US2-AJ-02 @人工\n  場景: 對手關掉分頁\n    當 \"挑戰者\" 關掉分頁\n"
 SUMMARY = "可能波及:1 個檔(`features/backend/開始對局.feature`),不逐列判讀"
 GREEN = "讓這個檔全綠,直到 phase 的 Runner 與被波及的 `specs/truth/features/backend/進入房間.feature` 全綠"
 SOURCE = {"truth_file": "features/backend/dsl.md", "element": "列舉值「原因」"}
@@ -63,7 +70,7 @@ class ImpactCheckTest(unittest.TestCase):
         truth.mkdir(parents=True)
         (truth / "訊息內容限制.feature").write_text(FEATURE, encoding="utf-8")
         self.tasks = self.plan / "tasks.md"
-        self.example = EXAMPLE.read_text(encoding="utf-8")
+        self.example = EXAMPLE.read_text(encoding="utf-8").replace(ROW_BARE, ROW_ENTER)
         self.impact = self.repo / "impact.json"
 
     def tearDown(self) -> None:
@@ -110,9 +117,9 @@ class ImpactCheckTest(unittest.TestCase):
         self.assertEqual(self.impact_check(self.example.replace(ROW_ENTER, ROW_ENTER + extra), EXAMPLE_ROWS)["result"], "不過")
 
     def test_unaffected_needs_reason(self) -> None:
-        row = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", "| 不受影響 | — | — |")
+        row = ROW_ENTER.replace(CELLS_FOLLOW, "| 不受影響 | — | — |")
         self.assertEqual(self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)["result"], "不過")
-        row = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", "| 不受影響:只斷言 `code`,這次只新增錯誤碼 | — | — |")
+        row = ROW_ENTER.replace(CELLS_FOLLOW, "| 不受影響:只斷言 `code`,這次只新增錯誤碼 | — | — |")
         check = self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)
         self.assertEqual(check["result"], "過", check["evidence"])
 
@@ -120,13 +127,13 @@ class ImpactCheckTest(unittest.TestCase):
         """跟著改實作(相容擴充)要寫理由;有理由時和跟著改實作一樣過,括號裡寫別的不過。"""
         for category, expected in (("跟著改實作(相容擴充)", "不過"), ("跟著改實作(大概)", "不過"),
                                    ("跟著改實作(相容擴充):這個檔只斷言 `code`,新增的原因它沒有用到", "過")):
-            row = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", f"| {category} | — | Phase 3 |")
+            row = ROW_ENTER.replace(CELLS_FOLLOW, f"| {category} | — | Phase 3 |")
             check = self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)
             self.assertEqual(check["result"], expected, f"{category}:{check['evidence']}")
 
     def test_meaning_change_needs_rule_and_question(self) -> None:
-        no_rule = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", "| 意思會變 | — | Q2 |")
-        changed = ROW_ENTER.replace("| 跟著改實作 | — | Phase 3 |", "| 意思會變 | Rule「房號不是 4 位數字時必須被拒絕」 | Q2 |")
+        no_rule = ROW_ENTER.replace(CELLS_FOLLOW, "| 意思會變 | — | Q2 |")
+        changed = ROW_ENTER.replace(CELLS_FOLLOW, "| 意思會變 | Rule「房號不是 4 位數字時必須被拒絕」 | Q2 |")
         (self.plan / "plan.md").write_text(PLAN + "| Q2 | tasks | `進入房間.feature` 意思會變,退回 specify 補 CH | Phase 3 | 待決 |\n", encoding="utf-8")
         self.assertEqual(self.impact_check(self.example.replace(ROW_ENTER, no_rule), EXAMPLE_ROWS)["result"], "不過")
         check = self.impact_check(self.example.replace(ROW_ENTER, changed), EXAMPLE_ROWS)
@@ -154,7 +161,7 @@ class ImpactCheckTest(unittest.TestCase):
     def test_listed_file_goes_to_its_own_phase(self) -> None:
         own = "features/backend/訊息內容限制.feature"
         rows = EXAMPLE_ROWS + [by_file(own, ["訊息必須有內容"])]
-        row = f"| `{own}` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作 | — | Phase 3 |\n"
+        row = f"| `{own}` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作:空白訊息的拒絕原因就是改掉的列舉值 | — | Phase 3 |\n"
         check = self.impact_check(self.example.replace(ROW_ENTER, ROW_ENTER + row), rows)
         self.assertEqual(check["result"], "過", check["evidence"])
         check = self.impact_check(self.example.replace(ROW_ENTER, ROW_ENTER + row.replace("Phase 3", "Phase 2")), rows)
@@ -186,6 +193,38 @@ class ImpactCheckTest(unittest.TestCase):
                 "以及 `backend/features/steps/共用/被拒絕.py` 裡列舉值「原因/挑戰者還沒加入」的對照\n")
         check = self.run_extra(self.example.replace(mark, task + mark), EXAMPLE_ROWS, orphans=[orphan], removed=[gone])
         self.assertEqual(check["result"], "過", check["evidence"])
+
+    def test_follow_needs_reason(self) -> None:
+        """跟著改實作沒有理由(含只寫冒號)→ 不過;對照組:有理由 → 過。"""
+        for category, expected in (("跟著改實作", "不過"), ("跟著改實作:", "不過"), (FOLLOW, "過")):
+            row = ROW_ENTER.replace(CELLS_FOLLOW, f"| {category} | — | Phase 3 |")
+            check = self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)
+            self.assertEqual(check["result"], expected, f"{category}:{check['evidence']}")
+        self.assertIn("跟著改實作:<理由>", self.impact_check(self.example.replace(ROW_ENTER, ROW_BARE), EXAMPLE_ROWS)["evidence"])
+
+    def test_manual_only_file_goes_to_report(self) -> None:
+        """被波及檔扣掉 @人工 之後沒有 Scenario:人工驗證 + 完成報告 → 過;寫成跟著改實作排進 Phase N、人工驗證卻去處不是完成報告 → 不過;讀過確認不受影響的照常寫 → 過。"""
+        manual = "features/frontend/對手離開.feature"
+        folder = self.repo / "specs" / "truth" / "features" / "frontend"
+        folder.mkdir(parents=True)
+        (folder / "對手離開.feature").write_text(MANUAL_FEATURE, encoding="utf-8")
+        rows = EXAMPLE_ROWS + [by_file(manual, ["對手離開時必須看到對手已離開"])]
+        base = f"| `{manual}` | `features/backend/dsl.md` § 列舉值「原因」 | {{}} | — | {{}} |\n"
+        for category, target, expected in (("人工驗證", "完成報告", "過"), (FOLLOW, "Phase 3", "不過"), ("人工驗證", "Phase 3", "不過"),
+                                           ("不受影響:只斷言對手已離開", "—", "過")):
+            tasks = self.example.replace(ROW_ENTER, ROW_ENTER + base.format(category, target))
+            check = self.impact_check(tasks, rows)
+            self.assertEqual(check["result"], expected, f"{category} / {target}:{check['evidence']}")
+        self.assertIn("人工驗證", self.impact_check(self.example.replace(ROW_ENTER, ROW_ENTER + base.format(FOLLOW, "Phase 3")), rows)["evidence"])
+
+    def test_manual_check_needs_manual_only_file(self) -> None:
+        """扣掉 @人工 之後還有 Scenario 的檔寫人工驗證 → 不過。"""
+        row = ROW_ENTER.replace(CELLS_FOLLOW, "| 人工驗證 | — | 完成報告 |")
+        folder = self.repo / "specs" / "truth" / "features" / "backend"
+        (folder / "進入房間.feature").write_text(FEATURE.replace("訊息內容限制", "進入房間"), encoding="utf-8")
+        check = self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("還有 1 個 Scenario", check["evidence"])
 
     def test_old_report_exits_2(self) -> None:
         code, _ = self.run_check(self.example, report={"mode": "from-changes", "elements": [], "summary": {"hits": 0}})

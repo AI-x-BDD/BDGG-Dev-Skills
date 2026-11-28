@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = []
+# dependencies = ["gherkin-official>=43.0.0,<44"]
 # ///
 """列出一份 tasks.md 在指定範圍內要做的 phase、車道、時段、此刻應綠範圍與還沒決定的待決問題。
 
@@ -21,14 +21,23 @@ phase 欄位:Feature File phase 底下的 `- **Endpoint**:`、`- **Story**:`、`
 此刻應綠範圍 green_scope:〈端點〉表這個 Endpoint 的回歸指令(標題含「回歸」的那一欄,沒有時取第四欄),加上同一個 Endpoint 編號較小、
           任務都勾的 phase(同一段裡排在它前面的 phase 當成已經做完)的 Feature File 與這個 phase 的 Feature File;commands 是依序執行、完整可貼上的指令;
           command_files 和 commands 一一對應,是那一條指令跑的 phase Feature File(回歸那一條是 null),check_evidence.py 用它算預期的通過數。
+          回歸延到段尾:subagent 車道切出的一段裡,不是最後一個的 phase,commands 與 command_files 不含回歸那一條,
+          regression_deferred 是 true、regression_deferred_to 是這一段最後一個 phase 的編號(回歸在那個 phase 跑);
+          段裡最後一個 phase 與主 agent 做的 phase(不在任何段裡)照舊含回歸,regression_deferred 是 false、regression_deferred_to 是 null。
           Feature File 在 specs/truth/features/<端點>/ 時,回歸指令只跑資料夾裡「tasks.md 沒有排 phase 的檔」(regression_files):
           指令裡寫了那個資料夾就換成這些檔,沒寫(靠 runner 設定檔找檔)就照第三欄寫資料夾的寫法把這些檔接在指令最後;
           這次要新增或修改的檔在它的 phase 做完之前本來就是紅的,不算進回歸
 被波及檔 affected:tasks.md `## 影響` 表(一列是一個被波及的 Feature File × 一列來源變更)裡去處是這個 phase(`Phase N`)、
           類別是「跟著改實作」的 Feature File,每個檔一筆 {feature_file, sources, mutate, compatible, command},sources 是「來自哪一列變更」欄的原文,
-          mutate 是其中要做突變的來源,compatible 是類別寫「跟著改實作(相容擴充):<理由>」、不做突變的來源;command 照 green_scope 的寫法,把〈端點〉表那個檔所在資料夾的「資料夾 Runner」裡的資料夾
+          mutate 是其中要做突變的來源(類別寫「跟著改實作:<理由>」,舊 tasks.md 沒寫理由的「跟著改實作」也算),
+          compatible 是類別寫「跟著改實作(相容擴充):<理由>」、不做突變的來源;command 照 green_scope 的寫法,把〈端點〉表那個檔所在資料夾的「資料夾 Runner」裡的資料夾
           換成這個檔(同一個 Endpoint 的 Runner 不寫 .feature 時也不寫);🟢 要這個 phase 的 Runner 與每個 command 都全綠才算做完。
           找不到資料夾 Runner 時 command 是 null,stderr 提醒
+只能人工驗證的被波及檔 manual_only_affected:每筆 {feature_file, sources};這種檔扣掉 @人工 沒有 Scenario 可跑,不放進 affected:
+          類別是「人工驗證」的列(去處是 `Phase N` 時列在那個 phase,去處寫「完成報告」的不屬於任何 phase,只列在最上層);
+          以及(舊 tasks.md)類別是「跟著改實作」、去處是這個 phase,但以官方 Gherkin parser 編譯後 pickle 數扣掉帶 @人工 的是 0 的檔
+          (檔依序在 <--repo>/specs/truth、--repo、Plan 資料夾找,找不到時照舊留在 affected)。
+          最上層的 manual_only_affected 是整份〈影響〉表這兩種檔的聯集,給完成報告列為待人工驗證
 Feature File 的位置:phase 標題的路徑依序當成相對於 --repo、<--repo>/specs/truth、Plan 資料夾(--plan)來找,先找到的算;
           整個檔被刪掉的 phase(只有 🗑 移除任務、沒有 Runner)找不到檔是正常的,它的端點資料夾照標題的路徑推出來
 任務步驟 step:🔴 red、🟢 green、🔵 refactor、🔵 NFR 重構 nfr-refactor、📏 measure、🗑 移除 remove,不標步驟的是 null
@@ -45,6 +54,9 @@ import re
 import sys
 from pathlib import Path
 
+from gherkin.parser import Parser
+from gherkin.pickles.compiler import Compiler
+
 PHASE = re.compile(r"^## Phase (\d+):\s*(.+?)\s*$")
 FIELD = re.compile(r"^- \*\*(Endpoint|依賴|Story|Runner)\*\*\s*[::]\s*(.*)$")
 TASK = re.compile(r"^- \[([ xX])\] T(\d{3}[a-z]?)\b\s*(?:\[P\]\s*)?(?:\[(?:US\d+|G)\]\s*)?(.*)$")
@@ -56,6 +68,8 @@ ENDPOINT_HEADING = re.compile(r"^## 端點\s*$")
 IMPACT_HEADING = re.compile(r"^## 影響\s*$")
 IMPACT_FEATURE = re.compile(r"^`(features/[^`]+\.feature)`$")
 IMPACT_PHASE = re.compile(r"^Phase\s*(\d+)$")
+MANUAL_CATEGORY = "人工驗證"
+MANUAL = "@人工"
 COMPATIBLE = re.compile(r"^跟著改實作\s*[((]\s*相容擴充\s*[))]")
 ENDPOINT_ID = re.compile(r"^(E\d+)\b")
 STORY_ID = re.compile(r"US\d+")
@@ -148,7 +162,7 @@ def endpoint_key(text: str | None) -> str | None:
 
 
 def parse_endpoints(text: str) -> dict[str, dict]:
-    """讀 `## 端點` 表:第一欄是 Endpoint,第三欄是只跑這次的檔的指令,標題含「回歸」的那一欄(沒有時取第四欄)是回歸(寫「無」開頭或沒有反引號指令的當成沒有)。"""
+    """讀 `## 端點` 表(到下一個 `#` 開頭的標題為止,`### 依賴矩陣` 不算進來;只收第一欄是 `E<數字>…` 或以「跨端點」開頭的列):第一欄是 Endpoint,第三欄是只跑這次的檔的指令,標題含「回歸」的那一欄(沒有時取第四欄)是回歸(寫「無」開頭或沒有反引號指令的當成沒有)。"""
     table: dict[str, dict] = {}
     inside = False
     regression_at = 3
@@ -156,7 +170,7 @@ def parse_endpoints(text: str) -> dict[str, dict]:
         if ENDPOINT_HEADING.match(line):
             inside = True
             continue
-        if inside and line.startswith("## "):
+        if inside and line.startswith("#"):  # 下一個標題(含 `### 依賴矩陣`)就是表的結尾
             break
         if not inside or not line.startswith("|"):
             continue
@@ -175,9 +189,12 @@ def parse_endpoints(text: str) -> dict[str, dict]:
     return table
 
 
-def parse_impact(text: str) -> dict[int, list[dict]]:
-    """讀 `## 影響` 表:類別是「跟著改實作」、去處是 `Phase N` 的列,依 phase 編號整理成 [{feature_file, sources, mutate, compatible}](同一個檔合併成一筆)。"""
+def parse_impact(text: str) -> tuple[dict[int, list[dict]], dict[int | None, list[dict]]]:
+    """讀 `## 影響` 表:類別是「跟著改實作」(含「跟著改實作:<理由>」與相容擴充)、去處是 `Phase N` 的列,依 phase 編號整理成
+    [{feature_file, sources, mutate, compatible}](同一個檔合併成一筆);類別是「人工驗證」的列另外依去處的 phase 編號
+    (去處不是 `Phase N` 時是 None)整理成 [{feature_file, sources}]。"""
     result: dict[int, list[dict]] = {}
+    manual: dict[int | None, list[dict]] = {}
     inside = False
     for line in text.splitlines():
         if IMPACT_HEADING.match(line):
@@ -188,10 +205,19 @@ def parse_impact(text: str) -> dict[int, list[dict]]:
         if not inside or not line.startswith("|"):
             continue
         cells = [c.strip() for c in CELL_SPLIT.split(line.strip().strip("|"))]
-        if len(cells) != 5 or not cells[2].startswith("跟著改實作"):
+        if len(cells) != 5:
             continue
         hit, phase = IMPACT_FEATURE.match(cells[0]), IMPACT_PHASE.match(cells[4])
-        if not hit or not phase:
+        if hit and cells[2].startswith(MANUAL_CATEGORY):
+            entries = manual.setdefault(int(phase.group(1)) if phase else None, [])
+            entry = next((e for e in entries if e["feature_file"] == hit.group(1)), None)
+            if entry is None:
+                entry = {"feature_file": hit.group(1), "sources": []}
+                entries.append(entry)
+            if cells[1] not in entry["sources"]:
+                entry["sources"].append(cells[1])
+            continue
+        if not cells[2].startswith("跟著改實作") or not hit or not phase:
             continue
         entries = result.setdefault(int(phase.group(1)), [])
         entry = next((e for e in entries if e["feature_file"] == hit.group(1)), None)
@@ -201,7 +227,39 @@ def parse_impact(text: str) -> dict[int, list[dict]]:
         if cells[1] not in entry["sources"]:
             entry["sources"].append(cells[1])
             entry["compatible" if COMPATIBLE.match(cells[2]) else "mutate"].append(cells[1])
-    return result
+    return result, manual
+
+
+def runnable_pickles(feature_file: str, bases: list[Path]) -> int | None:
+    """這個 Feature File 扣掉帶 @人工 的 pickle 數(官方 Gherkin parser,Scenario Outline 每個 Examples 列一個);找不到檔時回傳 None。"""
+    path = next((base / feature_file for base in bases if (base / feature_file).is_file()), None)
+    if path is None:
+        return None
+    try:
+        document = Parser().parse(path.read_text(encoding="utf-8"))
+    except Exception as error:  # gherkin 的語法錯誤有好幾種類別,一律回報檔名與原因
+        fail(f"{path} 不是合法的 Gherkin:{error}。先修好 Feature File 再執行。")
+    pickles = Compiler().compile({**document, "uri": feature_file})
+    return sum(1 for pk in pickles if MANUAL not in {t["name"] for t in pk["tags"]})
+
+
+def split_manual_only(impact: dict[int, list[dict]], manual: dict[int | None, list[dict]], bases: list[Path]) -> None:
+    """舊 tasks.md 把扣掉 @人工 是 0 個 pickle 的檔排進 phase 時,從 affected 移到那個 phase 的 manual_only_affected(就地修改)。"""
+    for number, entries in impact.items():
+        keep = []
+        for entry in entries:
+            if runnable_pickles(entry["feature_file"], bases) == 0:
+                target = manual.setdefault(number, [])
+                existing = next((e for e in target if e["feature_file"] == entry["feature_file"]), None)
+                if existing is None:
+                    target.append({"feature_file": entry["feature_file"], "sources": list(entry["sources"])})
+                else:
+                    existing["sources"] += [s for s in entry["sources"] if s not in existing["sources"]]
+                print(f"提醒: Phase {number} 的被波及檔 `{entry['feature_file']}` 扣掉 @人工 沒有 Scenario 可跑,列在 manual_only_affected,不放進 affected。",
+                      file=sys.stderr)
+            else:
+                keep.append(entry)
+        entries[:] = keep
 
 
 def affected_files(index: int, phases: list[dict], endpoints: dict[str, dict], impact: dict[int, list[dict]], where: dict) -> list[dict]:
@@ -608,12 +666,18 @@ def rewrite(command: str | None, rules: list[tuple[str, str]]) -> str | None:
 
 
 def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], endpoints: dict[str, dict], chosen: set[int], where: dict,
-               impact: dict[int, list[dict]], segments: list[list[int]], rules: list[tuple[str, str]]) -> dict:
+               impact: dict[int, list[dict]], manual: dict[int | None, list[dict]], segments: list[list[int]], rules: list[tuple[str, str]]) -> dict:
     p = phases[i]
     segment = next((n for n, members in enumerate(segments) if i in members), None)
     assume = {phases[j]["number"] for j in segments[segment] if phases[j]["number"] < p["number"]} if segment is not None else set()
     scope = green_scope(i, phases, endpoints, where, assume)
     if scope:
+        last = segments[segment][-1] if segment is not None else i
+        scope["regression_deferred"] = last != i
+        scope["regression_deferred_to"] = phases[last]["number"] if last != i else None
+        if scope["regression_deferred"]:  # 段裡不是最後一個的 phase,回歸那一條(command_files 是 null)延到段尾才跑
+            kept = [(c, f) for c, f in zip(scope["commands"], scope["command_files"]) if f is not None]
+            scope["commands"], scope["command_files"] = [c for c, _ in kept], [f for _, f in kept]
         scope["commands"] = [rewrite(c, rules) for c in scope["commands"]]
         scope["regression"] = rewrite(scope["regression"], rules)
     affected = affected_files(i, phases, endpoints, impact, where) if p["kind"] == "feature" else []
@@ -637,6 +701,7 @@ def phase_view(i: int, phases: list[dict], prereq: dict[int, dict[int, str]], en
         "done": p["done"],
         "green_scope": scope,
         "affected": affected,
+        "manual_only_affected": manual.get(p["number"], []) if p["kind"] == "feature" else [],
         "questions": [f"Q{q}" for q in sorted(p["questions"])],
         "tasks": [{k: t[k] for k in ("id", "step", "checked", "paused", "files", "scopes", "questions")} for t in p["tasks"]],
     }
@@ -671,7 +736,7 @@ def main() -> int:
     if not phases:
         fail(f"{args.tasks} 裡沒有任何 `## Phase N:` 標題。--tasks 要給 tasks skill 產出的 tasks.md。")
     endpoints = parse_endpoints(text)
-    impact = parse_impact(text)
+    impact, manual = parse_impact(text)
     plan_md = args.plan / "plan.md" if args.plan.is_dir() else args.plan
     questions = parse_questions(read_text(plan_md, "--plan 要給 Plan 資料夾(裡面有 plan.md)或 plan.md 的路徑。"))
     if not questions:
@@ -690,6 +755,16 @@ def main() -> int:
     if lost:
         print(f"提醒: {'、'.join(lost)} 在 {args.repo}、{truth}、{plan_md.parent} 底下都找不到;--repo 要給專案根目錄。"
               "找不到檔的 phase,回歸指令照〈端點〉表原文,不會排除這次還沒做完的檔。", file=sys.stderr)
+
+    split_manual_only(impact, manual, [truth, args.repo, plan_md.parent])
+    manual_all: list[dict] = []
+    for entries in manual.values():
+        for entry in entries:
+            existing = next((e for e in manual_all if e["feature_file"] == entry["feature_file"]), None)
+            if existing is None:
+                manual_all.append({"feature_file": entry["feature_file"], "sources": list(entry["sources"])})
+            else:
+                existing["sources"] += [s for s in entry["sources"] if s not in existing["sources"]]
 
     prereq = direct_prerequisites(phases)
     check_cycles(phases, prereq)
@@ -768,7 +843,7 @@ def main() -> int:
         "scope": args.scope or "全部",
         "endpoints": list(endpoints.values()),
         "lanes": lanes,
-        "phases": [phase_view(i, phases, prereq, endpoints, chosen_set, where, impact, segments, rules) for i in involved],
+        "phases": [phase_view(i, phases, prereq, endpoints, chosen_set, where, impact, manual, segments, rules) for i in involved],
         "segments": [{"lane": phases[members[0]]["lane"], "phases": [phases[i]["number"] for i in members],
                       "waits_for": (waits := sorted(phases[j]["number"] for j in prereq[members[0]] if j not in finished)),
                       "ready": not waits} for members in segments],
@@ -780,6 +855,7 @@ def main() -> int:
         "extended_phases": extended_phases,
         "pending_before": pending_before,
         "shared_files": shared_files,
+        "manual_only_affected": manual_all,
         "open_questions": open_questions,
         "summary": {
             "tasks": len(scope_ids),

@@ -23,6 +23,10 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
                   🔵 NFR 重構只在 NFR 重構 phase,📏 量測只在全域測試區,不標步驟的只在 Setup
   🧪 引用         只有 📏 任務有 🧪,寫成 `spec.md` § SC-編號 / NFR-編號,而且找得到;其他任務不寫 🧪
   紅綠寫出檔案    🔴 以反引號寫出 Step Definition 檔(路徑含 step),🟢 以反引號寫出實作檔,🗑 以反引號寫出要刪的檔
+  點名            🔴、🟢 描述裡反引號包起來的路徑(和 implement 的 plan_scope.py 同一套規則:長得像路徑,含 / 或有副檔名)是這個 phase 要改的檔;
+                  出現在引用的字句裡就不過:「沿用」後面緊接的路徑、路徑後面緊接寫「沿用」或「已由 T<編號> 寫好」的括號、「… 已由 T<編號> 寫好」、
+                  「會被 … 做到」與緊接在「做到」後面的括號。只引用、不改的檔寫「沿用 T<編號>」、任務編號或不加反引號的檔名;
+                  兩個 phase 都真的要改同一個檔時,兩個 phase 都照常加反引號
   Feature File 與 phase
                   清單裡有列的每個 Feature File(寫成清單「Truth 檔」欄的 `features/<端點>/<檔名>.feature`)與
                   Plan 的 `features/acceptance/<檔名>.feature` 恰好一個 phase;清單沒有登記的 Truth Feature File 不排 phase;
@@ -61,9 +65,13 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
   影響            要給 --impact(find_truth_impact.py --from-changes 輸出的 JSON);沒給時這一項是「未檢查」,不算過也不算不過。
                   summary.by_file 每一列(kind 為定義改變的 Feature File × 造成它的那一列變更;清單外的檔,加上清單內的檔裡沒登記的 Rule)
                   在 `## 影響` 表恰好有一列(被波及的 Feature File、來自哪一列變更對得上);表上沒有多出 by_file 以外的列,by_file 是空的時只寫一列「沒有」;
-                  類別「跟著改實作」的去處是 Phase N,那個 phase 的 🟢 任務文字寫出這個 Feature File 的路徑;被波及的檔自己有 🟢 的 phase 時,
+                  類別「跟著改實作:<理由>」要寫出理由(這個檔哪個 Example 斷言到被改掉的部分;沒有理由的 `跟著改實作` 不過),
+                  去處是 Phase N,那個 phase 的 🟢 任務文字寫出這個 Feature File 的路徑;被波及的檔自己有 🟢 的 phase 時,
                   去處必須是它自己的 phase(那個 phase 的 Runner 本來就跑整個檔,🟢 不必再寫路徑);
                   類別寫「跟著改實作(相容擴充):<理由>」時要有理由(implement 對這一列的來源變更不做突變),其餘和跟著改實作相同;
+                  被波及的檔扣掉 @人工 之後沒有 Scenario(Runner 跑不到)時,要跟著改實作的寫成「人工驗證」、去處寫「完成報告」,寫成跟著改實作排進 Phase N 不過
+                  (不受影響、意思會變照常寫);
+                  扣掉 @人工 之後還有 Scenario 的檔不能寫人工驗證;
                   「意思會變」寫出那幾條 Rule,去處是 Q<n>,plan.md 待決問題表有這一題;「不受影響」寫出理由(`不受影響:<理由>`),去處寫 —;
                   可能波及不逐列核對,表下要有「可能波及:<N> 個檔…」這一行,N 等於 summary.possible_files 的個數;
                   再下面要有「追不到:<N> 項」這一行,N 等於 summary.unresolved_items 的個數,每一項接一行
@@ -137,6 +145,7 @@ C_SC = "每條 SC、NFR 都有 📏 量測,或寫在「不排量測的 SC、NFR�
 C_STEP = "任務列不寫標籤,每種步驟只在它所屬的 phase"
 C_FLASK = "只有 📏 有 🧪,引用的 SC、NFR 都在 spec.md 裡"
 C_GREEN_FILE = "🔴 寫出 Step Definition 檔,🟢 寫出實作檔,🗑 寫出要刪的檔"
+C_CITE = "🔴、🟢 只引用、不改的檔不加反引號"
 C_FEATURE_PHASE = "變更清單與 acceptance 的每個 Feature File 恰好一個 phase,phase 的先後對"
 C_TRIPLE = "有這次範圍 Scenario 的 Feature File phase 是一組以上連號的 🔴、🟢、🔵"
 C_REMOVE = "清單裡 DELETE 的 Rule 與整個檔都有 🗑 移除任務"
@@ -152,7 +161,7 @@ C_CHECKPOINT = "只有跨端點、NFR 重構與全域測試區寫 Checkpoint"
 C_CLIP_TAGS = "Feature File phase 的 📎 涵蓋這次的 tag 與清單依據的 CH、FR、NFR、SC"
 C_DSL = "dsl.md 的 MODIFY 與 DELETE 都寫在同一個端點某個 phase 的 📎"
 C_IMPACT = "〈影響〉表列出清單外每個被波及的檔,去處的 phase 或待決問題對得上"
-CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_SC, C_STEP, C_FLASK, C_GREEN_FILE, C_FEATURE_PHASE,
+CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_SC, C_STEP, C_FLASK, C_GREEN_FILE, C_CITE, C_FEATURE_PHASE,
           C_TRIPLE, C_REMOVE, C_SCOPE, C_FIELDS, C_ENDPOINT_TABLE, C_DEPEND, C_NFR, C_CHECKPOINT, C_CLIP_TAGS, C_DSL, C_IMPACT,
           C_SENTENCE, C_GUARD, C_RETIRE]
 CALLS = re.compile(r"^- \*\*呼叫關係\*\*\s*[::]\s*(.*)$")
@@ -169,6 +178,19 @@ IMPACT_UNRESOLVED_ITEM = re.compile(r"^- `([^`]+)`\s*§\s*(.+?)\s*[::]\s*(\S.*)$
 IMPACT_FROM = re.compile(r"^`([^`]+)`\s*§\s*(.+)$")
 IMPACT_PHASE = re.compile(r"^Phase\s*(\d+)$")
 IMPACT_QUESTION = re.compile(r"^Q-?(\d+)$")
+IMPACT_REPORT = "完成報告"
+MANUAL_CHECK = "人工驗證"
+# 點名:反引號裡長得像路徑的字串(和 implement/scripts/plan_scope.py 的 file_paths 同一套規則)
+PATH_LIKE = re.compile(r"^[\w.@{}*,\-]+(/[\w.@{}*,\-]+)*/?$")
+FILE_SUFFIX = re.compile(
+    r"\.(ts|tsx|js|jsx|mjs|cjs|json|jsonc|ya?ml|toml|md|html?|css|scss|conf|ini|env|sh|py|sql|dbml|lock|txt|svg|png|ico|xml|feature)$"
+)
+FILE_NAME = re.compile(r"(^|/)(Dockerfile[\w.-]*|Makefile|\.gitignore|\.dockerignore|\.env[\w.-]*|\.\w+rc(\.\w+)?)$")
+CITE_REUSE = re.compile(r"沿用")
+CITE_WRITTEN = re.compile(r"已由\s*T\d{3}[a-z]?(?:\s*[~~、與和]\s*T?\d{3}[a-z]?)*\s*寫好")
+CITE_DONE = re.compile(r"會被(.*?)做到")
+CITE_LIST = re.compile(r"\s*`[^`]+`(?:\s*[、與和]\s*`[^`]+`)*")
+CLAUSE_END = ",,;;。))"
 NOT_CHECKED = "未檢查"
 
 
@@ -604,6 +626,69 @@ def code_path(text: str, must_contain: str = "") -> str | None:
     return None
 
 
+def is_file_path(token: str) -> bool:
+    """和 plan_scope.py 的 file_paths 同一套規則:長得像路徑、不是 @ 開頭的套件名稱、不以 / 結尾,含 / 或有副檔名或是 Dockerfile 這類檔名。"""
+    token = token.strip()
+    if token.startswith("@") or not PATH_LIKE.match(token) or token.endswith("/"):
+        return False
+    return "/" in token or bool(FILE_SUFFIX.search(token) or FILE_NAME.search(token))
+
+
+def paren_end(text: str, start: int) -> int:
+    """text[start] 是 ( 或 (,回傳對應的右括號之後的位置;沒有配對時回傳字串結尾。"""
+    depth = 0
+    for index in range(start, len(text)):
+        if text[index] in "((":
+            depth += 1
+        elif text[index] in "))":
+            depth -= 1
+            if depth == 0:
+                return index + 1
+    return len(text)
+
+
+def cited_paths(text: str) -> list[tuple[str, str]]:
+    """🔴、🟢 描述裡出現在引用字句、卻加了反引號的路徑,回傳 [(路徑, 哪一種引用)]。引用字句有四種:
+    「沿用」後面緊接的反引號清單;路徑後面緊接的括號裡寫「沿用」或「已由 T<編號> 寫好」;「… 已由 T<編號> 寫好」前面同一個子句;
+    「會被 … 做到」之間,以及「做到」後面緊接的那一段括號。反引號路徑代表這個 phase 要改的檔,只引用的檔不加反引號。"""
+    spans: list[tuple[int, int, str]] = []
+
+    def clause_start(index: int) -> int:
+        return max(text.rfind(ch, 0, index) for ch in CLAUSE_END + "((") + 1
+
+    for match in CITE_REUSE.finditer(text):
+        # 「沿用」後面緊接的反引號清單(以空白、、、與、和 分隔)
+        end = match.end()
+        listed = CITE_LIST.match(text, end)
+        if listed:
+            spans.append((end, listed.end(), "沿用 …"))
+    for match in CITE_WRITTEN.finditer(text):
+        spans.append((clause_start(match.start()), match.start(), "… 已由 T<編號> 寫好"))
+    for match in CITE_DONE.finditer(text):
+        if any(ch in match.group(1) for ch in ";;。"):
+            continue
+        end = match.end()
+        if end < len(text) and text[end] in "((":
+            end = paren_end(text, end)
+        spans.append((match.start(), end, "會被 … 做到(…)"))
+    found: list[tuple[str, str]] = []
+    for match in BACKTICK.finditer(text):
+        token = match.group(1).strip()
+        if not is_file_path(token):
+            continue
+        kind = next((k for s, e, k in spans if s <= match.start() and match.end() <= e), None)
+        rest = match.end()
+        while rest < len(text) and text[rest] == " ":
+            rest += 1
+        if kind is None and rest < len(text) and text[rest] in "((":
+            inside = text[rest:paren_end(text, rest)]
+            if CITE_REUSE.search(inside) or CITE_WRITTEN.search(inside):
+                kind = "路徑後面的括號寫沿用或已由 T<編號> 寫好"
+        if kind and (token, kind) not in found:
+            found.append((token, kind))
+    return found
+
+
 def next_task_ids(previous: str | None) -> list[str]:
     """回傳緊接在 previous 之後可以出現的任務編號:下一個編號(不帶字尾或從 a 起拆),或同一個編號的下一個字尾。"""
     number = int(previous[1:4]) if previous else 0
@@ -930,6 +1015,12 @@ def main() -> int:
             bad(C_GREEN_FILE, info["line"], task_id, f"{task_id} 的描述沒有用反引號寫出要改的實作檔;寫成「在 `<實作檔路徑>` 讓這個檔全綠」")
         if info["step"] == "remove" and not code_path(info["text"]):
             bad(C_GREEN_FILE, info["line"], task_id, f"{task_id} 的描述沒有用反引號寫出要刪的 Step Definition 檔或實作檔;寫成「刪掉 `<檔案路徑>` 裡…」")
+        if info["step"] in ("red", "green"):
+            cited = cited_paths(info["text"])
+            if cited:
+                listed = "、".join(f"`{path}`({kind})" for path, kind in cited)
+                bad(C_CITE, info["line"], task_id, f"{task_id} 在引用的字句裡用反引號寫了 {listed};反引號路徑代表這個 phase 要改的檔,"
+                    "只引用、不改的檔寫成「沿用 T<編號>」、任務編號,或不加反引號的檔名")
 
     # Feature File 與 phase
     for data in feature_files.values():
@@ -1320,6 +1411,7 @@ def main() -> int:
         phase_by_number = {p["number"]: p for p in phases}
         questions = set(re.findall(r"^\|\s*Q(\d+)\s*\|", docs.get("plan.md", ""), re.MULTILINE))
         seen_keys: dict[tuple, int] = {}
+        runnable: dict[str, int] = {}  # 清單外的被波及檔:扣掉 @人工 之後的 Scenario 數
         none_rows = [(n, c) for n, c in impact_rows if c and c[0] == "沒有"]
         if impact_heading is None:
             bad(C_IMPACT, 0, "## 影響", f"沒有 `## 影響` 表;放在〈端點〉表之後、Phase 1 之前,find_truth_impact 的 by_file 有 {len(needed)} 列要判讀,每列一行,沒有就寫一列「沒有」")
@@ -1356,15 +1448,35 @@ def main() -> int:
                     "檔名與來自哪一列變更要照抄 by_file")
                 continue
             meaning = category.startswith("意思會變")
+            data = feature_files.get(key[0])
+            if data is None and key[0] not in runnable and (truth / key[0]).is_file():
+                runnable[key[0]] = (lambda d: d["pickles"] - d["manual"])(read_feature(truth / key[0], prefix, True))
+            auto = (data["pickles"] - data["manual"]) if data is not None else runnable.get(key[0])
+            manual_check = category == MANUAL_CHECK or re.match(rf"^{MANUAL_CHECK}\s*[::]", category)
+            if auto == 0 and category.startswith("跟著改實作"):
+                bad(C_IMPACT, number, feature[:60], f"這個檔扣掉 @人工 之後沒有任何 Scenario(Runner 跑不到它),排進 phase 也跑不出測試、做不了突變;類別要寫 `{MANUAL_CHECK}`、去處寫 `{IMPACT_REPORT}`,"
+                    f"由完成報告列出要人工驗證的案例;這一列寫「{category}」(讀過確認不受影響或意思會變的,照那兩類寫)")
+                continue
             if meaning and rules.strip() in ("", "—", "-", "–"):
                 bad(C_IMPACT, number, feature[:60], "類別是意思會變,「意思會變的 Rule」要寫出期望結果不再成立的 Rule「標題」")
             elif not meaning and rules.strip() not in ("—", "-", "–"):
                 bad(C_IMPACT, number, feature[:60], f"類別不是意思會變,「意思會變的 Rule」寫 —,這一列寫「{rules}」")
-            if category.startswith("跟著改實作"):
+            if manual_check:
+                if auto != 0:
+                    bad(C_IMPACT, number, feature[:60], f"類別是{MANUAL_CHECK},但這個檔扣掉 @人工 之後還有 {auto} 個 Scenario(Runner 跑得到);"
+                        "判讀它是跟著改實作、意思會變還是不受影響" if auto is not None else
+                        f"類別是{MANUAL_CHECK},但找不到 `{TRUTH}/{key[0]}`,算不出扣掉 @人工 之後的 Scenario 數")
+                if target != IMPACT_REPORT:
+                    bad(C_IMPACT, number, feature[:60], f"類別是{MANUAL_CHECK},去處要寫 `{IMPACT_REPORT}`(Runner 跑不到這個檔,不能排進 phase),這一列寫「{target}」")
+            elif category.startswith("跟著改實作"):
                 suffix = category[len("跟著改實作"):].strip()
                 compatible = re.match(r"^[((]\s*相容擴充\s*[))]\s*[::]?\s*(.*)$", suffix)
-                if suffix and not compatible:
-                    bad(C_IMPACT, number, feature[:60], f"類別「{category}」要寫成 `跟著改實作`,或 `跟著改實作(相容擴充):<理由>`")
+                plain = re.match(r"^[::]\s*(.*)$", suffix)
+                if not suffix or (plain and not plain.group(1).strip()):
+                    bad(C_IMPACT, number, feature[:60], "類別是跟著改實作,要寫成「跟著改實作:<理由>」,寫出這個檔哪個 Example 斷言到被改掉的部分"
+                        "(implement 會把這一列的來源變更改回舊行為,確認那個 Example 變紅)")
+                elif not plain and not compatible:
+                    bad(C_IMPACT, number, feature[:60], f"類別「{category}」要寫成 `跟著改實作:<理由>`,或 `跟著改實作(相容擴充):<理由>`")
                 elif compatible and not compatible.group(1).strip():
                     bad(C_IMPACT, number, feature[:60], "類別是跟著改實作(相容擴充),要寫成「跟著改實作(相容擴充):<理由>」,"
                         "寫出實作改回舊行為時這個檔既有 Example 的斷言結果為什麼都不變")
@@ -1391,7 +1503,7 @@ def main() -> int:
                 if target not in ("—", "-", "–"):
                     bad(C_IMPACT, number, feature[:60], f"類別是不受影響,去處寫 —,這一列寫「{target}」")
             else:
-                bad(C_IMPACT, number, feature[:60], f"類別「{category}」要是跟著改實作、跟著改實作(相容擴充):<理由>、意思會變,或 不受影響:<理由>")
+                bad(C_IMPACT, number, feature[:60], f"類別「{category}」要是 跟著改實作:<理由>、跟著改實作(相容擴充):<理由>、意思會變、不受影響:<理由>,或 {MANUAL_CHECK}")
         for key in sorted(set(needed) - set(seen_keys)):
             rules = "、".join(f"Rule「{r}」" for r in dict.fromkeys(needed[key])) or "沒有 Rule 標題"
             bad(C_IMPACT, 0, f"`{key[0]}`", f"find_truth_impact 的 by_file 有這一列(來自 `{key[1]}` § {key[2]},命中 {rules})在〈影響〉表沒有一列;判讀它是跟著改實作、意思會變還是不受影響,寫出去處")
@@ -1465,6 +1577,7 @@ def main() -> int:
         C_STEP: f"{len(order)} 個任務都沒有標籤,步驟都在所屬的 phase",
         C_FLASK: f"{sum(1 for t in tasks.values() if t['step'] == 'measure')} 個 📏 的 🧪 都指到 spec.md 的 SC、NFR,其他任務沒有 🧪",
         C_GREEN_FILE: "每個 🔴 都寫出 Step Definition 檔,每個 🟢 都寫出實作檔,每個 🗑 都寫出要刪的檔",
+        C_CITE: f"{sum(1 for t in tasks.values() if t['step'] in ('red', 'green'))} 個 🔴、🟢 的引用字句(沿用、已由 T<編號> 寫好、會被…做到)裡都沒有加反引號的路徑",
         C_FEATURE_PHASE: f"這次範圍的 {len(need_phase)} 個 Feature File 各有一個 phase,{len(manual_only)} 個這次範圍整個 @人工 不排;phase 編號與先後都對",
         C_TRIPLE: f"{sum(1 for path in feature_phases if feature_files.get(path, {}).get('auto'))} 個有這次範圍 Scenario 的 phase 都是連號的 🔴、🟢、🔵",
         C_REMOVE: f"清單在 Feature File 的 {sum(len(d['deletes']) for d in feature_files.values())} 列 DELETE 都有 🗑 移除任務",

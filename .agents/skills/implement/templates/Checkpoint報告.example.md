@@ -21,6 +21,10 @@
 | `cd backend && uv run behave` | exit 0,108 scenarios passed, 0 failed, 0 skipped |
 | `cd frontend && npx bddgen -c playwright.acceptance.config.ts --tags "not @人工" && npx playwright test -c playwright.acceptance.config.ts specs/plans/002-in-game-chat/features/acceptance` | exit 0,2 passed |
 
+## 點名沒改到的檔
+
+- 無
+
 ## 這次改到的 Truth
 
 - 變更清單:9 個檔、14 列,ADD 12、MODIFY 2、DELETE 0(`check_features.py` 的 `truth_changes`);實作沒有改 `specs/truth/`:是

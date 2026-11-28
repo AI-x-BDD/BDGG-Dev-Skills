@@ -8,6 +8,8 @@ fixture 是暫存目錄裡的最小 Plan / Truth(git repo):tasks.md 直接用 ta
   量測護欄  techstack.md 有這一節而且 📏 指到它 → 過;techstack.md 沒有這一節、📎 指到 plan.md、沒寫判定者 → 不過
   退役      已交付 Plan 的 acceptance 路徑還在 runner 設定裡:Setup 沒有任務 → 不過,有任務 → 過;那個 Plan 還沒交付、路徑只出現在 .md → 過
   人工檔    這次範圍整個 @人工 的檔:排 🔴🟢🔵 → 不過,只排 🗑 → 這一條不再被判
+  點名      🔴、🟢 只引用不改的檔不加反引號:範例原樣(兩個 phase 的 🟢 都寫 `src/room.ts`)→ 過;「沿用 `…`」、
+            路徑後面括號寫「已由 T<編號> 寫好,沿用」、「會被 `…` 做到」→ 不過;005 真實的 tasks.md(ci/fixtures/005/tasks.md)擋下 8 行
 另外兩項是這幾條檢查的上下游:
   find_truth_impact.py 的 summary.new_sentences:分支起點之後加進 dsl.md 的句型與用到它的 Feature File;既有的句型不列
   implement 的 plan_scope.py 與 tasks 的 estimate_tasks.py:從依賴矩陣讀出每個 phase 的依賴,「不依賴」的格不算
@@ -38,6 +40,8 @@ C_DEPEND = "依賴矩陣"
 C_SENTENCE = "新句型"
 C_GUARD = "📏 量測照 techstack.md"
 C_RETIRE = "已交付 Plan 的 acceptance"
+C_CITE = "🔴、🟢 只引用"
+FIXTURE_005 = ROOT / "ci" / "fixtures" / "005" / "tasks.md"
 ROW_CHAT = "| `features/frontend/對戰中聊天.feature` |"
 CELL = "不依賴:送出的訊息都在長度與內容限制內,走不到拒絕"
 SENTENCE = '"{玩家}" 傳訊息 "{內容}"'
@@ -229,6 +233,34 @@ class PlanningCheckTest(unittest.TestCase):
         lines[start:start + 3] = ["- [ ] T005 🗑 移除:刪掉 `backend/features/steps/聊天/傳送訊息.py` 裡句型「已傳空白訊息」的 Step Definition"]
         check = self.check("變更清單與 acceptance", "\n".join(lines) + "\n")
         self.assertNotIn("都帶 @人工", self.reasons(check))
+
+    # ---- 點名
+    def test_cite_example_passes(self) -> None:
+        greens = [line for line in self.example.splitlines() if "🟢" in line and line.startswith("- [ ] T") and "在 `src/room.ts`" in line]
+        self.assertGreaterEqual(len(greens), 2, "對照組要有兩個 phase 的 🟢 都改 `src/room.ts`")
+        check = self.check(C_CITE, self.example)
+        self.assertEqual(check["result"], "過", self.reasons(check))
+
+    def test_cite_reference_with_backticks_fails(self) -> None:
+        red = "- [ ] T005 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`"
+        self.assertIn(red, self.example)
+        for text, path in (
+                (red + "(Given「房間裡有」已由 T002 寫好,沿用)", "backend/features/steps/聊天/傳送訊息.py"),
+                (red + "、沿用 `backend/features/steps/聊天/收到訊息.py` 的 Then", "backend/features/steps/聊天/收到訊息.py"),
+                (red + ";US1-BE-04 會被既有的 `src/server.ts` 做到(`src/room.ts` 的長度檢查)", "src/room.ts")):
+            check = self.check(C_CITE, self.example.replace(red, text, 1))
+            self.assertEqual(check["result"], "不過", text)
+            self.assertIn(f"`{path}`", self.reasons(check))
+        check = self.check(C_CITE, self.example.replace(red, red + ",Given「房間裡有」沿用 T002", 1))
+        self.assertEqual(check["result"], "過", "沿用寫任務編號、不寫路徑")
+
+    def test_cite_005_tasks(self) -> None:
+        check = self.check(C_CITE, FIXTURE_005.read_text(encoding="utf-8"))
+        lines = FIXTURE_005.read_text(encoding="utf-8").splitlines()
+        blocked = [lines[v["line"] - 1].split(" ")[2] for v in check["violations"]]
+        self.assertEqual(blocked, ["T011", "T014", "T017", "T027", "T030", "T034", "T037", "T040"])
+        self.assertIn("`backend/features/steps/房間/再來一局.py`", check["violations"][0]["reason"])
+        self.assertIn("`src/room.ts`", check["violations"][1]["reason"])
 
 
 DSL_BASE = ("# dsl\n\n## When 句型\n\n| 句型 | Gherkin 參數 | Data Table | 預設參數 | 測試撰寫語意 | 用到它的案例 |\n|---|---|---|---|---|---|\n"
