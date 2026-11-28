@@ -9,7 +9,10 @@ summary.by_file 和範例〈影響〉表的一列相同;possible_files 一個檔
 摘要行缺少或檔數和 possible_files 不同 → 不過;by_file 是空的時寫「沒有」→ 過,有列卻寫「沒有」→ 不過;沒有 by_file 的舊輸出 → exit 2;
 清單內的檔沒登記的 Rule 也要一列、去處是它自己的 phase;追不到的元素每項一行判讀;孤兒句型與 dsl.md 已刪掉的定義要有 🗑 寫出來;
 跟著改實作沒寫理由 → 不過;被波及檔扣掉 @人工 之後沒有 Scenario → 要跟著改實作的改寫人工驗證、去處是完成報告,寫成跟著改實作排進 Phase N → 不過(不受影響照常寫),
-還有 Scenario 的檔寫人工驗證 → 不過。
+還有 Scenario 的檔寫人工驗證 → 不過;
+跟著改實作的理由要寫被波及檔裡 Example 的行號:指到 Example / Scenario Outline 關鍵字的行 → 過,指到 Then 步驟行、Rule 行或不存在的行 → 不過,
+沒寫行號 → 不過,相容擴充不要求行號。被波及的 `進入房間.feature` 用 ch5-1a2b 4e0176b 的真實檔(ci/fixtures/005/進入房間.feature),
+範例那一列寫的第 54 行是它的 Scenario Outline。
 範例的〈影響〉表若還是不帶理由的 `跟著改實作`,setUp 先換成帶理由的寫法(ROW_ENTER),讓這裡測的仍是範例原本的意圖。
 用法:uv run --with pyyaml --with 'pydbml>=1.1,<2' --with 'gherkin-official>=43.0.0,<44' python -m unittest ci.test_check_tasks_impact
 """
@@ -26,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # CHECK_TASKS 環境變數可以指到別的版本,拿改壞的腳本當對照組
 SCRIPT = Path(os.environ.get("CHECK_TASKS", ROOT / "shared" / "scripts" / "check_tasks.py"))
 EXAMPLE = ROOT / ".agents" / "skills" / "tasks" / "templates" / "tasks.example.md"
+ENTER_FEATURE = ROOT / "ci" / "fixtures" / "005" / "進入房間.feature"
 
 SPEC = "# 規格\n\n### 使用者故事 1\n\n- **FR-002** 訊息內容限制\n- **NFR-003** 純文字顯示\n- **CH-001** 範例\n"
 PLAN = "# Plan\n\n## 待決問題\n\n| 編號 | 提出的步驟 | 問題 | 擋住 | 決定 |\n|---|---|---|---|---|\n| Q1 | system-analysis | 範例 | — | 已決 |\n"
@@ -34,7 +38,7 @@ CHANGES = ("| Truth 檔 | 元素 | 動作 | 登記者 | 依據 |\n|---|---|---|-
            "| `features/backend/dsl.md` | 列舉值「原因」 | MODIFY | dsl-refine | FR-002 |\n")
 FEATURE = "# language: zh-TW\n功能: 訊息內容限制\n\n  @002-US1-BE-04\n  場景: 空白訊息\n    當 \"房主\" 傳訊息 \"\"\n"
 ROW_BARE = "| `features/backend/進入房間.feature` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作 | — | Phase 3 |\n"
-FOLLOW = "跟著改實作:房號格式那條 Rule 斷言拒絕原因是 \"房號格式不對\",改掉的就是這個原因"
+FOLLOW = "跟著改實作:第 54 行 Scenario Outline(Rule「房號不是 4 位數字時必須被拒絕」)斷言拒絕原因是 \"房號格式不符\",改掉的就是這個原因"
 ROW_ENTER = ROW_BARE.replace("| 跟著改實作 |", f"| {FOLLOW} |")
 CELLS_FOLLOW = f"| {FOLLOW} | — | Phase 3 |"
 MANUAL_FEATURE = "# language: zh-TW\n功能: 對手離開\n\n  @001-US2-AJ-02 @人工\n  場景: 對手關掉分頁\n    當 \"挑戰者\" 關掉分頁\n"
@@ -69,6 +73,7 @@ class ImpactCheckTest(unittest.TestCase):
         truth = self.repo / "specs" / "truth" / "features" / "backend"
         truth.mkdir(parents=True)
         (truth / "訊息內容限制.feature").write_text(FEATURE, encoding="utf-8")
+        (truth / "進入房間.feature").write_text(ENTER_FEATURE.read_text(encoding="utf-8"), encoding="utf-8")
         self.tasks = self.plan / "tasks.md"
         self.example = EXAMPLE.read_text(encoding="utf-8").replace(ROW_BARE, ROW_ENTER)
         self.impact = self.repo / "impact.json"
@@ -161,7 +166,7 @@ class ImpactCheckTest(unittest.TestCase):
     def test_listed_file_goes_to_its_own_phase(self) -> None:
         own = "features/backend/訊息內容限制.feature"
         rows = EXAMPLE_ROWS + [by_file(own, ["訊息必須有內容"])]
-        row = f"| `{own}` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作:空白訊息的拒絕原因就是改掉的列舉值 | — | Phase 3 |\n"
+        row = f"| `{own}` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作:第 5 行空白訊息的拒絕原因就是改掉的列舉值 | — | Phase 3 |\n"
         check = self.impact_check(self.example.replace(ROW_ENTER, ROW_ENTER + row), rows)
         self.assertEqual(check["result"], "過", check["evidence"])
         check = self.impact_check(self.example.replace(ROW_ENTER, ROW_ENTER + row.replace("Phase 3", "Phase 2")), rows)
@@ -201,6 +206,37 @@ class ImpactCheckTest(unittest.TestCase):
             check = self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)
             self.assertEqual(check["result"], expected, f"{category}:{check['evidence']}")
         self.assertIn("跟著改實作:<理由>", self.impact_check(self.example.replace(ROW_ENTER, ROW_BARE), EXAMPLE_ROWS)["evidence"])
+
+    def test_follow_needs_example_line(self) -> None:
+        """跟著改實作的理由寫的行號要是被波及檔裡 Example / Scenario Outline 關鍵字的行;相容擴充不要求行號。"""
+        lines = ENTER_FEATURE.read_text(encoding="utf-8").splitlines()
+        self.assertTrue(lines[53].strip().startswith("Scenario Outline:"), "第 54 行是 Scenario Outline")
+        self.assertTrue(lines[23].strip().startswith("Example:"), "第 24 行是 Example")
+        self.assertTrue(lines[56].strip().startswith("Then"), "第 57 行是 Then 步驟")
+        self.assertTrue(lines[51].strip().startswith("Rule:"), "第 52 行是 Rule")
+        for reason, expected in (("第 54 行 Scenario Outline 斷言拒絕原因", "過"),
+                                 ("第 24 行與第 54 行的 Example 都斷言到改掉的原因", "過"),
+                                 ("第 57 行的 Then 斷言拒絕原因", "不過"),
+                                 ("第 52 行那條 Rule 斷言拒絕原因", "不過"),
+                                 ("第 54 行與第 999 行", "不過"),
+                                 ("房號格式那條 Rule 斷言拒絕原因", "不過")):
+            row = ROW_ENTER.replace(CELLS_FOLLOW, f"| 跟著改實作:{reason} | — | Phase 3 |")
+            check = self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)
+            self.assertEqual(check["result"], expected, f"{reason}:{check['evidence']}")
+        row = ROW_ENTER.replace(CELLS_FOLLOW, "| 跟著改實作:第 57 行的 Then 斷言拒絕原因 | — | Phase 3 |")
+        self.assertIn("不是 Example", self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)["evidence"])
+        row = ROW_ENTER.replace(CELLS_FOLLOW, "| 跟著改實作:房號格式那條 Rule 斷言拒絕原因 | — | Phase 3 |")
+        self.assertIn("第 <N> 行", self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)["evidence"])
+        row = ROW_ENTER.replace(CELLS_FOLLOW, "| 跟著改實作(相容擴充):只斷言 `code`,沒有讀原因 | — | Phase 3 |")
+        check = self.impact_check(self.example.replace(ROW_ENTER, row), EXAMPLE_ROWS)
+        self.assertEqual(check["result"], "過", check["evidence"])
+
+    def test_follow_line_needs_file_in_repo(self) -> None:
+        """被波及的檔不在 --repo 時核對不了行號 → 不過。"""
+        (self.repo / "specs" / "truth" / "features" / "backend" / "進入房間.feature").unlink()
+        check = self.impact_check(self.example, EXAMPLE_ROWS)
+        self.assertEqual(check["result"], "不過")
+        self.assertIn("無法核對行號", check["evidence"])
 
     def test_manual_only_file_goes_to_report(self) -> None:
         """被波及檔扣掉 @人工 之後沒有 Scenario:人工驗證 + 完成報告 → 過;寫成跟著改實作排進 Phase N、人工驗證卻去處不是完成報告 → 不過;讀過確認不受影響的照常寫 → 過。"""

@@ -27,6 +27,13 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
                   出現在引用的字句裡就不過:「沿用」後面緊接的路徑、路徑後面緊接寫「沿用」或「已由 T<編號> 寫好」的括號、「… 已由 T<編號> 寫好」、
                   「會被 … 做到」與緊接在「做到」後面的括號。只引用、不改的檔寫「沿用 T<編號>」、任務編號或不加反引號的檔名;
                   兩個 phase 都真的要改同一個檔時,兩個 phase 都照常加反引號
+  完整路徑        🔴、🟢 描述裡反引號包起來、長得像路徑的字串(和點名同一套規則,含 specs/ 底下的規格檔與引用字句裡的路徑)
+                  都要寫成相對於專案根目錄(--repo)的完整路徑,而且:檔案在 --repo 的工作區存在,或路徑後面緊接一個以「新檔」開頭的括號
+                  (`(新檔)`、`(新檔,Given「…」)`,中間可以有空白)。tasks 在 dsl-refine 之後、implement 之前執行,產品碼與
+                  Step Definition 還沒改,所以「存在」以 --repo 此刻的工作區為準,這個 phase 才新增的檔一律標新檔。
+                  只寫檔名(`dsl.md`、`猜測結果.py`)、寫成相對於 Plan 或端點資料夾的路徑、或寫了不存在的路徑都不過;
+                  路徑走出 --repo(含 ..)也不過;含 * 或 {a,b} 的路徑要在 --repo 至少對到一個檔。
+                  不過時列出 --repo 裡同檔名的候選路徑(git 追蹤或未忽略的檔;路徑結尾對得上的優先、別次 Plan 的檔排後面,最多 3 個)
   Feature File 與 phase
                   清單裡有列的每個 Feature File(寫成清單「Truth 檔」欄的 `features/<端點>/<檔名>.feature`)與
                   Plan 的 `features/acceptance/<檔名>.feature` 恰好一個 phase;清單沒有登記的 Truth Feature File 不排 phase;
@@ -66,9 +73,12 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
                   summary.by_file 每一列(kind 為定義改變的 Feature File × 造成它的那一列變更;清單外的檔,加上清單內的檔裡沒登記的 Rule)
                   在 `## 影響` 表恰好有一列(被波及的 Feature File、來自哪一列變更對得上);表上沒有多出 by_file 以外的列,by_file 是空的時只寫一列「沒有」;
                   類別「跟著改實作:<理由>」要寫出理由(這個檔哪個 Example 斷言到被改掉的部分;沒有理由的 `跟著改實作` 不過),
+                  理由裡至少有一個「第 <N> 行」,每一個 N 都是 --repo 裡那個被波及 Feature File(specs/truth/<feature>)某個
+                  Scenario / Example / Scenario Outline 關鍵字所在的行(官方 gherkin parser 的 location;Rule、Examples 表、步驟行都不算);
+                  沒寫行號、行號指到別的行、或那個檔不在 --repo 都不過,
                   去處是 Phase N,那個 phase 的 🟢 任務文字寫出這個 Feature File 的路徑;被波及的檔自己有 🟢 的 phase 時,
                   去處必須是它自己的 phase(那個 phase 的 Runner 本來就跑整個檔,🟢 不必再寫路徑);
-                  類別寫「跟著改實作(相容擴充):<理由>」時要有理由(implement 對這一列的來源變更不做突變),其餘和跟著改實作相同;
+                  類別寫「跟著改實作(相容擴充):<理由>」時要有理由(implement 對這一列的來源變更不做突變;不要求行號),其餘和跟著改實作相同;
                   被波及的檔扣掉 @人工 之後沒有 Scenario(Runner 跑不到)時,要跟著改實作的寫成「人工驗證」、去處寫「完成報告」,寫成跟著改實作排進 Phase N 不過
                   (不受影響、意思會變照常寫);
                   扣掉 @人工 之後還有 Scenario 的檔不能寫人工驗證;
@@ -146,6 +156,7 @@ C_STEP = "任務列不寫標籤,每種步驟只在它所屬的 phase"
 C_FLASK = "只有 📏 有 🧪,引用的 SC、NFR 都在 spec.md 裡"
 C_GREEN_FILE = "🔴 寫出 Step Definition 檔,🟢 寫出實作檔,🗑 寫出要刪的檔"
 C_CITE = "🔴、🟢 只引用、不改的檔不加反引號"
+C_PATH = "🔴、🟢 反引號的路徑從專案根目錄寫起,檔案存在或標 (新檔)"
 C_FEATURE_PHASE = "變更清單與 acceptance 的每個 Feature File 恰好一個 phase,phase 的先後對"
 C_TRIPLE = "有這次範圍 Scenario 的 Feature File phase 是一組以上連號的 🔴、🟢、🔵"
 C_REMOVE = "清單裡 DELETE 的 Rule 與整個檔都有 🗑 移除任務"
@@ -161,7 +172,7 @@ C_CHECKPOINT = "只有跨端點、NFR 重構與全域測試區寫 Checkpoint"
 C_CLIP_TAGS = "Feature File phase 的 📎 涵蓋這次的 tag 與清單依據的 CH、FR、NFR、SC"
 C_DSL = "dsl.md 的 MODIFY 與 DELETE 都寫在同一個端點某個 phase 的 📎"
 C_IMPACT = "〈影響〉表列出清單外每個被波及的檔,去處的 phase 或待決問題對得上"
-CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_SC, C_STEP, C_FLASK, C_GREEN_FILE, C_CITE, C_FEATURE_PHASE,
+CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_SC, C_STEP, C_FLASK, C_GREEN_FILE, C_CITE, C_PATH, C_FEATURE_PHASE,
           C_TRIPLE, C_REMOVE, C_SCOPE, C_FIELDS, C_ENDPOINT_TABLE, C_DEPEND, C_NFR, C_CHECKPOINT, C_CLIP_TAGS, C_DSL, C_IMPACT,
           C_SENTENCE, C_GUARD, C_RETIRE]
 CALLS = re.compile(r"^- \*\*呼叫關係\*\*\s*[::]\s*(.*)$")
@@ -191,6 +202,9 @@ CITE_WRITTEN = re.compile(r"已由\s*T\d{3}[a-z]?(?:\s*[~~、與和]\s*T?\d{3}[a
 CITE_DONE = re.compile(r"會被(.*?)做到")
 CITE_LIST = re.compile(r"\s*`[^`]+`(?:\s*[、與和]\s*`[^`]+`)*")
 CLAUSE_END = ",,;;。))"
+NEW_FILE = re.compile(r"\s*[((]\s*新檔")
+LINE_REF = re.compile(r"第\s*(\d+)\s*行")
+BRACES = re.compile(r"\{([^{}]*)\}")
 NOT_CHECKED = "未檢查"
 
 
@@ -689,6 +703,75 @@ def cited_paths(text: str) -> list[tuple[str, str]]:
     return found
 
 
+def named_paths(text: str) -> list[tuple[str, bool]]:
+    """🔴、🟢 描述裡每個以反引號包起來、長得像路徑的字串(規則同 is_file_path),回傳 [(路徑, 後面是否緊接以「新檔」開頭的括號)];
+    同一個路徑出現好幾次,每一次各自判斷。"""
+    found: list[tuple[str, bool]] = []
+    for match in BACKTICK.finditer(text):
+        token = match.group(1).strip()
+        if is_file_path(token):
+            found.append((token, bool(NEW_FILE.match(text, match.end()))))
+    return found
+
+
+def expand_braces(token: str) -> list[str]:
+    """把 `a/{b,c}.ts` 展開成 a/b.ts、a/c.ts;沒有大括號時原樣回傳。"""
+    match = BRACES.search(token)
+    if not match:
+        return [token]
+    result: list[str] = []
+    for option in match.group(1).split(","):
+        result += expand_braces(token[:match.start()] + option + token[match.end():])
+    return result
+
+
+def path_exists(repo: Path, token: str) -> bool:
+    """token 是相對於 repo 的路徑,在 repo 的工作區存在時為真;含 * 的要至少對到一個,走出 repo(..)的一律為假。"""
+    for pattern in expand_braces(token):
+        if ".." in Path(pattern).parts or Path(pattern).is_absolute():
+            return False
+        if "*" in pattern:
+            if any(True for _ in repo.glob(pattern)):
+                return True
+        elif (repo / pattern).exists():
+            return True
+    return False
+
+
+def repo_files(repo: Path) -> dict[str, list[str]]:
+    """repo 裡 git 追蹤或未被忽略的檔,依檔名分組;不是 git repo 或沒有 git 時回傳空的(只少了候選路徑的提示)。"""
+    try:
+        done = subprocess.run(["git", "-C", str(repo), "ls-files", "-co", "--exclude-standard", "-z"],
+                              capture_output=True, text=True, encoding="utf-8", check=False)
+    except OSError:
+        return {}
+    index: dict[str, list[str]] = {}
+    if done.returncode == 0:
+        for name in filter(None, done.stdout.split("\0")):
+            index.setdefault(Path(name).name, []).append(name)
+    return index
+
+
+def scenario_lines(path: Path) -> set[int] | None:
+    """回傳 .feature 裡每個 Scenario / Example / Scenario Outline 關鍵字所在的行號(官方 parser 的 location,含 Rule 底下的);
+    檔案不存在或解析不了時回傳 None。"""
+    if not path.is_file():
+        return None
+    try:
+        document = Parser().parse(read_text(path))
+    except Exception:  # gherkin 的語法錯誤種類很多,一律當成解析不了
+        return None
+    lines: set[int] = set()
+    stack = list((document.get("feature") or {}).get("children", []))
+    while stack:
+        child = stack.pop()
+        if "scenario" in child:
+            lines.add(child["scenario"]["location"]["line"])
+        elif "rule" in child:
+            stack += child["rule"].get("children", [])
+    return lines
+
+
 def next_task_ids(previous: str | None) -> list[str]:
     """回傳緊接在 previous 之後可以出現的任務編號:下一個編號(不帶字尾或從 a 起拆),或同一個編號的下一個字尾。"""
     number = int(previous[1:4]) if previous else 0
@@ -809,6 +892,8 @@ def main() -> int:
     docs = {name: read_text(plan_dir / name) for name in ("spec.md", "research.md", "plan.md") if (plan_dir / name).is_file()}
     spec_text = docs["spec.md"]
     violations: dict[str, list[dict]] = {check: [] for check in CHECKS}
+
+    files_index: dict[str, list[str]] | None = None  # repo 裡依檔名分組的檔,完整路徑不過時才建
 
     def bad(check: str, line: int, text: str, reason: str) -> None:
         violations[check].append({"line": line, "text": text, "reason": reason})
@@ -1021,6 +1106,19 @@ def main() -> int:
                 listed = "、".join(f"`{path}`({kind})" for path, kind in cited)
                 bad(C_CITE, info["line"], task_id, f"{task_id} 在引用的字句裡用反引號寫了 {listed};反引號路徑代表這個 phase 要改的檔,"
                     "只引用、不改的檔寫成「沿用 T<編號>」、任務編號,或不加反引號的檔名")
+            missing = [token for token, new_file in named_paths(info["text"]) if not new_file and not path_exists(repo, token)]
+            if missing:
+                if files_index is None:
+                    files_index = repo_files(repo)
+                hints = []
+                for token in dict.fromkeys(missing):
+                    same = [c for c in files_index.get(Path(token).name, []) if c != token]
+                    near = sorted([c for c in same if c.endswith("/" + token)] or same, key=lambda c: (c.startswith("specs/plans/"), c))
+                    more = f" 等 {len(near)} 個" if len(near) > 3 else ""
+                    hints.append(f"`{token}`" + (f"(--repo 裡同檔名的有 {'、'.join(f'`{c}`' for c in near[:3])}{more})" if near else ""))
+                bad(C_PATH, info["line"], task_id, f"{task_id} 的 {'、'.join(hints)} 在 --repo 找不到;反引號路徑要寫成從專案根目錄起的完整路徑"
+                    "(例如 `specs/truth/features/backend/dsl.md`、`backend/features/steps/對局/猜測結果.py`),"
+                    "這個 phase 才新增的檔在路徑後面緊接標 `(新檔)`;只引用、不改的檔不加反引號")
 
     # Feature File 與 phase
     for data in feature_files.values():
@@ -1411,6 +1509,7 @@ def main() -> int:
         phase_by_number = {p["number"]: p for p in phases}
         questions = set(re.findall(r"^\|\s*Q(\d+)\s*\|", docs.get("plan.md", ""), re.MULTILINE))
         seen_keys: dict[tuple, int] = {}
+        example_lines: dict[str, set[int] | None] = {}  # 被波及的檔 → Example 關鍵字所在的行
         runnable: dict[str, int] = {}  # 清單外的被波及檔:扣掉 @人工 之後的 Scenario 數
         none_rows = [(n, c) for n, c in impact_rows if c and c[0] == "沒有"]
         if impact_heading is None:
@@ -1480,6 +1579,22 @@ def main() -> int:
                 elif compatible and not compatible.group(1).strip():
                     bad(C_IMPACT, number, feature[:60], "類別是跟著改實作(相容擴充),要寫成「跟著改實作(相容擴充):<理由>」,"
                         "寫出實作改回舊行為時這個檔既有 Example 的斷言結果為什麼都不變")
+                elif plain:
+                    cited_lines = [int(n) for n in LINE_REF.findall(plain.group(1))]
+                    if key[0] not in example_lines:
+                        example_lines[key[0]] = scenario_lines(truth / key[0])
+                    known = example_lines[key[0]]
+                    if not cited_lines:
+                        bad(C_IMPACT, number, feature[:60], "類別是跟著改實作,理由要寫出斷言到改掉部分的那個 Example 在這個檔的行號:"
+                            "「跟著改實作:第 <N> 行 <Example 名稱> …」,N 是 Example / Scenario / Scenario Outline 關鍵字所在的行;"
+                            "逐個 Example 讀過還指不出是哪一行,就是沒有 Example 走到改掉的部分,寫成 `跟著改實作(相容擴充):<理由>`")
+                    elif known is None:
+                        bad(C_IMPACT, number, feature[:60], f"理由寫了第 {'、'.join(map(str, cited_lines))} 行,但 `{TRUTH}/{key[0]}` 不在 --repo 或解析不了,無法核對行號")
+                    elif any(n not in known for n in cited_lines):
+                        wrong = "、".join(str(n) for n in cited_lines if n not in known)
+                        bad(C_IMPACT, number, feature[:60], f"理由寫的第 {wrong} 行在 `{TRUTH}/{key[0]}` 不是 Example / Scenario / Scenario Outline 關鍵字所在的行"
+                            f"(這個檔的 Example 在第 {'、'.join(map(str, sorted(known)[:12]))}{' …' if len(known) > 12 else ''} 行);"
+                            "寫斷言到改掉部分的那個 Example 的行號,不寫 Rule、Then 步驟或 Examples 表的行")
                 matched = IMPACT_PHASE.match(target)
                 phase = phase_by_number.get(int(matched.group(1))) if matched else None
                 if not matched:
@@ -1578,6 +1693,7 @@ def main() -> int:
         C_FLASK: f"{sum(1 for t in tasks.values() if t['step'] == 'measure')} 個 📏 的 🧪 都指到 spec.md 的 SC、NFR,其他任務沒有 🧪",
         C_GREEN_FILE: "每個 🔴 都寫出 Step Definition 檔,每個 🟢 都寫出實作檔,每個 🗑 都寫出要刪的檔",
         C_CITE: f"{sum(1 for t in tasks.values() if t['step'] in ('red', 'green'))} 個 🔴、🟢 的引用字句(沿用、已由 T<編號> 寫好、會被…做到)裡都沒有加反引號的路徑",
+        C_PATH: f"{sum(len(named_paths(t['text'])) for t in tasks.values() if t['step'] in ('red', 'green'))} 個 🔴、🟢 的反引號路徑都在 --repo 存在或標了 (新檔)",
         C_FEATURE_PHASE: f"這次範圍的 {len(need_phase)} 個 Feature File 各有一個 phase,{len(manual_only)} 個這次範圍整個 @人工 不排;phase 編號與先後都對",
         C_TRIPLE: f"{sum(1 for path in feature_phases if feature_files.get(path, {}).get('auto'))} 個有這次範圍 Scenario 的 phase 都是連號的 🔴、🟢、🔵",
         C_REMOVE: f"清單在 Feature File 的 {sum(len(d['deletes']) for d in feature_files.values())} 列 DELETE 都有 🗑 移除任務",
@@ -1592,7 +1708,7 @@ def main() -> int:
         C_CHECKPOINT: "端點的 Feature File phase 都沒有 Checkpoint,跨端點、NFR 重構與全域測試區都有",
         C_CLIP_TAGS: "每個 Feature File phase 的 📎 都涵蓋這次的 tag 與清單依據的 CH、FR、NFR、SC",
         C_DSL: f"清單裡 dsl.md 的 {len(dsl_rows)} 列 MODIFY、DELETE 都寫在同端點某個 phase 的 📎",
-        C_IMPACT: f"find_truth_impact 的 by_file {len(needed)} 列在〈影響〉表各有一列,去處的 phase 與待決問題都對得上;可能波及的摘要寫了 {possible} 個檔;"
+        C_IMPACT: f"find_truth_impact 的 by_file {len(needed)} 列在〈影響〉表各有一列,去處的 phase 與待決問題都對得上,跟著改實作的理由寫的行號都是 Example;可能波及的摘要寫了 {possible} 個檔;"
                   f"追不到的 {len(extra['unresolved'])} 項都有判讀,{len(extra['orphans'])} 個孤兒句型與 {len(extra['removed'])} 個已刪掉的定義都有 🗑 移除任務"
         if args.impact else "沒有給 --impact,這一項沒有檢查;把 find_truth_impact.py --from-changes 的輸出存成檔再以 --impact 帶進來",
     }

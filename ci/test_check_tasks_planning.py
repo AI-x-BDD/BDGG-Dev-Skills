@@ -10,6 +10,9 @@ fixture 是暫存目錄裡的最小 Plan / Truth(git repo):tasks.md 直接用 ta
   人工檔    這次範圍整個 @人工 的檔:排 🔴🟢🔵 → 不過,只排 🗑 → 這一條不再被判
   點名      🔴、🟢 只引用不改的檔不加反引號:範例原樣(兩個 phase 的 🟢 都寫 `src/room.ts`)→ 過;「沿用 `…`」、
             路徑後面括號寫「已由 T<編號> 寫好,沿用」、「會被 `…` 做到」→ 不過;005 真實的 tasks.md(ci/fixtures/005/tasks.md)擋下 8 行
+  完整路徑  🔴、🟢 的反引號路徑從專案根目錄寫起:範例原樣(既有的檔放進暫存 repo,新檔標了 (新檔))→ 過;拿掉一個既有的檔 → 不過;
+            完整路徑存在 → 過、不存在但標 (新檔) / (新檔,…) → 過、不存在又沒標 → 不過、只寫 `dsl.md` → 不過(列出同檔名的候選)、
+            相對於 Plan 的 `features/acceptance/dsl.md` → 不過、走出 repo 的 `../…` → 不過
 另外兩項是這幾條檢查的上下游:
   find_truth_impact.py 的 summary.new_sentences:分支起點之後加進 dsl.md 的句型與用到它的 Feature File;既有的句型不列
   implement 的 plan_scope.py 與 tasks 的 estimate_tasks.py:從依賴矩陣讀出每個 phase 的依賴,「不依賴」的格不算
@@ -41,6 +44,12 @@ C_SENTENCE = "新句型"
 C_GUARD = "📏 量測照 techstack.md"
 C_RETIRE = "已交付 Plan 的 acceptance"
 C_CITE = "🔴、🟢 只引用"
+C_PATH = "🔴、🟢 反引號的路徑"
+# 範例 tasks.example.md 裡沒標 (新檔) 的反引號路徑:002 開始時就在的檔
+EXISTING = ["src/room.ts", "src/server.ts", "public/index.html", "backend/features/steps/共用/_共用_列舉.py",
+            "backend/features/steps/房間/離開房間.py", "backend/features/steps/房間/進入房間.py", "frontend/src/steps/對局/猜測.ts",
+            "frontend/src/steps/房間/離開房間.ts", "frontend/src/steps/房間/進入房間.ts",
+            "specs/truth/features/backend/進入房間.feature", "specs/plans/002-in-game-chat/features/acceptance/dsl.md"]
 FIXTURE_005 = ROOT / "ci" / "fixtures" / "005" / "tasks.md"
 ROW_CHAT = "| `features/frontend/對戰中聊天.feature` |"
 CELL = "不依賴:送出的訊息都在長度與內容限制內,走不到拒絕"
@@ -261,6 +270,43 @@ class PlanningCheckTest(unittest.TestCase):
         self.assertEqual(blocked, ["T011", "T014", "T017", "T027", "T030", "T034", "T037", "T040"])
         self.assertIn("`backend/features/steps/房間/再來一局.py`", check["violations"][0]["reason"])
         self.assertIn("`src/room.ts`", check["violations"][1]["reason"])
+
+
+    # ---- 完整路徑
+    def existing(self) -> None:
+        for name in EXISTING:
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("", encoding="utf-8")
+
+    def test_path_example_passes(self) -> None:
+        self.existing()
+        check = self.check(C_PATH, self.example)
+        self.assertEqual(check["result"], "過", self.reasons(check))
+        (self.repo / "src" / "server.ts").unlink()
+        check = self.check(C_PATH, self.example)
+        self.assertEqual(check["result"], "不過", "拿掉既有的 src/server.ts(對照組)")
+        self.assertIn("`src/server.ts`", self.reasons(check))
+
+    def test_path_full_new_or_bare(self) -> None:
+        self.existing()
+        (self.truth / "features" / "backend" / "dsl.md").write_text("# dsl\n", encoding="utf-8")
+        red = "- [ ] T002 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`(新檔)"
+        self.assertIn(red, self.example)
+        for tail, expected in ((";`specs/truth/features/backend/dsl.md` 的列舉值改了", "過"),
+                               (";`backend/features/steps/共用/_共用_列舉.py` 跟著改", "過"),
+                               (";另建 `backend/features/steps/聊天/_聊天_共用.py`(新檔)", "過"),
+                               (";另建 `backend/features/steps/聊天/_聊天_共用.py` (新檔,When「傳訊息」)", "過"),
+                               (";另建 `backend/features/steps/聊天/_聊天_共用.py`", "不過"),
+                               (";`dsl.md` 的列舉值改了", "不過"),
+                               (";照 `features/acceptance/dsl.md` 的句型", "不過"),
+                               (";`../outside.py` 跟著改", "不過")):
+            check = self.check(C_PATH, self.example.replace(red, red + tail, 1))
+            self.assertEqual(check["result"], expected, f"{tail}:{self.reasons(check)}")
+        check = self.check(C_PATH, self.example.replace(red, red + ";`dsl.md` 的列舉值改了", 1))
+        self.assertIn("T002", self.reasons(check))
+        self.assertIn("`dsl.md`", self.reasons(check))
+        self.assertIn("`specs/truth/features/backend/dsl.md`", self.reasons(check), "列出同檔名的候選")
 
 
 DSL_BASE = ("# dsl\n\n## When 句型\n\n| 句型 | Gherkin 參數 | Data Table | 預設參數 | 測試撰寫語意 | 用到它的案例 |\n|---|---|---|---|---|---|\n"

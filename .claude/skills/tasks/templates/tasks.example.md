@@ -20,8 +20,8 @@
 - **此刻應綠範圍**:〈端點〉表這個 Endpoint 的「回歸」,扣掉這次同一個 Endpoint 還有任務沒勾的其他 phase 的 Feature File(Truth 在規劃時就改好了,那些檔這次的 Example 要等它的 phase 做完才會綠),加上這個 phase 的 Feature File;清單由 `/implement` 依勾選狀態算出
 - **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠(整個檔,既有的 Scenario 不能被改壞),〈影響〉表去處是這個 phase、類別是「跟著改實作」(含相容擴充)的被波及檔也全綠;🔵 與 🗑 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
 - **任務**:`[ID] [步驟] Description`,編號從 T001 起連號
-  - 🔴 `/bdd Red`:寫出 Step Definition 檔,以及這個 phase 是同一條車道第一個用到的新句型(`new_sentences`)原文;對這次範圍裡每個還沒做的 Scenario 依序呼叫 `/bdd Red`,直到每個 Scenario 都有紅燈證據(Scenario 的 Given 要靠同一個檔前面的 Scenario 🟢 之後才成立時,`/implement` 會把 🔴 與 🟢 交錯著做,兩個任務照樣各勾各的);既有的檔寫出這次範圍的 `@案例ID`,dsl.md 改到既有定義時寫出要跟著改的既有 Step Definition 檔;已經被既有程式或同一個 Endpoint 前面的 phase 做到的 Scenario,列出 `@案例ID` 與做到它的位置(任務編號,或不加反引號的檔名與函式),寫成對照組;反引號包起來的程式與 Step Definition 路徑只寫這個 phase 要改的檔,沿用前面任務寫好的寫 `沿用 T<編號>`,不寫路徑
-  - 🟢 `/bdd Green`:寫出要改的實作檔;對這次範圍的每個 Scenario 依序呼叫 `/bdd Green`,只寫剛好讓它通過的程式碼,直到 Runner 與〈影響〉表指到這個 phase 的被波及檔全綠;有被波及檔時寫出它們的路徑
+  - 🔴 `/bdd Red`:寫出 Step Definition 檔,以及這個 phase 是同一條車道第一個用到的新句型(`new_sentences`)原文;對這次範圍裡每個還沒做的 Scenario 依序呼叫 `/bdd Red`,直到每個 Scenario 都有紅燈證據(Scenario 的 Given 要靠同一個檔前面的 Scenario 🟢 之後才成立時,`/implement` 會把 🔴 與 🟢 交錯著做,兩個任務照樣各勾各的);既有的檔寫出這次範圍的 `@案例ID`,dsl.md 改到既有定義時寫出要跟著改的既有 Step Definition 檔;已經被既有程式或同一個 Endpoint 前面的 phase 做到的 Scenario,列出 `@案例ID` 與做到它的位置(任務編號,或不加反引號的檔名與函式),寫成對照組;反引號包起來的程式與 Step Definition 路徑只寫這個 phase 要改的檔,沿用前面任務寫好的寫 `沿用 T<編號>`,不寫路徑;反引號的路徑一律從專案根目錄寫起(規格檔也是,例如 `specs/truth/features/backend/dsl.md`),此刻還不存在、這個 phase 才新增的檔在路徑後面緊接寫 `(新檔)`
+  - 🟢 `/bdd Green`:寫出要改的實作檔;對這次範圍的每個 Scenario 依序呼叫 `/bdd Green`,只寫剛好讓它通過的程式碼,直到 Runner 與〈影響〉表指到這個 phase 的被波及檔全綠;有被波及檔時寫出它們的路徑;反引號路徑的寫法同 🔴
   - 🔵 `/bdd Refactor`:呼叫一次 `/bdd Refactor`,在此刻應綠範圍全綠下整理重構清單,每改一小步執行此刻應綠範圍,變紅就撤回那一步;任務裡只寫重構的範圍
   - 🗑 移除:清單在這個檔有 DELETE、這個檔 MODIFY 的 Rule 留下孤兒句型(`orphan_sentences`),或這個 phase 的 📎 寫到 dsl.md 刪掉的定義(`removed_definitions`)時排在這個 phase 的最後(這次範圍的 Scenario 都帶 `@人工` 的檔留下孤兒句型時,phase 只有這個 🗑);寫出要刪的 Step Definition 檔與不再需要的實作檔,還有人用的句型取自 `find_truth_impact.py` 的 `shared_sentences`,寫出誰在用、留著不刪;每刪一步執行此刻應綠範圍,變紅就撤回那一步
   - 🔵 NFR 重構:所有 Feature File 都綠之後,為了補上某條 NFR 的缺口重構既有程式;📎 指到那條 NFR,寫出要改的檔,以及重構完由哪個 Scenario 證明缺口補上了
@@ -57,7 +57,7 @@
 
 | 被波及的 Feature File | 來自哪一列變更 | 類別 | 意思會變的 Rule | 去處 |
 |---|---|---|---|---|
-| `features/backend/進入房間.feature` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作:房號格式那條 Rule 斷言拒絕原因是 "房號格式不對",改掉的就是這個原因 | — | Phase 3 |
+| `features/backend/進入房間.feature` | `features/backend/dsl.md` § 列舉值「原因」 | 跟著改實作:第 54 行 Scenario Outline(Rule「房號不是 4 位數字時必須被拒絕」)斷言拒絕原因是 "房號格式不符",改掉的就是這個原因 | — | Phase 3 |
 
 可能波及:1 個檔(`features/backend/開始對局.feature`),不逐列判讀
 
@@ -81,7 +81,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`、`components.schemas.Chat`、`components.schemas.Chatted`
 - 📎 `spec.md` § FR-001、FR-003
 
-- [ ] T002 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`、`backend/features/steps/聊天/收到訊息.py` 寫這個檔的 Step Definition(When「"{玩家}" 傳訊息 "{內容}"」、Then「"{玩家們}" 收到 "{身分}" 的聊天訊息 "{內容}"」),每個 Scenario 都有紅燈證據
+- [ ] T002 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`(新檔)、`backend/features/steps/聊天/收到訊息.py`(新檔) 寫這個檔的 Step Definition(When「"{玩家}" 傳訊息 "{內容}"」、Then「"{玩家們}" 收到 "{身分}" 的聊天訊息 "{內容}"」),每個 Scenario 都有紅燈證據
 - [ ] T003 🟢 /bdd Green:在 `src/room.ts` 讓這個檔全綠
 - [ ] T004 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
 
@@ -96,7 +96,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendError`、`components.schemas.Error`
 - 📎 `spec.md` § FR-002、NFR-003;`specs/truth/features/backend/dsl.md` § 列舉值「原因」
 
-- [ ] T005 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`、`backend/features/steps/聊天/_聊天_內容寫法.py` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據;列舉值「原因」多了「訊息不可空白」「訊息太長」,`backend/features/steps/共用/_共用_列舉.py` 的原因對照跟著加
+- [ ] T005 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`(新檔,T002 建立)、`backend/features/steps/聊天/_聊天_內容寫法.py`(新檔) 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據;列舉值「原因」多了「訊息不可空白」「訊息太長」,`backend/features/steps/共用/_共用_列舉.py` 的原因對照跟著加
 - [ ] T006 🟢 /bdd Green:在 `src/room.ts`、`src/server.ts` 讓這個檔全綠,直到 phase 的 Runner 與被波及的 `specs/truth/features/backend/進入房間.feature` 全綠
 - [ ] T007 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
 
@@ -111,7 +111,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`;`ui/room.html` § `#chat`、`#chat-log`、`#chat-form`、`#chat-input`、`#chat-send`、`#chat-status`、`[data-state="normal"]`、`[data-state="empty"]`、`[data-state="toolong"]`;`ui/game.html` § `#chat`、`#chat-log`、`#chat-form`、`#chat-input`、`#chat-send`、`#chat-status`、`[data-state="normal"]`、`[data-state="empty"]`、`[data-state="toolong"]`
 - 📎 `spec.md` § FR-002、FR-003、NFR-003
 
-- [ ] T008 🔴 /bdd Red:在 `frontend/src/steps/聊天/傳送訊息.ts`、`frontend/src/steps/聊天/聊天紀錄.ts`、`frontend/src/steps/聊天/文字檢查.ts` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T008 🔴 /bdd Red:在 `frontend/src/steps/聊天/傳送訊息.ts`(新檔)、`frontend/src/steps/聊天/聊天紀錄.ts`(新檔)、`frontend/src/steps/聊天/文字檢查.ts`(新檔) 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
 - [ ] T009 🟢 /bdd Green:在 `public/index.html` 讓這個檔全綠
 - [ ] T010 🔵 /bdd Refactor:範圍限 `public/`、`frontend/src/steps/`
 
@@ -126,7 +126,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`;`ui/game.html` § `#chat-form`、`#chat-log`(對戰中送出與顯示)
 - 📎 `spec.md` § FR-004、NFR-001
 
-- [ ] T011 🔴 /bdd Red:在 `frontend/src/steps/對局/猜測.ts`、`frontend/src/steps/聊天/傳送訊息.ts` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T011 🔴 /bdd Red:在 `frontend/src/steps/對局/猜測.ts`、`frontend/src/steps/聊天/傳送訊息.ts`(新檔,T008 建立) 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
 - [ ] T012 🟢 /bdd Green:在 `public/index.html` 讓這個檔全綠
 - [ ] T013 🔵 /bdd Refactor:範圍限 `public/`、`frontend/src/steps/`
 
@@ -141,7 +141,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`
 - 📎 `spec.md` § FR-004、SC-003
 
-- [ ] T014 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`、`backend/features/steps/聊天/對局不受影響.py` 寫這個檔的 Step Definition;US2-BE-01、US2-BE-02、US2-BE-04 都會被 T003 做到(room.ts 的聊天廣播不看輪次、不碰猜測紀錄),整個檔寫成對照組:每個 Scenario 先執行確認通過,再暫時放入第一種錯誤實作確認斷言失敗後撤回(US2-BE-01:只在輪到自己時接受聊天;US2-BE-02:收到聊天就換輪;US2-BE-04:把聊天寫進猜測紀錄)
+- [ ] T014 🔴 /bdd Red:在 `backend/features/steps/聊天/傳送訊息.py`(新檔,T002 建立)、`backend/features/steps/聊天/對局不受影響.py`(新檔) 寫這個檔的 Step Definition;US2-BE-01、US2-BE-02、US2-BE-04 都會被 T003 做到(room.ts 的聊天廣播不看輪次、不碰猜測紀錄),整個檔寫成對照組:每個 Scenario 先執行確認通過,再暫時放入第一種錯誤實作確認斷言失敗後撤回(US2-BE-01:只在輪到自己時接受聊天;US2-BE-02:收到聊天就換輪;US2-BE-04:把聊天寫進猜測紀錄)
 - [ ] T015 🟢 /bdd Green:這個檔由 T003 做到,確認 `src/room.ts` 不需要為它改程式碼;紅燈時若有 Scenario 其實沒有通過,才在 `src/room.ts` 只寫讓它通過的程式碼
 - [ ] T016 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
 
@@ -156,7 +156,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendError`
 - 📎 `spec.md` § FR-005、NFR-002
 
-- [ ] T017 🔴 /bdd Red:在 `backend/features/steps/房間/離開房間.py`、`backend/features/steps/房間/進入房間.py`、`backend/features/steps/聊天/情境結束檢查.py` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T017 🔴 /bdd Red:在 `backend/features/steps/房間/離開房間.py`、`backend/features/steps/房間/進入房間.py`、`backend/features/steps/聊天/情境結束檢查.py`(新檔) 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
 - [ ] T018 🟢 /bdd Green:在 `src/room.ts` 讓這個檔全綠
 - [ ] T019 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
 
@@ -171,7 +171,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendError`(房間關閉後的 `NOT_IN_ROOM`)
 - 📎 `spec.md` § FR-005、CH-001;`specs/truth/features/backend/dsl.md` § 句型「"{玩家}" 已離開」
 
-- [ ] T020 🔴 /bdd Red:在 `backend/features/steps/房間/離開房間.py`、`backend/features/steps/聊天/傳送訊息.py` 寫這個檔這次範圍的 Step Definition(`@002-US2-BE-09`),每個 Scenario 都有紅燈證據;句型「"{玩家}" 已離開」改了,`backend/features/steps/房間/離開房間.py` 裡照舊定義等待 `left` 通知的步驟跟著改
+- [ ] T020 🔴 /bdd Red:在 `backend/features/steps/房間/離開房間.py`、`backend/features/steps/聊天/傳送訊息.py`(新檔,T002 建立) 寫這個檔這次範圍的 Step Definition(`@002-US2-BE-09`),每個 Scenario 都有紅燈證據;句型「"{玩家}" 已離開」改了,`backend/features/steps/房間/離開房間.py` 裡照舊定義等待 `left` 通知的步驟跟著改
 - [ ] T021 🟢 /bdd Green:在 `src/room.ts` 讓這個檔全綠
 - [ ] T022 🔵 /bdd Refactor:範圍限 `src/`、`backend/features/steps/`
 
@@ -186,7 +186,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.sendChatted`;`ui/room.html` § `[data-state="locked"]`(聊天區等待對手)
 - 📎 `spec.md` § FR-001、FR-005、NFR-001、NFR-002
 
-- [ ] T023 🔴 /bdd Red:在 `frontend/src/steps/聊天/聊天區.ts`、`frontend/src/steps/房間/離開房間.ts`、`frontend/src/steps/房間/進入房間.ts` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T023 🔴 /bdd Red:在 `frontend/src/steps/聊天/聊天區.ts`(新檔)、`frontend/src/steps/房間/離開房間.ts`、`frontend/src/steps/房間/進入房間.ts` 寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
 - [ ] T024 🟢 /bdd Green:在 `public/index.html` 讓這個檔全綠
 - [ ] T025 🔵 /bdd Refactor:範圍限 `public/`、`frontend/src/steps/`
 
@@ -213,7 +213,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`
 - 📎 `spec.md` § 使用者故事 1 獨立測試、使用者故事 2 獨立測試
 
-- [ ] T027 🔴 /bdd Red:在 `frontend/src/steps/旅程/` 照 `features/acceptance/dsl.md` 的句型寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T027 🔴 /bdd Red:在 `frontend/src/steps/旅程/` 照 `specs/plans/002-in-game-chat/features/acceptance/dsl.md` 的句型寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
 - [ ] T028 🟢 /bdd Green:在 `src/room.ts`、`public/index.html` 讓這個檔全綠
 - [ ] T029 🔵 /bdd Refactor:範圍限 `frontend/src/steps/旅程/`
 
