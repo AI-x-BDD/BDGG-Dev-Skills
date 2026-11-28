@@ -38,6 +38,9 @@ phase 欄位:Feature File phase 底下的 `- **Endpoint**:`、`- **Story**:`、`
           以及(舊 tasks.md)類別是「跟著改實作」、去處是這個 phase,但以官方 Gherkin parser 編譯後 pickle 數扣掉帶 @人工 的是 0 的檔
           (檔依序在 <--repo>/specs/truth、--repo、Plan 資料夾找,找不到時照舊留在 affected)。
           最上層的 manual_only_affected 是整份〈影響〉表這兩種檔的聯集,給完成報告列為待人工驗證
+端點 endpoints:〈端點〉表每一列 {endpoint, folder, feature_command, regression_command, support_folders};
+          support_folders 是「測試支援資料夾」那一欄以反引號寫出的資料夾(以 / 結尾),寫「無」或沒有這一欄(舊 tasks.md)時是空的 list,
+          check_evidence.py 只把這些資料夾底下沒點名的檔當成測試支援檔
 Feature File 的位置:phase 標題的路徑依序當成相對於 --repo、<--repo>/specs/truth、Plan 資料夾(--plan)來找,先找到的算;
           整個檔被刪掉的 phase(只有 🗑 移除任務、沒有 Runner)找不到檔是正常的,它的端點資料夾照標題的路徑推出來
 任務步驟 step:🔴 red、🟢 green、🔵 refactor、🔵 NFR 重構 nfr-refactor、📏 measure、🗑 移除 remove,不標步驟的是 null
@@ -161,11 +164,20 @@ def endpoint_key(text: str | None) -> str | None:
     return CROSS if text.strip().startswith(CROSS) else None
 
 
+def support_folders(cell: str) -> list[str]:
+    """〈端點〉表「測試支援資料夾」那一格裡反引號寫出的資料夾,去掉開頭的 ./、補上結尾的 /;寫「無」開頭或空的是空的 list。"""
+    if cell.strip().startswith("無"):
+        return []
+    return [f.strip().removeprefix("./").rstrip("/") + "/" for f in CODE.findall(cell) if f.strip().removeprefix("./").strip("/") not in ("", ".")]
+
+
 def parse_endpoints(text: str) -> dict[str, dict]:
-    """讀 `## 端點` 表(到下一個 `#` 開頭的標題為止,`### 依賴矩陣` 不算進來;只收第一欄是 `E<數字>…` 或以「跨端點」開頭的列):第一欄是 Endpoint,第三欄是只跑這次的檔的指令,標題含「回歸」的那一欄(沒有時取第四欄)是回歸(寫「無」開頭或沒有反引號指令的當成沒有)。"""
+    """讀 `## 端點` 表(到下一個 `#` 開頭的標題為止,`### 依賴矩陣` 不算進來;只收第一欄是 `E<數字>…` 或以「跨端點」開頭的列):第一欄是 Endpoint,第三欄是只跑這次的檔的指令,標題含「回歸」的那一欄(沒有時取第四欄)是回歸(寫「無」開頭或沒有反引號指令的當成沒有);
+    標題含「測試支援」的那一欄是 support_folders(反引號寫出的資料夾,以 / 結尾;寫「無」開頭、沒有這一欄的舊 tasks.md 是空的 list)。"""
     table: dict[str, dict] = {}
     inside = False
     regression_at = 3
+    support_at = None
     for line in text.splitlines():
         if ENDPOINT_HEADING.match(line):
             inside = True
@@ -177,6 +189,7 @@ def parse_endpoints(text: str) -> dict[str, dict]:
         cells = [c.strip() for c in CELL_SPLIT.split(line.strip().strip("|"))]
         if cells and cells[0].startswith("Endpoint"):
             regression_at = next((i for i, c in enumerate(cells) if i >= 2 and "回歸" in c), 3)
+            support_at = next((i for i, c in enumerate(cells) if "測試支援" in c), None)
             continue
         key = endpoint_key(cells[0]) if cells else None
         if key is None or len(cells) <= max(2, regression_at):
@@ -185,7 +198,8 @@ def parse_endpoints(text: str) -> dict[str, dict]:
         regression = [] if cells[regression_at].startswith("無") else CODE.findall(cells[regression_at])
         table[key] = {"endpoint": cells[0], "folder": (CODE.findall(cells[1]) or [cells[1]])[0],
                       "feature_command": feature[0] if feature else None,
-                      "regression_command": regression[0] if regression else None}
+                      "regression_command": regression[0] if regression else None,
+                      "support_folders": support_folders(cells[support_at] if support_at is not None and len(cells) > support_at else "")}
     return table
 
 

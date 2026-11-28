@@ -36,11 +36,11 @@
 
 ## 端點
 
-| Endpoint | `features/` 資料夾 | 資料夾 Runner(排除 `@人工`) | 回歸(不排除 `@人工`) |
-|---|---|---|---|
-| E1 前端畫面與互動 | `frontend/` | `cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend` | `cd frontend && npx bddgen && npx playwright test`(Truth 前端的全部 Feature File) |
-| E2 後端 WebSocket 訊息協定 | `backend/` | `cd backend && uv run behave --tags="not @人工" ../specs/truth/features/backend` | `cd backend && uv run behave`(Truth 後端的全部 Feature File) |
-| 跨端點 | `acceptance/` | `cd frontend && npx bddgen -c playwright.acceptance.config.ts --tags "not @人工" && npx playwright test -c playwright.acceptance.config.ts specs/plans/002-in-game-chat/features/acceptance` | 無(各次迭代的 acceptance 只在那次迭代的 Acceptance Gate 跑,不進回歸) |
+| Endpoint | `features/` 資料夾 | 資料夾 Runner(排除 `@人工`) | 回歸(不排除 `@人工`) | 測試支援資料夾 |
+|---|---|---|---|---|
+| E1 前端畫面與互動 | `frontend/` | `cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/truth/features/frontend` | `cd frontend && npx bddgen && npx playwright test`(Truth 前端的全部 Feature File) | `frontend/` |
+| E2 後端 WebSocket 訊息協定 | `backend/` | `cd backend && uv run behave --tags="not @人工" ../specs/truth/features/backend` | `cd backend && uv run behave`(Truth 後端的全部 Feature File) | `backend/` |
+| 跨端點 | `acceptance/` | `cd frontend && npx bddgen -c playwright.acceptance.config.ts --tags "not @人工" && npx playwright test -c playwright.acceptance.config.ts specs/plans/002-in-game-chat/features/acceptance` | 無(各次迭代的 acceptance 只在那次迭代的 Acceptance Gate 跑,不進回歸) | `frontend/` |
 
 - **呼叫關係**:E1 → E2
 

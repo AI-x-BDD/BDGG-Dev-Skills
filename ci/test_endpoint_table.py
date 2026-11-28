@@ -39,6 +39,20 @@ def endpoint_section() -> str:
     return text[start:text.index("## 影響\n", start)]
 
 
+def with_support(section: str) -> str:
+    """把〈端點〉表加上第 5 欄「測試支援資料夾」(依賴矩陣不動):前端 `frontend/`、後端兩個資料夾、跨端點寫「無」。"""
+    cells = {"| Endpoint ": " 測試支援資料夾 |", "|---|---|": "---|", "| E1 ": " `frontend/` |", "| E2 ": " `backend/tests/`、`./backend/conftest` |",
+             "| 跨端點 ": " 無(和前端共用) |"}
+    end = section.index("### 依賴矩陣")
+    lines = section[:end].splitlines()
+    for i, line in enumerate(lines):
+        for head, extra in cells.items():
+            if line.startswith(head) and not (head == "|---|---|" and line.count("|") != 5):
+                lines[i] = line + extra
+                break
+    return "\n".join(lines) + "\n" + section[end:]
+
+
 @unittest.skipUnless(HAS_GHERKIN, "沒裝 gherkin-official")
 class EndpointTableTest(unittest.TestCase):
     @classmethod
@@ -51,7 +65,15 @@ class EndpointTableTest(unittest.TestCase):
         section = endpoint_section()
         self.assertIn("### 依賴矩陣", section, "夾具要含依賴矩陣,才測得到它")
         old = section[:section.index("### 依賴矩陣")]
-        return {"有依賴矩陣(005)": section + IMPACT_TAIL, "沒有依賴矩陣(舊格式)": old + IMPACT_TAIL}
+        return {"有依賴矩陣(005)": section + IMPACT_TAIL, "沒有依賴矩陣(舊格式)": old + IMPACT_TAIL,
+                "加上測試支援資料夾": with_support(section) + IMPACT_TAIL}
+
+    def test_support_folders(self) -> None:
+        """「測試支援資料夾」那一欄進段檔的 support_folders;005 的舊 tasks.md 沒有這一欄,是空的 list(check_evidence 當成沒寫明)。"""
+        old = self.plan_scope.parse_endpoints(endpoint_section() + IMPACT_TAIL)
+        self.assertEqual([r["support_folders"] for r in old.values()], [[], [], []])
+        new = self.plan_scope.parse_endpoints(with_support(endpoint_section()) + IMPACT_TAIL)
+        self.assertEqual([r["support_folders"] for r in new.values()], [["frontend/"], ["backend/tests/", "backend/conftest/"], []])
 
     def test_plan_scope(self) -> None:
         for name, text in self.variants().items():

@@ -50,7 +50,9 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
                   涵蓋檔裡帶這次 plan 前綴的 @<前綴>-US<n>- 的故事;Runner 是〈端點〉表「資料夾 Runner」的指令接上這個檔的路徑(可以不寫 .feature)
   〈端點〉表      `## 端點` 在第一個 phase 之前,每個要排 phase 的資料夾一列;名稱對得上 plan.md〈端點盤點〉的 E 編號與名稱,
                   acceptance 寫「跨端點」;「資料夾 Runner」帶 `--tags "not @人工"`,端點以 `specs/truth/features/<資料夾>` 結尾、
-                  acceptance 以 `<Plan 資料夾>/features/acceptance` 結尾;「回歸」不排除 @人工,端點都要寫,acceptance 寫「無」
+                  acceptance 以 `<Plan 資料夾>/features/acceptance` 結尾;「回歸」不排除 @人工,端點都要寫,acceptance 寫「無」;
+                  「測試支援資料夾」以反引號寫出這個 Endpoint 的 Step Definition 與測試支援檔所在的資料夾(以 / 結尾、--repo 裡存在、
+                  不在 specs/ 底下、不是專案根目錄,多個以、分隔),沒有獨立的測試資料夾時寫「無」開頭
   依賴            〈端點〉表下方有一行「- **呼叫關係**:E1 → E2」(消費端 → 提供端,多組用、分隔,沒有就寫「無」),編號都在〈端點〉表;
                   有呼叫關係時接著一張 `### 依賴矩陣`:第一欄是消費端有 🔴🟢🔵 的 phase 的 Feature File 路徑,其餘每一欄是提供端有 phase 的
                   Feature File 路徑,每一格以「依賴」或「不依賴:<理由>」開頭,不多不少;phase 底下不再寫 **依賴**;
@@ -796,6 +798,26 @@ def phase_kind(title: str) -> str:
     return "other"
 
 
+def support_problems(repo: Path, cell: str) -> list[str]:
+    """〈端點〉表「測試支援資料夾」那一格的問題:寫「無」開頭,或以反引號寫出以 / 結尾、--repo 裡存在、不在 specs/ 底下、不是專案根目錄的資料夾。"""
+    if cell.startswith("無"):
+        return []
+    folders = BACKTICK.findall(cell)
+    if not folders:
+        return ["「測試支援資料夾」以反引號寫出這個 Endpoint 的 Step Definition 與測試支援檔所在的資料夾(例如 `backend/tests/`),"
+                "沒有獨立的測試資料夾時寫「無」;/implement 只把這些資料夾底下沒點名的檔當成測試支援檔,其餘都當產品碼"]
+    problems = []
+    for folder in folders:
+        clean = folder.strip().removeprefix("./")
+        if not clean.endswith("/") or clean.strip("/") in ("", "."):
+            problems.append(f"「測試支援資料夾」的 `{folder}` 要寫成從專案根目錄起、以 / 結尾的資料夾,不能是專案根目錄")
+        elif clean.startswith("specs/"):
+            problems.append(f"「測試支援資料夾」的 `{folder}` 在 specs/ 底下;寫 Step Definition 與測試支援檔所在的資料夾,規格檔不算")
+        elif not (repo / clean).is_dir():
+            problems.append(f"「測試支援資料夾」的 `{folder}` 在 --repo 找不到這個資料夾")
+    return problems
+
+
 def endpoint_name(text: str) -> str:
     """Endpoint 欄或表格第一欄去掉括號說明後的名稱。"""
     return re.split(r"[((]", text, maxsplit=1)[0].strip()
@@ -1220,10 +1242,16 @@ def main() -> int:
         bad(C_ENDPOINT_TABLE, endpoint_heading, "## 端點", "`## 端點` 表要放在第一個 phase 之前")
     planned = plan_endpoints(docs.get("plan.md", ""))
     for number, cells in endpoint_rows:
-        if len(cells) != 4:
-            bad(C_ENDPOINT_TABLE, number, cells[0][:60], f"〈端點〉表每一列要有 4 欄(Endpoint、`features/` 資料夾、資料夾 Runner、回歸),這一列有 {len(cells)} 欄")
+        if len(cells) not in (4, 5):
+            bad(C_ENDPOINT_TABLE, number, cells[0][:60], f"〈端點〉表每一列要有 5 欄(Endpoint、`features/` 資料夾、資料夾 Runner、回歸、測試支援資料夾),這一列有 {len(cells)} 欄")
             continue
-        name, folder_cell, own, regression = cells
+        if len(cells) == 4:  # 舊格式少了測試支援資料夾:只報這一欄,其餘照常檢查
+            bad(C_ENDPOINT_TABLE, number, cells[0][:60], "〈端點〉表每一列要有 5 欄(Endpoint、`features/` 資料夾、資料夾 Runner、回歸、測試支援資料夾),"
+                "這一列有 4 欄;補上「測試支援資料夾」,照專案現有的檔寫 Step Definition 與測試支援檔所在的資料夾,分不出來時寫「無」")
+            cells = [*cells, None]
+        name, folder_cell, own, regression, support = cells
+        for reason in support_problems(repo, support) if support is not None else []:
+            bad(C_ENDPOINT_TABLE, number, name, reason)
         folder = folder_cell.strip("`").rstrip("/")
         commands = BACKTICK.findall(own)
         rows[name] = {"folder": folder, "own": commands}

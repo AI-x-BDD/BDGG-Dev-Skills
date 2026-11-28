@@ -36,10 +36,10 @@
 
 ## 端點
 
-| Endpoint | `features/` 資料夾 | 資料夾 Runner(排除 `@人工`) | 回歸(不排除 `@人工`) |
-|---|---|---|---|
-| {{E 編號與端點名稱,照 plan.md 端點盤點}} | `{{specs/truth/features/ 底下的端點資料夾}}/` | `{{只跑這個端點資料夾的指令,帶 --tags "not @人工",以 specs/truth/features/端點資料夾 結尾}}` | `{{這個端點回歸測試的指令,跑 specs/truth/features/端點資料夾 的全部 Feature File,不排除 @人工}}`({{這個指令涵蓋的範圍}}) |
-| 跨端點 | `acceptance/` | `{{以 acceptance 專用的設定只跑這次 Plan 的 acceptance 資料夾的指令,帶 --tags "not @人工",以 Plan 資料夾/features/acceptance 結尾}}` | 無({{acceptance 不進回歸的說明}}) |
+| Endpoint | `features/` 資料夾 | 資料夾 Runner(排除 `@人工`) | 回歸(不排除 `@人工`) | 測試支援資料夾 |
+|---|---|---|---|---|
+| {{E 編號與端點名稱,照 plan.md 端點盤點}} | `{{specs/truth/features/ 底下的端點資料夾}}/` | `{{只跑這個端點資料夾的指令,帶 --tags "not @人工",以 specs/truth/features/端點資料夾 結尾}}` | `{{這個端點回歸測試的指令,跑 specs/truth/features/端點資料夾 的全部 Feature File,不排除 @人工}}`({{這個指令涵蓋的範圍}}) | `{{這個 Endpoint 的 Step Definition 與測試支援檔所在的資料夾,從專案根目錄寫起、以 / 結尾,照專案現有的檔寫、不從 Runner 的 cd 推;多個以、分隔;測試和產品碼分不出來時改寫「無」}}` |
+| 跨端點 | `acceptance/` | `{{以 acceptance 專用的設定只跑這次 Plan 的 acceptance 資料夾的指令,帶 --tags "not @人工",以 Plan 資料夾/features/acceptance 結尾}}` | 無({{acceptance 不進回歸的說明}}) | `{{acceptance 的 Step Definition 與測試支援檔所在的資料夾,寫法同上}}` |
 
 - **呼叫關係**:{{消費端 → 提供端的 E 編號,例如 E1 → E2:消費端的測試要靠提供端的行為才走得到;多組用、分隔,沒有就寫「無」並刪掉下面的依賴矩陣}}
 

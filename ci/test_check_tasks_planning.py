@@ -45,6 +45,8 @@ C_GUARD = "📏 量測照 techstack.md"
 C_RETIRE = "已交付 Plan 的 acceptance"
 C_CITE = "🔴、🟢 只引用"
 C_PATH = "🔴、🟢 反引號的路徑"
+C_ENDPOINT = "〈端點〉表每個資料夾一列"
+BACKEND_SUPPORT = "(Truth 後端的全部 Feature File) | `backend/` |"
 # 範例 tasks.example.md 裡沒標 (新檔) 的反引號路徑:002 開始時就在的檔
 EXISTING = ["src/room.ts", "src/server.ts", "public/index.html", "backend/features/steps/共用/_共用_列舉.py",
             "backend/features/steps/房間/離開房間.py", "backend/features/steps/房間/進入房間.py", "frontend/src/steps/對局/猜測.ts",
@@ -278,6 +280,34 @@ class PlanningCheckTest(unittest.TestCase):
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("", encoding="utf-8")
+
+    # ---- 〈端點〉表的測試支援資料夾
+    def endpoint_check(self, tasks: str) -> dict:
+        for folder in ("frontend", "backend", "backend/tests"):
+            (self.repo / folder).mkdir(parents=True, exist_ok=True)
+        return self.check(C_ENDPOINT, tasks)
+
+    def test_support_folder_example_passes(self) -> None:
+        check = self.endpoint_check(self.example)
+        self.assertEqual(check["result"], "過", self.reasons(check))
+
+    def test_support_folder_written_or_none(self) -> None:
+        """寫明存在的資料夾、或寫「無」都過;沒有這一欄(舊的 4 欄)、沒有反引號、不存在、在 specs/ 底下、專案根目錄都不過。"""
+        self.assertIn(BACKEND_SUPPORT, self.example)
+        cases = {"`backend/tests/`": None, "無(測試和產品碼在同一個資料夾)": None,
+                 "backend": "以反引號寫出", "`backend/nope/`": "找不到這個資料夾", "`specs/truth/features/backend/`": "specs/ 底下",
+                 "`./`": "不能是專案根目錄", "`backend`": "以 / 結尾"}
+        for cell, reason in cases.items():
+            with self.subTest(cell):
+                check = self.endpoint_check(self.example.replace(BACKEND_SUPPORT, f"(Truth 後端的全部 Feature File) | {cell} |"))
+                if reason is None:
+                    self.assertEqual(check["result"], "過", self.reasons(check))
+                else:
+                    self.assertEqual(check["result"], "不過")
+                    self.assertIn(reason, self.reasons(check))
+        old = self.endpoint_check(self.example.replace(BACKEND_SUPPORT, "(Truth 後端的全部 Feature File) |"))
+        self.assertEqual(old["result"], "不過")
+        self.assertIn("要有 5 欄", self.reasons(old))
 
     def test_path_example_passes(self) -> None:
         self.existing()

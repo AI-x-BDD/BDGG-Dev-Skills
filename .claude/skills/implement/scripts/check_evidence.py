@@ -27,9 +27,11 @@
                                      之後、這個 phase 第一個 commit 之前的 commit 改過的檔
           untouched_red_files        其餘的;只有這一類要登記待決問題。spec.md 沒有分支起點時,沒辦法判斷先前改過,全部列這裡並寫進 notes
         這幾個 commit 改到、但這個 phase 任何任務(不只 🔴)描述都沒有以反引號寫到的檔(沒點名的檔),`specs/` 底下的除外,分兩類:
-          unnamed_test_files     在這個 Endpoint 的測試資料夾底下:--scope-file 的 endpoints 裡,Endpoint 和 phase 相同的那一列
-                                 feature_command 開頭 `cd <資料夾>` 的那個資料夾(例如 `frontend/`);可以改,列進回報,不影響 ok
-          unnamed_product_files  其他的(產品碼,例如 `src/`、`public/`);寫進 problems。找不到測試資料夾時,沒點名的檔都列這裡並寫進 notes
+          unnamed_test_files     在這個 Endpoint 寫明的測試支援資料夾底下:--scope-file 的 endpoints 裡,Endpoint 和 phase 相同的那一列
+                                 support_folders(tasks.md〈端點〉表的「測試支援資料夾」);可以改,列進回報,不影響 ok
+          unnamed_product_files  其他的(產品碼);寫進 problems。不從 Runner 的 `cd <資料夾>` 推:`cd backend && pytest`、產品碼在
+                                 backend/app/ 的專案,那樣推會把產品碼都當成測試支援檔。那一列沒有寫明 support_folders(寫「無」、
+                                 舊 tasks.md 沒有這一欄、找不到那一列)時,沒點名的檔一律當產品碼,並寫進 notes
         任務描述寫的目錄(以 / 結尾,例如 🔵 的「範圍限 `public/`」)算點名了那個目錄底下的每個檔
   長指令  這個 phase 以 `--run command` 存下的執行裡,超過 120 秒的,或跑整個 features 資料夾的(指令以 `specs/truth/features` 或
         `specs/truth/features/<端點>` 結尾,沒有指到單一 .feature 或 Scenario),列在 warnings:seq、秒數、指令摘要、原因;不影響 ok
@@ -54,7 +56,6 @@ from gherkin.pickles.compiler import Compiler
 BAD = ("failed", "skipped", "undefined", "pending", "untested", "flaky", "did not run", "interrupted", "errored", "error")
 MANUAL = "@人工"
 BASE = re.compile(r"^\*\*分支起點\*\*:`([0-9a-f]{7,40})`\s*$")
-CD = re.compile(r"^\s*cd\s+([^\s&;|]+)")
 ENDPOINT_ID = re.compile(r"^(E\d+)\b")
 WHOLE_FOLDER = re.compile(r"""(?:^|[\s/"'])specs/truth/features(?:/[^/\s"']+)?/?["']?$""")
 LONG_SECONDS = 120
@@ -114,19 +115,18 @@ def branch_base(plan: Path) -> str | None:
     return next((m.group(1) for line in spec.read_text(encoding="utf-8").splitlines() if (m := BASE.match(line.strip()))), None)
 
 
-def test_folder(scope: dict, phase: dict) -> str | None:
-    """這個 phase 的 Endpoint 的測試資料夾:段檔 endpoints 裡 Endpoint 相同(全文相同,或開頭的 `E<序號>` 相同)那一列
-    feature_command 開頭 `cd <資料夾>` 的資料夾,以 / 結尾;找不到時回傳 None。"""
+def support_folders(scope: dict, phase: dict) -> list[str] | None:
+    """這個 phase 的 Endpoint 寫明的測試支援資料夾:段檔 endpoints 裡 Endpoint 相同(全文相同,或開頭的 `E<序號>` 相同)那一列的
+    support_folders,每個以 / 結尾;找不到那一列,或那一列沒有寫明(空的、沒有這個欄位)時回傳 None。"""
     name = (phase.get("endpoint") or "").strip()
     key = ENDPOINT_ID.match(name)
     for row in scope.get("endpoints") or []:
         other = (row.get("endpoint") or "").strip()
         other_key = ENDPOINT_ID.match(other)
         if name and (other == name or (key and other_key and key.group(1) == other_key.group(1))):
-            match = CD.match(row.get("feature_command") or "")
-            if match:
-                folder = match.group(1).strip("\"'").removeprefix("./").rstrip("/")
-                return folder + "/" if folder and folder != "." else None
+            folders = [f.strip().removeprefix("./").rstrip("/") + "/" for f in row.get("support_folders") or []]
+            folders = [f for f in folders if f.strip("/") not in ("", ".")]
+            return folders or None
     return None
 
 
@@ -298,11 +298,11 @@ def check_phase(args: argparse.Namespace) -> int:
     named_files = {f for t in phase["tasks"] for f in t.get("files", [])}
     named_dirs = [d for t in phase["tasks"] for d in t.get("scopes", [])]
     unnamed = [f for f in changed if not f.startswith("specs/") and f not in named_files and not any(f.startswith(d) for d in named_dirs)]
-    folder = test_folder(scope, phase)
-    if unnamed and folder is None:
-        notes.append(f"段檔的 endpoints 找不到 Endpoint「{phase.get('endpoint')}」的 feature_command 開頭的 `cd <資料夾>`,"
-                     "分不出測試支援檔,沒點名的檔都列在 unnamed_product_files")
-    unnamed_test = [f for f in unnamed if folder and f.startswith(folder)]
+    folders = support_folders(scope, phase)
+    if unnamed and folders is None:
+        notes.append(f"段檔的 endpoints 沒有寫明 Endpoint「{phase.get('endpoint')}」的 support_folders(tasks.md〈端點〉表的「測試支援資料夾」),"
+                     "預設沒有測試支援資料夾:沒點名的檔一律當產品碼,都列在 unnamed_product_files")
+    unnamed_test = [f for f in unnamed if folders and any(f.startswith(d) for d in folders)]
     unnamed_product = [f for f in unnamed if f not in unnamed_test]
     for name in unnamed_product:
         problems.append(f"改到沒點名的產品碼 `{name}`:這個 phase 沒有任務描述寫到它;還原它,停下要改它的任務,"

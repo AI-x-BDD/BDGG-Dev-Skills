@@ -101,7 +101,8 @@ class EvidenceTest(unittest.TestCase):
                  "affected": affected,
                  "tasks": [{"id": f"T00{i}", "step": step, "files": {"red": ["steps/步驟.py"], "green": ["out.txt"]}.get(step, []),
                             "scopes": ["lib/"] if step == "refactor" else []} for i, step in enumerate(steps, 1)]}
-        endpoints = [{"endpoint": ENDPOINT, "folder": "steps/", "feature_command": "cd steps && cat ../out.txt", "regression_command": None}]
+        endpoints = [{"endpoint": ENDPOINT, "folder": "steps/", "feature_command": "cd steps && cat ../out.txt", "regression_command": None,
+                      "support_folders": ["steps/"]}]
         self.scope.write_text(json.dumps({"endpoints": endpoints, "phases": [phase]}, ensure_ascii=False), encoding="utf-8")
 
     def run_tests(self, what: str, label: str, source: str | list[str] | None = None, reason: str | None = None, site: str | None = None,
@@ -337,16 +338,30 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(code, 0, result)
         self.assertEqual((result["unnamed_test_files"], result["unnamed_product_files"]), ([], []))
 
-    def test_unnamed_without_test_folder_counts_as_product(self) -> None:
-        """段檔找不到這個 Endpoint 的 `cd <資料夾>` 時分不出測試支援檔,沒點名的都當產品碼,並寫進 notes。"""
+    def set_endpoint(self, **fields) -> None:
+        scope = json.loads(self.scope.read_text(encoding="utf-8"))
+        scope["endpoints"][0].update(fields)
+        self.scope.write_text(json.dumps(scope, ensure_ascii=False), encoding="utf-8")
+
+    def test_unnamed_without_support_folders_counts_as_product(self) -> None:
+        """段檔沒有寫明這個 Endpoint 的 support_folders(舊 tasks.md 沒有這一欄)時,即使 Runner 是 `cd steps`,沒點名的檔也一律當產品碼,notes 說明預設。"""
         green = self.go_green(extra=("steps/support/world.ts",))
         scope = json.loads(self.scope.read_text(encoding="utf-8"))
-        scope["endpoints"] = []
+        del scope["endpoints"][0]["support_folders"]
         self.scope.write_text(json.dumps(scope, ensure_ascii=False), encoding="utf-8")
         code, result = self.check(green)
         self.assertEqual(code, 1)
         self.assertEqual(result["unnamed_product_files"], ["steps/support/world.ts"])
-        self.assertTrue(any("cd <資料夾>" in n for n in result["notes"]), result["notes"])
+        self.assertTrue(any("support_folders" in n and "一律當產品碼" in n for n in result["notes"]), result["notes"])
+
+    def test_runner_cd_folder_is_not_support_folder(self) -> None:
+        """一般專案:Runner 是 `cd backend && uv run pytest`、測試支援資料夾寫 `backend/tests/`;改了沒點名的 backend/app/x.py 是產品碼,判不過,
+        backend/tests/ 底下的照樣算測試支援檔。"""
+        green = self.go_green(extra=("backend/app/x.py", "backend/tests/conftest.py"))
+        self.set_endpoint(feature_command="cd backend && uv run pytest ../specs/truth/features/backend", support_folders=["backend/tests/"])
+        code, result = self.check(green)
+        self.assertEqual(code, 1)
+        self.assertEqual((result["unnamed_test_files"], result["unnamed_product_files"]), (["backend/tests/conftest.py"], ["backend/app/x.py"]))
 
     def test_long_command_warnings(self) -> None:
         """005 E1 Phase 11 的情況:`--run command` 跑整個 features 資料夾、或超過 120 秒,列在 warnings,ok 不受影響;
