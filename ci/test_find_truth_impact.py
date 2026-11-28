@@ -9,7 +9,8 @@ fixture 是暫存目錄裡的小 git repo,dsl.md 與 Feature File 擷取、縮�
 DELETE Rule → shared_sentences 以句型列出其他使用的 Rule(被刪的 Rule 從分支起點讀回,不放進 hits);列舉值直接搜步驟;契約元素走介面來源;
 情境結束檢查略過單元情境;--from-changes;找不到的元素回 unresolved;參數與檔案錯誤 exit 2;
 清單內的檔裡沒登記的 Rule 進 by_file(listed);dsl.md 已經刪掉的定義從分支起點讀回(removed_definitions);
-MODIFY 的 Rule 留下的孤兒句型(orphan_sentences);追不到的元素列在 unresolved_items。
+MODIFY 的 Rule 留下的孤兒句型(orphan_sentences);追不到的元素列在 unresolved_items;
+列舉值只經由句型語意命中的 Example 是可能波及(照樣在 hits),步驟或表格裡真的有這個值的才是定義改變。
 用法:python3 -m unittest ci.test_find_truth_impact(只用標準函式庫與 git)
 """
 
@@ -487,6 +488,79 @@ class RemovedAndOrphanTest(unittest.TestCase):
         self.assertEqual([(u["truth_file"], u["element"], u["action"]) for u in summary["unresolved_items"]],
                          [("features/backend/dsl.md", "介面來源「錯誤碼與拒絕時的 `message` 文字」", "MODIFY")])
         self.assertEqual(summary["unresolved"], 1)
+
+
+class EnumThroughSemanticsTest(unittest.TestCase):
+    """列舉值:句型的語意提到值,不代表用到那個句型的 Example 都用到這個值。
+    「傳訊息」的語意改成提到「不在房間裡」;傳送訊息.feature 用到「傳訊息」但沒有這個值 → 可能波及(照樣在 hits);
+    房間關閉與聊天.feature 的步驟有 "不在房間裡"、拒絕原因.feature 的 Examples 表格子是不在房間裡 → 定義改變。"""
+
+    OUTLINE = "features/backend/拒絕原因.feature"
+    OUTLINE_RULE = "傳訊息被拒絕時必須回報原因"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.tmp = tempfile.TemporaryDirectory()
+        repo = cls.repo = Path(cls.tmp.name)
+        truth = repo / "specs" / "truth"
+        dsl = DSL.replace("| 送 `{ t: \"chat\", text: 展開後的內容 }` |", "| 送 `{ t: \"chat\", text: 展開後的內容 }`;房間關閉後送出時以不在房間裡拒絕 |")
+        assert dsl != DSL
+        write(truth / "features" / "backend" / "dsl.md", dsl)
+        write(truth / SEND, SEND_FEATURE)
+        write(truth / CLOSED, CLOSED_FEATURE)
+        write(truth / cls.OUTLINE, f"""Feature: 拒絕原因
+
+  Rule: {cls.OUTLINE_RULE}
+
+    @002-US2-BE-08
+    Scenario Outline: 離開後傳訊息
+      Given 房號 "1234" 的房間裡有:
+        | 玩家  | 身分 |
+        | Alice | 房主 |
+      When "Alice" 傳訊息 "<內容>"
+      Then 前一個動作被拒絕,原因是 "<原因>"
+
+      Examples:
+        | 內容 | 原因       |
+        | 嗨   | 不在房間裡 |
+""")
+        git(repo, "init", "-q")
+        git(repo, "add", ".")
+        git(repo, "commit", "-q", "-m", "起點")
+        base = git(repo, "rev-parse", "HEAD")
+        cls.plan = repo / "specs" / "plans" / "006-改拒絕原因"
+        write(cls.plan / "spec.md", f"# 功能規格\n\n**分支起點**:`{base}`\n\n- **FR-001** 範例需求\n")
+        write(cls.plan / "truth-changes.md", """# Truth 變更清單
+
+| Truth 檔 | 元素 | 動作 | 登記者 | 依據 |
+|---|---|---|---|---|
+| `features/backend/dsl.md` | 列舉值「原因/不在房間裡」 | MODIFY | dsl-refine | FR-001 |
+""")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+
+    def report(self) -> dict:
+        done = subprocess.run([sys.executable, str(SCRIPT), "--plan", str(self.plan), "--repo", str(self.repo), "--from-changes"],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_semantics_only_is_possible_but_kept_in_hits(self) -> None:
+        report = self.report()
+        hits = {(h["feature"], h["rule"]): h for h in report["elements"][0]["hits"]}
+        for title in (RULE_SEND_TITLE, RULE_ORDER_TITLE, RULE_ALONE_TITLE):
+            self.assertIn((SEND, title), hits, "只經由句型語意命中的照樣留在 hits")
+            self.assertEqual(hits[(SEND, title)]["kind"], "可能波及", title)
+        self.assertEqual(hits[(CLOSED, RULE_CLOSED_TITLE)]["kind"], "定義改變", "步驟裡有 \"不在房間裡\"")
+        self.assertEqual(hits[(self.OUTLINE, self.OUTLINE_RULE)]["kind"], "定義改變", "Examples 表的格子是不在房間裡")
+
+    def test_summary_counts_only_value_users_as_definition_changed(self) -> None:
+        summary = self.report()["summary"]
+        self.assertEqual(sorted(b["feature"] for b in summary["by_file"]), sorted([CLOSED, self.OUTLINE]))
+        self.assertEqual(summary["possible_files"], [SEND])
+        self.assertEqual(summary["definition_changed"], 2)
 
 
 if __name__ == "__main__":

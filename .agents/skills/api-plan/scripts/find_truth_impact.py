@@ -14,7 +14,8 @@ Truth 檔相對於 specs/truth,例如 `features/backend/dsl.md|共用定義「�
   另外把每個 Feature File 的步驟和句型比對(`"{x}"` 對任一段雙引號字串、裸的 `{x}` 對任意文字),對得上的也算。
 - 共用定義、列舉值、情境結束檢查:dsl.md 裡哪些句型的整列(句型、參數、Data Table、預設參數、測試撰寫語意)提到它的名稱,再走句型 → 案例;
   共用定義與介面 token 多走一層:提到它的其他共用定義,再找提到那些定義的句型。列舉值另外直接搜 Feature File 步驟裡的 `"<值>"`
-  與 Data Table、Examples 表裡等於值的格子。情境結束檢查的章節開頭寫了「一律執行」時,這個端點每一個非單元情境
+  與 Data Table、Examples 表裡等於值的格子;列舉值只經由句型語意命中的 Example 標「可能波及」(用到那個句型不代表用到這個值),
+  照樣放進 hits(tasks 靠它找要跟著改的 Step Definition)。情境結束檢查的章節開頭寫了「一律執行」時,這個端點每一個非單元情境
   (When 對到的句型語意不含「不用伺服器」)都算命中。
 - 契約、DBML、techstack 元素:各端點 dsl.md「介面來源」表中,依據欄同時提到該 Truth 檔檔名與元素末段名稱
   (`operations.receiveChat` → receiveChat、`components.schemas.Error` → Error、`Table rooms.rematch_count` → rooms、
@@ -39,7 +40,8 @@ Truth 檔相對於 specs/truth,例如 `features/backend/dsl.md|共用定義「�
 動作是 ADD 的元素不追蹤(新增的元素沒有既有的使用者),hits 為空陣列。
 
 kind:只有來源是 features/**(dsl.md 的定義、Feature File 的 Rule)而且是直接引用(句型本身、它的案例或步驟、句型的語意
-直接提到該元素、步驟或表格裡直接出現列舉值、情境結束檢查寫明一律執行)才是「定義改變」;多走一層定義才到的標「可能波及」。
+直接提到該元素(列舉值除外)、步驟或表格裡直接出現列舉值、情境結束檢查寫明一律執行)才是「定義改變」;多走一層定義才到的、
+列舉值只經由句型語意提到它才到的,標「可能波及」。
 來源是契約(contracts/**)、DBML(data/**)、techstack.md 的命中一律是「可能波及」:Feature File 只經由 dsl.md 的句型看到這些介面,
 介面真的改了句型的意思時,dsl-refine 必須 MODIFY 那個句型,清單裡那一列才是精準的觸發點;這裡列出的只是要回頭確認的候選。
 同一條 Rule 有任一條直接的路就算「定義改變」,via 裡間接的那幾條路前面標〔可能波及〕。
@@ -484,8 +486,9 @@ def trace_dsl(project: Project, endpoint_key: str, element: str, hits: Hits, not
             if gone():
                 return None
             return f"dsl.md 的「列舉值」表沒有 參數「{param}」值「{value}」;寫成 列舉值「參數/值」"
-        for sentence, via, kind in sentences_mentioning(dsl, value, hop=False):
-            hit_sentence(hits, endpoint, sentence, via, kind, notes=notes)
+        # 只經由句型語意提到這個值命中的 Example 不一定用到這個值,降為可能波及;步驟或表格裡真的出現這個值的才是定義改變
+        for sentence, via, _ in sentences_mentioning(dsl, value, hop=False):
+            hit_sentence(hits, endpoint, sentence, via, KIND_MAYBE, notes=notes)
         for ex in endpoint["examples"]:
             if any(f'"{value}"' in st[1] for st in ex["steps"]):
                 hits.add(ex, f"步驟裡有 \"{value}\"", KIND_DEF)
