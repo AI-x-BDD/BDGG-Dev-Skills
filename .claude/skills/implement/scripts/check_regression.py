@@ -4,7 +4,7 @@
 # ///
 """交付前的 Truth 全部回歸:執行 tasks.md〈端點〉表每個 Endpoint 的回歸指令,比對通過的 Scenario 數和那個端點資料夾全部的 Scenario 數。
 
-端點:tasks.md `## 端點` 表的每一列;第二欄是 `features/` 底下的資料夾,標題含「回歸」的那一欄(沒有時取第四欄)第一段反引號是回歸指令;
+端點:tasks.md `## 端點` 表(到下一個 `#` 開頭的標題為止,`### 依賴矩陣` 不算)第一欄是 `E<數字>…` 或以「跨端點」開頭的每一列;第二欄是 `features/` 底下的資料夾,標題含「回歸」的那一欄(沒有時取第四欄)第一段反引號是回歸指令;
       那一欄以「無」開頭或沒有反引號指令的列(跨端點)不跑,列在 skipped
 Scenario 數:以官方 Gherkin parser 編譯 `<--repo>/specs/truth/features/<資料夾>/` 底下每個 `.feature` 的 pickle
       (Scenario Outline 每個 Examples 列一個),total 是全部,manual 是其中帶 `@人工` 的
@@ -28,6 +28,7 @@ from gherkin.pickles.compiler import Compiler
 
 ENDPOINT_HEADING = re.compile(r"^## 端點\s*$")
 CODE = re.compile(r"`([^`]+)`")
+ENDPOINT_ROW = re.compile(r"^(?:E\d+|跨端點)")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 BEHAVE_LINE = re.compile(r"^\s*(\d+) scenarios? passed,(.*)$", re.MULTILINE)
@@ -55,7 +56,7 @@ def read_text(path: Path, hint: str) -> str:
 
 
 def parse_endpoints(text: str) -> list[dict]:
-    """讀 `## 端點` 表:第一欄 Endpoint、第二欄資料夾、回歸欄的第一段反引號指令(以「無」開頭或沒有指令時是 None)。"""
+    """讀 `## 端點` 表(到下一個 `#` 開頭的標題為止,`### 依賴矩陣` 不算進來;只收第一欄是 `E<數字>…` 或以「跨端點」開頭的列):第一欄 Endpoint、第二欄資料夾、回歸欄的第一段反引號指令(以「無」開頭或沒有指令時是 None)。"""
     rows: list[dict] = []
     inside = False
     regression_index = 3
@@ -63,7 +64,7 @@ def parse_endpoints(text: str) -> list[dict]:
         if ENDPOINT_HEADING.match(line):
             inside = True
             continue
-        if inside and line.startswith("## "):
+        if inside and line.startswith("#"):  # 下一個標題(含 `### 依賴矩陣`)就是表的結尾
             break
         if not inside or not line.strip().startswith("|"):
             continue
@@ -73,7 +74,7 @@ def parse_endpoints(text: str) -> list[dict]:
         if cells[0] == "Endpoint":
             regression_index = next((i for i, c in enumerate(cells) if "回歸" in c), 3)
             continue
-        if len(cells) <= regression_index:
+        if not ENDPOINT_ROW.match(cells[0]) or len(cells) <= regression_index:
             continue
         cell = cells[regression_index]
         codes = CODE.findall(cell)

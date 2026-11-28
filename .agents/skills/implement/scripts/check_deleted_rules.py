@@ -36,6 +36,7 @@ PHASE = re.compile(r"^## Phase (\d+):\s*`?([^`]+?)`?\s*$")
 ENDPOINT_HEADING = re.compile(r"^## 端點\s*$")
 RULE_LINE = re.compile(r"^\s*(?:Rule|規則)\s*:\s*(.*?)\s*$")
 CODE = re.compile(r"`([^`]+)`")
+ENDPOINT_ROW = re.compile(r"^(?:E\d+|跨端點)")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 BEHAVE_LINE = re.compile(r"^\s*(\d+) scenarios? passed,(.*)$", re.MULTILINE)
@@ -88,19 +89,19 @@ def deleted_rows(text: str) -> list[dict]:
 
 
 def folder_runners(text: str) -> dict[str, str]:
-    """讀 `## 端點` 表:資料夾 → 「資料夾 Runner」(第三欄第一段反引號)。"""
+    """讀 `## 端點` 表(到下一個 `#` 開頭的標題為止,`### 依賴矩陣` 不算進來;只收第一欄是 `E<數字>…` 或以「跨端點」開頭的列):資料夾 → 「資料夾 Runner」(第三欄第一段反引號)。"""
     runners: dict[str, str] = {}
     inside = False
     for line in text.splitlines():
         if ENDPOINT_HEADING.match(line):
             inside = True
             continue
-        if inside and line.startswith("## "):
+        if inside and line.startswith("#"):  # 下一個標題(含 `### 依賴矩陣`)就是表的結尾
             break
         if not inside or not line.strip().startswith("|"):
             continue
         cells = cells_of(line)
-        if len(cells) < 3 or cells[0] == "Endpoint" or all(set(c) <= set("-: ") for c in cells):
+        if len(cells) < 3 or not ENDPOINT_ROW.match(cells[0]):
             continue
         codes = CODE.findall(cells[2])
         if codes:
