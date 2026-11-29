@@ -38,6 +38,7 @@ case "$(cat mode)" in
   old) echo "1 scenario passed, 0 failed, 0 skipped" ;;
   new) echo "0 scenarios passed, 1 failed, 0 skipped"; exit 1 ;;
   undef) echo "0 scenarios passed, 0 failed, 0 skipped"; echo "0 steps passed, 0 failed, 0 skipped, 1 undefined"; exit 1 ;;
+  partial) echo "0 scenarios passed, 1 failed, 1 skipped"; exit 1 ;;
   short) echo "0 scenarios passed, 0 failed, 0 skipped" ;;
 esac
 """
@@ -117,6 +118,24 @@ class TruthChecksTest(unittest.TestCase):
         self.assertEqual(code, 1, report)
         self.assertEqual(report["rules"][0]["verdict"], "not_runnable")
         self.assertIn("undefined", report["rules"][0]["reason"])
+
+    def test_failed_with_skipped_is_not_runnable(self) -> None:
+        code, report = self.deleted("partial")
+        self.assertEqual(code, 1, report)
+        self.assertEqual(report["rules"][0]["verdict"], "not_runnable")
+        self.assertIn("skipped", report["rules"][0]["reason"])
+
+    def test_cucumber_js_keeps_feature_suffix(self) -> None:
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            import check_deleted_rules
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        name = "已刪除的Rule_1_判定勝負.feature"
+        command = check_deleted_rules.command_for("cd frontend && npx cucumber-js ../specs/truth/features/frontend", "frontend", name)
+        self.assertTrue(command.endswith(f"../specs/truth/features/frontend/{name}"), command)
+        command = check_deleted_rules.command_for("cd frontend && npx playwright test ../specs/truth/features/frontend", "frontend", name)
+        self.assertTrue(command.endswith("frontend/已刪除的Rule_1_判定勝負"), command)
 
     def test_missing_base_exits_2(self) -> None:
         (self.plan / "spec.md").write_text("# 規格\n", encoding="utf-8")

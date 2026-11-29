@@ -11,10 +11,10 @@
       (連同 Rule 上方的 tag 行);`(整個檔)` 時是整個檔。寫成暫時的檔
       `<--repo>/specs/truth/features/<端點>/已刪除的Rule_<序號>_<檔名>.feature`,執行完一定刪掉;同名的檔已經存在時不執行,exit 2
 指令:tasks.md〈端點〉表那個資料夾的「資料夾 Runner」(第三欄第一段反引號;給了 --runner 時改用它,用在 worktree 裡要讓匯入指向 worktree 的寫法),
-      把指到 `specs/truth/features/<端點>` 的那一段換成暫時的檔(behave 帶 `.feature`,其他 runner 不帶);
+      把指到 `specs/truth/features/<端點>` 的那一段換成暫時的檔(behave、cucumber-js 帶 `.feature`,其他 runner 不帶);
       在 `--repo` 以 shell 執行,解析 behave、playwright 或 cucumber-js 印出的計數
 判定(每條被刪的 Rule 各一個):
-      red            通過 0 個、失敗至少 1 個,而且沒有 undefined、pending:舊行為已經不成立
+      red            通過 0 個、失敗數不少於可執行的 Scenario 數,而且沒有 skipped、undefined、pending、interrupted 等未完成的:舊行為已經不成立
       still_green    有通過的 Scenario:舊行為還在,實作還沒有照 CH 改掉
       not_runnable   其餘(步驟 undefined、runner 起不來、計數看不懂、舊 Example 全是 @人工):沒有驗到,要標未驗證並寫出原因
 結果以 JSON 寫到 stdout:rules(每條的 feature、element、ch、temp_file、command、scenarios、run、verdict、reason)、summary、
@@ -144,7 +144,7 @@ def command_for(runner: str, folder: str, name: str) -> str | None:
             if "/" in t and (bare := re.sub(r"^(\.{1,2}/)+", "", t.strip("\"'").rstrip("/"))) and target.endswith(bare)]
     if not hits:
         return None
-    suffix = name if "behave" in runner else name[:-len(".feature")]
+    suffix = name if "behave" in runner or "cucumber" in runner else name[:-len(".feature")]
     tokens[hits[-1]] = tokens[hits[-1]].rstrip("/") + "/" + suffix
     return " ".join(tokens)
 
@@ -249,13 +249,18 @@ def main() -> int:
             entry["reason"] = "看不懂 runner 的輸出,取不到計數;輸出最後幾行:" + " / ".join(output.strip().splitlines()[-5:])
             continue
         passed, failed = counts.get("passed", 0), counts.get("failed", 0)
-        blocked = {k: v for k, v in counts.items() if k in ("undefined", "pending", "untested", "did not run", "error", "errored") and v}
+        blocked = {k: v for k, v in counts.items() if k not in ("passed", "failed") and v}
+        expected = entry["scenarios"]
         if passed > 0:
             entry["verdict"] = "still_green"
             entry["reason"] = f"舊 Example 有 {passed} 個通過(失敗 {failed} 個):舊行為還在"
-        elif failed > 0 and not blocked:
+        elif failed >= expected and not blocked:
             entry["verdict"] = "red"
             entry["reason"] = f"舊 Example {failed} 個全部失敗:舊行為已經不成立"
+        elif failed > 0 and blocked:
+            entry["reason"] = f"舊 Example 沒有全部跑完:失敗 {failed} 個,另有 " + "、".join(f"{v} 個 {k}" for k, v in blocked.items()) + f"(可執行的 Scenario 共 {expected} 個)"
+        elif failed > 0:
+            entry["reason"] = f"舊 Example 只有 {failed} 個失敗,可執行的 Scenario 有 {expected} 個:其餘沒有被 Runner 選到"
         else:
             entry["reason"] = "舊 Example 沒有跑到斷言:" + ("、".join(f"{v} 個 {k}" for k, v in blocked.items()) or f"通過 0 個、失敗 0 個(結束碼 {done.returncode})")
 
