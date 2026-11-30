@@ -15,7 +15,7 @@ description: specify 交出 spec.md 之後、要在技術研究之前把規格�
 
 ## Phase 3: 改寫 spec.md
 1. Write 依 `rules/spec改寫-規範.md` **把澄清結果改寫進 spec.md**:決策寫進對應的章節,問答追加到釐清紀錄。
-2. Delegate 執行 `uv run scripts/check_spec.py --spec <spec.md 的路徑>` **取得 spec.md 的結構檢查結果**;若有不過 → 跳至 Phase 3 Step 1。
+2. Delegate 執行 `uv run scripts/check_spec.py --spec <spec.md 的路徑> --truth <specs/truth 的路徑>` **取得 spec.md 的結構檢查結果**;若有不過 → 跳至 Phase 3 Step 1。
 3. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 3 Step 1;若剩餘的風險都不會改變規格 → 跳至 Phase 4 Step 1。
 4. Ask **問使用者要不要再開一場**;若使用者要 → 跳至 Phase 2 Step 1。
 
