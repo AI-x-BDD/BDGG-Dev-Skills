@@ -20,7 +20,8 @@
 契約檔的操作名用簡單的行解析取得,不是完整的 YAML 解析器:OpenAPI 取每一行 `operationId: <名稱>` 的值;
 AsyncAPI 取根層級(縮排 0)`operations:` 底下第一層的 key。限制:不支援 flow 寫法(`operations: {a: …}`)、錨點與別名、
 多文件 YAML,也不讀 `$ref` 指到的外部檔;引號包住的 key 會去掉引號。
-解析不到任何模式對照表資料列時視為格式讀錯,exit code 2。
+模式對照表只有表頭、沒有資料列是合法的「零模式」結果(候選 Problem 全被初步精煉化解或掛著、這次沒有套任何模式);
+這時 §6 可以沒有任何 `### 候N`。找不到表頭含「用了什麼模式」的表才視為格式讀錯,exit code 2。
 結果以 JSON 寫到 stdout(design、passed、checks);有任何一項不過時 exit code 是 1,全過是 0,參數或檔案錯誤是 2。
 """
 
@@ -228,8 +229,9 @@ def main() -> int:
 
     # 3. 模式對照表
     header, rows = find_table(section(prose, REQUIRED_H2[0][1], 2), "用了什麼模式")
-    if not rows:
-        fail(f"{args.design} 的 `## 模式對照表` 底下解析不到任何資料列(表頭要有「用了什麼模式」);確認 --design 給的是 design-plan 的設計文件、表格照 templates/design.md 的格式寫。")
+    if header is None:
+        fail(f"{args.design} 的 `## 模式對照表` 底下解析不到表頭含「用了什麼模式」的表;確認 --design 給的是 design-plan 的設計文件、表格照 templates/design.md 的格式寫。")
+    pattern_rows = len(rows)
     req_col = column(header, "來自哪條需求", 2)
     for number, text, row in rows:
         if len(row) != 5 or not all(row):
@@ -326,7 +328,7 @@ def main() -> int:
             bad(R_MODULES, number, text, "改變原因要寫核心競爭力、豐富的選項、整合的易用性或應用,加上說明與需求編號")
 
     # 8. §6 每筆候N
-    if not record_ids:
+    if not record_ids and pattern_rows:
         bad(R_RECORDS, 0, "", "§6 模式紀錄底下沒有任何 `### 候N` 標題")
     for cid, heading_line in record_ids.items():
         block = section(records, re.compile(rf"^### 候{cid}(\s|$)"), 3) or []
