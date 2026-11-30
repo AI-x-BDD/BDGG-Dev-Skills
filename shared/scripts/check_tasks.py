@@ -75,6 +75,16 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
                   與清單在這個檔每一列依據的 CH、FR、NFR、SC
   dsl.md 的變更   清單裡 `features/<端點>/dsl.md` 的 MODIFY 與 DELETE,都寫在同一個端點某個 phase 的 📎
                   (`specs/truth/features/<端點>/dsl.md` § 清單的元素原文)
+  設計文件        Endpoint 的設計文件從 plan.md 查:〈分析波段〉Planner 是 design-plan 的步驟(S 編號 → E 編號),
+                  Documentation 樹裡註解寫那個 S 編號、design-plan 的檔就是那個 E 的設計文件(`specs/truth/design/<檔名>.md`);
+                  design-plan 的步驟在樹裡找不到產出、樹裡的產出對不到 design-plan 的步驟、產出檔不在 --repo、
+                  清單登記了 `design/` 的檔卻沒有任何 E 對得到它,都不過。
+                  有設計文件的 Endpoint,它每個有 🔴🟢🔵 的 Feature File phase,phase 層或任務層的 📎 至少引用一次它的設計文件,
+                  或在 phase 層寫 `- **設計**:無(<理由>)`(這個檔不走設計裡任何流程);兩者都寫、沒寫理由,
+                  或沒有設計文件的 Endpoint 寫了 **設計**,都不過。
+                  📎 引用 `specs/truth/design/…` 時:檔在 --repo 存在、是這個 phase 的 Endpoint 的設計文件;
+                  § 後以「、」分隔的每一項,寫成「流程 流N」「模組 模N」「模式 候N」時那個編號在檔裡找得到,
+                  寫成「類別 <名稱>」時那個名稱在檔裡找得到,其餘當段落名,要是檔裡某個標題的文字
   影響            要給 --impact(find_truth_impact.py --from-changes 輸出的 JSON);沒給時這一項是「未檢查」,不算過也不算不過。
                   summary.by_file 每一列(kind 為定義改變的 Feature File × 造成它的那一列變更;清單外的檔,加上清單內的檔裡沒登記的 Rule)
                   在 `## 影響` 表恰好有一列(被波及的 Feature File、來自哪一列變更對得上);表上沒有多出 by_file 以外的列,by_file 是空的時只寫一列「沒有」;
@@ -130,7 +140,7 @@ PHASE_SUB = re.compile(r"^- (⚙|📎) (.*)$")
 # 沒有規格檔的端點:phase 層寫 `⚙ 無(<理由>)`,理由不能空
 GEAR_NONE = re.compile(r"^無\s*[((]\s*(\S.*?)\s*[))]\s*$")
 NO_PLANNER = "無合適的 planner"
-PHASE_FIELD = re.compile(r"^- \*\*(Endpoint|範圍|依賴|Story|Runner|不排量測的 SC、NFR)\*\*\s*[::]\s*(.*)$")
+PHASE_FIELD = re.compile(r"^- \*\*(Endpoint|範圍|依賴|Story|Runner|設計|不排量測的 SC、NFR)\*\*\s*[::]\s*(.*)$")
 PHASE_HEADING = re.compile(r"^## Phase (\d+):\s*(.*)$")
 FEATURE_TITLE = re.compile(r"^`(features/[^`]+\.feature)`$")
 CHECKPOINT = re.compile(r"^\*\*Checkpoint\*\*")
@@ -181,9 +191,16 @@ C_CHECKPOINT = "只有跨端點、NFR 重構與全域測試區寫 Checkpoint"
 C_CLIP_TAGS = "Feature File phase 的 📎 涵蓋這次的 tag 與清單依據的 CH、FR、NFR、SC"
 C_DSL = "dsl.md 的 MODIFY 與 DELETE 都寫在同一個端點某個 phase 的 📎"
 C_IMPACT = "〈影響〉表列出清單外每個被波及的檔,去處的 phase 或待決問題對得上"
+C_DESIGN = "有設計文件的 Endpoint,Feature File phase 的 📎 引用它或寫 設計:無,引用找得到"
 CHECKS = [C_IDS, C_ANCHOR, C_GEAR, C_CLIP, C_COVER, C_SC, C_STEP, C_FLASK, C_GREEN_FILE, C_CITE, C_PATH, C_FEATURE_PHASE,
           C_TRIPLE, C_REMOVE, C_SCOPE, C_FIELDS, C_ENDPOINT_TABLE, C_DEPEND, C_NFR, C_CHECKPOINT, C_CLIP_TAGS, C_DSL, C_IMPACT,
-          C_SENTENCE, C_GUARD, C_RETIRE]
+          C_SENTENCE, C_GUARD, C_RETIRE, C_DESIGN]
+DESIGN_PREFIX = TRUTH + "/design/"
+DESIGN_PLANNER = "design-plan"
+DOC_ROOT = re.compile(r"^(\S+/)\s*(?:#.*)?$")
+DOC_ENTRY = re.compile(r"^((?:[│ ] {3})*)[├└]── (\S+)(.*)$")
+DOC_OUTPUT = re.compile(r"#\s*(S\d+(?:、S\d+)*) (?:產出|ADD|MODIFY)[((].+?[,,]\s*([a-z]+-plan)[))]")
+DESIGN_ITEM = re.compile(r"^(流程|模組|模式|類別)\s+(\S+)$")
 CALLS = re.compile(r"^- \*\*呼叫關係\*\*\s*[::]\s*(.*)$")
 CALL_PAIR = re.compile(r"(E\d+)\s*(?:→|->)\s*(E\d+)")
 MATRIX_HEADING = "### 依賴矩陣"
@@ -860,6 +877,65 @@ def plan_planners(plan: str) -> dict[str, set[str]]:
     return result
 
 
+def plan_design_docs(plan: str) -> tuple[dict[str, set[str]], list[str]]:
+    """回傳 E 編號 → 它的設計文件(`specs/truth/design/…`),以及對不上的地方。
+    〈分析波段〉Planner 是 design-plan 的步驟給出 S → E;Documentation 樹裡註解寫那個 S、design-plan 的檔就是它的產出。"""
+    steps: dict[str, str] = {}
+    in_section = False
+    for line in plan.splitlines():
+        if line.startswith("#"):
+            in_section = "分析波段" in line
+            continue
+        cells = table_cells(line) if in_section else None
+        if cells and len(cells) >= 4 and re.fullmatch(r"S\d+", cells[1]) and DESIGN_PLANNER in [x.strip() for x in cells[3].split("、")]:
+            code = re.match(r"(E\d+)\b", cells[2])
+            if code:
+                steps[cells[1]] = code.group(1)
+    outputs: dict[str, set[str]] = {}
+    root, stack = None, []
+    for line in plan.splitlines():
+        if m := DOC_ROOT.match(line):
+            root, stack = m.group(1), []
+            continue
+        m = DOC_ENTRY.match(line)
+        if not m or root is None:
+            continue
+        depth = len(m.group(1)) // 4
+        del stack[depth:]
+        path = root + "".join(stack) + m.group(2)
+        if m.group(2).endswith("/"):
+            stack.append(m.group(2))
+        out = DOC_OUTPUT.search(m.group(3))
+        if out and out.group(2) == DESIGN_PLANNER:
+            for step in out.group(1).split("、"):
+                outputs.setdefault(step, set()).add(path)
+    result: dict[str, set[str]] = {}
+    problems: list[str] = []
+    for step, code in sorted(steps.items()):
+        paths = outputs.get(step, set())
+        if not paths:
+            problems.append(f"plan.md〈分析波段〉{step} 是 {code} 的 design-plan,Documentation 樹卻沒有註解寫 {step}、design-plan 的檔;補上它的產出 `{DESIGN_PREFIX}<端點短名>.md`")
+        for path in sorted(paths):
+            if not path.startswith(DESIGN_PREFIX) or not path.endswith(".md"):
+                problems.append(f"plan.md 的 Documentation 樹把 `{path}` 寫成 {step} design-plan 的產出;設計文件在 `{DESIGN_PREFIX}` 底下、是 .md")
+            else:
+                result.setdefault(code, set()).add(path)
+    for step in sorted(set(outputs) - set(steps)):
+        problems.append(f"plan.md 的 Documentation 樹把 {'、'.join(sorted(outputs[step]))} 寫成 {step} design-plan 的產出,〈分析波段〉的 {step} 卻不是 design-plan,對不到 Endpoint")
+    return result, problems
+
+
+def design_item_problem(text: str, item: str) -> str | None:
+    """設計文件 § 後的一項找不到時回傳原因:流程、模組、模式寫編號,類別寫名稱,其餘當段落名(某個標題的文字)。"""
+    found = DESIGN_ITEM.match(item)
+    if found:
+        kind, name = found.groups()
+        pattern = rf"(?<![\w]){re.escape(name)}(?![\w])"
+        return None if re.search(pattern, text) else f"{kind}「{name}」在設計文件裡找不到"
+    headings = [line.lstrip("#").strip() for line in text.splitlines() if line.startswith("#")]
+    return None if any(item in heading for heading in headings) else f"「{item}」不是設計文件裡任何標題的文字;寫「流程 流N」「模組 模N」「模式 候N」「類別 <名稱>」或段落名"
+
+
 def find_cycle(graph: dict[str, set[str]]) -> list[str] | None:
     """在「phase → 它要等的 phase」的圖裡找一個循環;沒有時回傳 None。"""
     state: dict[str, int] = {}
@@ -1406,6 +1482,58 @@ def main() -> int:
         elif phase["checkpoint"]:
             bad(C_CHECKPOINT, phase["checkpoint"], title, f"端點的 Feature File phase 不寫 **Checkpoint**,完成條件照 Format;Phase {phase['number']} 寫了")
 
+    # 設計文件:Endpoint 的設計文件從 plan.md 查;有設計文件的 Endpoint,🔴🟢🔵 的 phase 引用它或寫 設計:無(理由)
+    design_docs, design_problems = plan_design_docs(docs.get("plan.md", ""))
+    for reason in design_problems:
+        bad(C_DESIGN, 0, "plan.md", reason)
+    for code, paths in sorted(design_docs.items()):
+        for path in sorted(paths):
+            if not (repo / path).is_file():
+                bad(C_DESIGN, 0, path, f"plan.md 寫 {code} 的設計文件是 `{path}`,--repo 裡沒有這個檔;先跑 design-plan,或改正 plan.md 的 Documentation 樹")
+    mapped = {path for paths in design_docs.values() for path in paths}
+    for row in changes:
+        if row["path"].startswith("design/") and f"{TRUTH}/{row['path']}" not in mapped:
+            bad(C_DESIGN, 0, f"{row['path']} § {row['element']}"[:80], f"清單第 {row['line']} 行登記了 `{TRUTH}/{row['path']}`,plan.md〈分析波段〉卻沒有任何 design-plan 的步驟以它為產出,對不到 Endpoint;"
+                "回 system-analysis 在波段表與 Documentation 樹補上那一步")
+    design_cited = 0
+    for phase in phases:
+        if phase["kind"] != "feature":
+            continue
+        title = phase["title"][:60]
+        value = phase["fields"].get("Endpoint", (phase["line"], ""))[1]
+        code = re.match(r"(E\d+)\b", endpoint_name(value))
+        own = design_docs.get(code.group(1), set()) if code else set()
+        clips = list(phase["clips"]) + [clip for t in phase["tasks"] for clip in tasks[t]["clips"]]
+        cited = set()
+        for name, anchor_text in clips:
+            if not name.startswith(DESIGN_PREFIX):
+                continue
+            cited.add(name)
+            design_cited += 1
+            if name not in own:
+                where = f"{code.group(1)} 的設計文件是 {'、'.join(f'`{p}`' for p in sorted(own))}" if own else f"plan.md 沒有替 Endpoint「{endpoint_name(value)}」指派 design-plan"
+                bad(C_DESIGN, phase["line"], title, f"Phase {phase['number']} 的 📎 引用 `{name}`,但 {where};📎 只引用這個 phase 的 Endpoint 的設計文件")
+            if not (repo / name).is_file():
+                bad(C_DESIGN, phase["line"], title, f"Phase {phase['number']} 的 📎 引用 `{name}`,--repo 裡沒有這個檔")
+                continue
+            text = read_text(repo / name)
+            for item in [part.strip() for part in re.split(r"[、,,]", anchor_text) if part.strip()]:
+                problem = design_item_problem(text, item)
+                if problem:
+                    bad(C_DESIGN, phase["line"], title, f"Phase {phase['number']} 的 📎 `{name}` § {item}:{problem}")
+        none_field = phase["fields"].get("設計")
+        if none_field:
+            line_no, body = none_field
+            if not own:
+                bad(C_DESIGN, line_no, title, f"Phase {phase['number']} 寫了 **設計**,但這個 Endpoint 在 plan.md 沒有設計文件;拿掉這一行")
+            elif not GEAR_NONE.match(body):
+                bad(C_DESIGN, line_no, title, f"Phase {phase['number']} 的 **設計** 要寫成 `- **設計**:無(<理由>)`,括號裡寫這個 Feature File 為什麼不走設計裡任何流程")
+            if cited:
+                bad(C_DESIGN, line_no, title, f"Phase {phase['number']} 寫了 **設計**:無,📎 又引用了設計文件;二選一")
+        elif own and not cited & own and feature_files.get(phase["feature"], {}).get("auto"):
+            bad(C_DESIGN, phase["line"], title, f"Endpoint「{endpoint_name(value)}」的設計文件是 {'、'.join(f'`{p}`' for p in sorted(own))},Phase {phase['number']} 的 📎 卻沒有引用它;"
+                "寫 `<設計文件>` § 這個檔走到的流程與模組,不走設計裡任何流程就在 phase 層寫 `- **設計**:無(<理由>)`")
+
     # 依賴矩陣:呼叫關係的每一組(消費端 → 提供端),消費端有 🔴🟢🔵 的 phase × 提供端有 phase 的檔,每一格都有交代
     depends: dict[str, list[str]] = {}
     graph: dict[str, set[str]] = {path: set() for path in feature_phases}
@@ -1794,6 +1922,7 @@ def main() -> int:
         C_CHECKPOINT: "端點的 Feature File phase 都沒有 Checkpoint,跨端點、NFR 重構與全域測試區都有",
         C_CLIP_TAGS: "每個 Feature File phase 的 📎 都涵蓋這次的 tag 與清單依據的 CH、FR、NFR、SC",
         C_DSL: f"清單裡 dsl.md 的 {len(dsl_rows)} 列 MODIFY、DELETE 都寫在同端點某個 phase 的 📎",
+        C_DESIGN: f"plan.md 對到 {len(design_docs)} 個有設計文件的 Endpoint,{design_cited} 個 📎 引用都對得上,有設計文件的 phase 都引用了它或寫了 設計:無",
         C_IMPACT: f"find_truth_impact 的 by_file {len(needed)} 列在〈影響〉表各有一列,去處的 phase 與待決問題都對得上,跟著改實作的理由寫的行號都是 Example;可能波及的摘要寫了 {possible} 個檔;"
                   f"追不到的 {len(extra['unresolved'])} 項都有判讀,{len(extra['orphans'])} 個孤兒句型與 {len(extra['removed'])} 個已刪掉的定義都有 🗑 移除任務"
         if args.impact else "沒有給 --impact,這一項沒有檢查;把 find_truth_impact.py --from-changes 的輸出存成檔再以 --impact 帶進來",
