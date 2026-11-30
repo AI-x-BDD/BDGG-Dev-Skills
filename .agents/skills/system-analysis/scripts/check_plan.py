@@ -445,7 +445,7 @@ def main() -> int:
         defined = set(re.findall(r"\*\*((?:FR|NFR|SC)-\d+)\*\*", args.spec.read_text(encoding="utf-8")))
         for number, endpoint, row in endpoints:
             cells = CELL_SPLIT.split(row)
-            source = cells[-1] + (cells[-2] if len(cells) == 6 else "")
+            source = cells[-1] + (cells[-2] if len(cells) == 5 else "")
             for rid in REQUIREMENT_ID.findall(source):
                 if rid not in defined:
                     bad(R_SOURCES, f"E{endpoint} 的需求出處 {rid} 在 spec.md 裡沒有定義", number, rid)

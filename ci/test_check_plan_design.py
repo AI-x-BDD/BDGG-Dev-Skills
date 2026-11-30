@@ -28,6 +28,7 @@ SCRIPT = Path(os.environ.get("CHECK_PLAN", ROOT / "system-analysis" / "scripts" 
 EXAMPLE = ROOT / "system-analysis" / "templates" / "plan.example.md"
 PLAN_DIR = "specs/plans/001-chat-bot"
 R_CHANGE = "「這次的變更」欄寫新增或修改既有"
+R_SOURCES = "需求出處的編號都在 spec.md 裡"
 R_DESIGN = "業務邏輯複雜的端點有一步 design-plan"
 
 SPEC = """# 規格: 社群機器人
@@ -227,6 +228,11 @@ class DesignPlanTest(unittest.TestCase):
         self.assertEqual(code, 1)
         failed = self.failed(report)
         self.assertIn("判準編號(①–④)與至少一個需求編號", failed[next(r for r in failed if r.startswith(R_CHANGE))])
+
+    def test_f_undefined_requirement_in_complex_cell_fails(self) -> None:
+        code, report = self.check(self.build(), plan(good_inventory(complex_cell="是(① FR-999)"), WAVES_GOOD))
+        self.assertEqual(code, 1)
+        self.assert_only(report, R_SOURCES, "FR-999")
 
     def test_no_contract_endpoint_fails_with_reason(self) -> None:
         inventory = TABLE_HEAD + "\n" + BACKEND_NEW.format(complex=COMPLEX) + "\n" + OTHERS
