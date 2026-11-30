@@ -12,14 +12,16 @@ description: specify 交出 spec.md 之後、系統分析之前,要讓 PM 把驗
 4. Think 依 `rules/憲法-規範.md` **定出每條條文怎麼套用**:哪幾條 Rule 被 waive 改照條文、有沒有沒點名取代的衝突。
 5. Write 依 `rules/Gherkin-規範.md`、骨架 `templates/acceptance.feature` 與範例 `templates/acceptance.example.feature` **寫出驗收 Gherkin**,放在 Plan 資料夾的 `features/acceptance/` 底下。
 6. Delegate 執行 `uv run scripts/check_acceptance.py --feature <feature 的路徑> --spec <spec.md 的路徑>` **取得驗收 Gherkin 的結構檢查結果**;若有不過 → 跳至 Phase 1 Step 5。
-7. Think **逐條對照腳本沒有判的 Rule**與憲法的條文:waive 列的 Rule 改對照取代它的條文;若有不過 → 跳至 Phase 1 Step 3。
+7. Think **照字面逐步走一遍每條旅程**:從 Background 起記下每一步做完之後的狀態,對照〈Then 只驗前面的步驟建立得到的狀態〉、〈同一條旅程前後的狀態不互相矛盾〉與〈中斷寫成旅程裡執行得到的動作〉;若有不過 → 跳至 Phase 1 Step 3。
+8. Think **逐條對照腳本沒有判的 Rule**與憲法的條文:waive 列的 Rule 改對照取代它的條文;若有不過 → 跳至 Phase 1 Step 3。
 
 ## Phase 2: 澄清待確認並定稿
 1. Delegate 轉交 clarify,**逐題澄清檔頭的待確認項**。
 2. Write **把拍板結果回寫進 feature**:改步驟與數字,拿掉已拍板那條的檔頭註解與 `@待確認-N` tag。
 3. Delegate 執行 `uv run scripts/check_acceptance.py --feature <feature 的路徑> --spec <spec.md 的路徑>` **取得回寫後的結構檢查結果**;若有不過 → 跳至 Phase 2 Step 2。
-4. Think **逐條對照回寫後的憲法條文**;若有不過 → 跳至 Phase 2 Step 2。
-5. Report **交出驗收 Gherkin 的定稿**:feature 的路徑、旅程清單、憲法的對照結果與需要回補 spec.md 的拍板項目。
+4. Think **照字面再走一遍回寫過的旅程**:改過的步驟與數字仍要符合〈Then 只驗前面的步驟建立得到的狀態〉、〈同一條旅程前後的狀態不互相矛盾〉與〈中斷寫成旅程裡執行得到的動作〉;若有不過 → 跳至 Phase 2 Step 2。
+5. Think **逐條對照回寫後的憲法條文**;若有不過 → 跳至 Phase 2 Step 2。
+6. Report **交出驗收 Gherkin 的定稿**:feature 的路徑、旅程清單、憲法的對照結果與需要回補 spec.md 的拍板項目。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
@@ -34,17 +36,21 @@ flowchart TD
         P1S5["5. Write：寫出驗收 Gherkin"]
         P1S6["6. Delegate：取得驗收<br/>Gherkin 的結構檢查結果"]
         G_P1S6_1{"有不過？"}
-        P1S7["7. Think：逐條對照腳本沒有判的 Rule"]
+        P1S7["7. Think：照字面逐步走一遍每條旅程"]
         G_P1S7_1{"有不過？"}
+        P1S8["8. Think：逐條對照腳本沒有判的 Rule"]
+        G_P1S8_1{"有不過？"}
     end
     subgraph P2["Phase 2: 澄清待確認並定稿"]
         P2S1["1. Delegate：逐題澄清檔頭的待確認項"]
         P2S2["2. Write：把拍板結果回寫進 feature"]
         P2S3["3. Delegate：取得回<br/>寫後的結構檢查結果"]
         G_P2S3_1{"有不過？"}
-        P2S4["4. Think：逐條對照回寫後的憲法條文"]
+        P2S4["4. Think：照字面再走一遍回寫過的旅程"]
         G_P2S4_1{"有不過？"}
-        P2S5["5. Report：交出驗收 Gherkin 的定稿"]
+        P2S5["5. Think：逐條對照回寫後的憲法條文"]
+        G_P2S5_1{"有不過？"}
+        P2S6["6. Report：交出驗收 Gherkin 的定稿"]
     end
     End["結束"]
     P1S1 --> P1S2
@@ -57,7 +63,10 @@ flowchart TD
     G_P1S6_1 -->|否| P1S7
     P1S7 --> G_P1S7_1
     G_P1S7_1 -->|是| P1S3
-    G_P1S7_1 -->|否| P2S1
+    G_P1S7_1 -->|否| P1S8
+    P1S8 --> G_P1S8_1
+    G_P1S8_1 -->|是| P1S3
+    G_P1S8_1 -->|否| P2S1
     P2S1 --> P2S2
     P2S2 --> P2S3
     P2S3 --> G_P2S3_1
@@ -66,7 +75,10 @@ flowchart TD
     P2S4 --> G_P2S4_1
     G_P2S4_1 -->|是| P2S2
     G_P2S4_1 -->|否| P2S5
-    P2S5 --> End
+    P2S5 --> G_P2S5_1
+    G_P2S5_1 -->|是| P2S2
+    G_P2S5_1 -->|否| P2S6
+    P2S6 --> End
 ```
 
 ```mermaid
@@ -77,6 +89,6 @@ sequenceDiagram
     Note over User,Sub_1: Phase 2: 澄清待確認並定稿
     Main->>Sub_1: 1. Delegate：逐題澄清檔頭的待確認項
     Sub_1-->>Main: 完成並交回產出
-    Main->>User: 5. Report：交出驗收 Gherkin 的定稿
+    Main->>User: 6. Report：交出驗收 Gherkin 的定稿
 ```
 </details>
