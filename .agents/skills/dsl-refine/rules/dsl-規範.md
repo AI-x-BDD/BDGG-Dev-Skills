@@ -407,10 +407,10 @@ dsl.md 第 195 行 | 原因 | 訊息太長 | …
 
 
 # Rule 12 [must] - 同一個 runner 程序載入的端點之間,同一個句型不可同字異義
-- 定句型時,找出和這個端點在同一個 runner 程序裡載入 Step Definition 的其他端點,在它們的 dsl.md 搜這次的每一個句型;同字的句型只有兩種寫法:意思完全相同就沿用同一句,在「測試撰寫語意」寫明和哪個端點共用同一份 Step Definition;意思不同就換說法,讓句子在這些端點之間不再相同
+- 定句型時,找出和這個端點在同一個 runner 程序裡載入 Step Definition 的其他端點,在它們的 dsl.md 搜這次的每一個句型;**比對的是「匹配範圍」不是字面**:把 `{參數名稱}` 都當成同一個佔位符再比,參數名稱不同(`執行 "{指令}"` 與 `執行 "{命令}"`)、或一句的匹配範圍涵蓋另一句(`收到 {訊息}` 涵蓋 `收到 "{訊息}"` 能匹配的文字)都算重疊;重疊的句型只有兩種寫法:意思完全相同就沿用同一句(連參數名稱都對齊),在「測試撰寫語意」寫明和哪個端點共用同一份 Step Definition;意思不同就換說法,讓句子的固定字樣在這些端點之間不再重疊
 - 同一個 runner 程序指一次 Runner 指令會載入兩個端點的 Step Definition,例如同一份 behave 的 `steps/` 以符號連結放進多個端點資料夾、`cucumber.js` 的 `require` 涵蓋兩個端點的 steps;依 techstack.md 的測試列判斷,判斷不了時當作共用
 - 各自有 runner 程序的端點(例如前端 Playwright、後端 behave)之間同字異義不違反這條
-- 為什麼:behave 與 cucumber-js 的 step 在一個程序裡全域註冊,兩個端點各定義一次同一句,runner 載入時就丟 `AmbiguousStep`,兩個端點的情境一個都跑不了;〈每個端點只有一份 dsl.md,就地合併成現況〉只保證一個端點裡一句一個定義,bdd 遇到 ambiguous 退回時,要靠這一條才知道怎麼改
+- 為什麼:behave 與 cucumber-js 的 step 在一個程序裡全域註冊,而且比的是匹配範圍、不看參數名稱;兩個端點各定義一次重疊的句子(實測 behave 1.3.3 先註冊 `執行 "{指令}"` 再註冊 `執行 "{命令}"`,第二次就丟 `AmbiguousStep`),runner 載入時就失敗,兩個端點的情境一個都跑不了;〈每個端點只有一份 dsl.md,就地合併成現況〉只保證一個端點裡一句一個定義,bdd 遇到 ambiguous 退回時,要靠這一條才知道怎麼改
 
 ## good example
 - `cli` 與 `hook` 兩個端點共用 `tests/behave/steps/`;`cli` 已有 When `執行 "{指令}"`(在終端機執行),`hook` 要的是「git hook 收到一個指令」;**意思不同,`hook` 換說法**
@@ -442,4 +442,21 @@ specs/truth/features/hook/dsl.md  | `執行 "{指令}"` | … | 和 cli 端點�
 ```
 frontend(Playwright) | `"{玩家}" 傳訊息 "{內容}"`
 backend(behave)     | `"{玩家}" 送出 chat 訊息 "{內容}"`   ← 不必改
+```
+
+## good example
+- 參數名稱也要對齊:`hook` 與 `cli` 意思相同、共用同一份 Step Definition,**句子連 `{指令}` 這個參數名稱都寫得一樣**;意思不同的話則換掉固定字樣(`hook 收到指令 "{指令}"`)
+```
+specs/truth/features/cli/dsl.md   | `執行 "{指令}"` | … | 在暫存的 HOME 底下以子行程執行指令 |
+specs/truth/features/hook/dsl.md  | `執行 "{指令}"` | … | 和 cli 端點共用同一份 Step Definition |
+```
+
+## bad example
+- 參數名稱不同、字面不同,但匹配範圍相同;**`hook` 寫 `執行 "{命令}"`**,和 `cli` 的 `執行 "{指令}"` 在 behave 眼中是同一個 step,只搜字面相同的句型會漏掉
+```
+specs/truth/features/cli/dsl.md   | `執行 "{指令}"` | … | 在暫存的 HOME 底下以子行程執行指令 |
+specs/truth/features/hook/dsl.md  | `執行 "{命令}"` | … | 把指令寫進 hook 的 stdin |
+
+$ uvx --from behave==1.3.3 behave specs/truth/features/cli
+behave.step_registry.AmbiguousStep: @when('執行 "{命令}"') has already been defined in existing step
 ```
