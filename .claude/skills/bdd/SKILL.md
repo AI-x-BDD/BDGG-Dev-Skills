@@ -12,7 +12,7 @@ description: dsl-refine 交出 Feature File 與 dsl.md 之後、要逐個 Scenar
 4. Read 依 `rules/共用-規範.md` dsl-refine 交出的 **Feature Files 與 dsl.md、專案現況**;若 Feature Files 不存在 → 跳至 Phase 5 Step 1;若呼叫的是 Red → 跳至 Phase 2 Step 1;若呼叫的是 Green 且對話裡沒有這個 Scenario 的紅燈證據 → 跳至 Phase 5 Step 1;若呼叫的是 Green → 跳至 Phase 3 Step 1;若呼叫的是 Refactor → 跳至 Phase 4 Step 1。
 
 ## Phase 2: Red:交出紅燈證據
-1. Write 依 `rules/runner-規範.md` **備好 runner**。
+1. Write 依 `rules/runner-規範.md`、骨架 `templates/environment.py` 與範例 `templates/environment.example.py` **備好 runner**。
 2. Read 執行 dry-run,**列出 undefined 的 step 與 snippet**;若有 ambiguous,或 undefined 的句型對不上 dsl.md → 跳至 Phase 5 Step 1。
 3. Write 依 `rules/glue-規範.md` 替下一個還沒做的 Scenario(呼叫方給了一批清單時,是清單裡還沒做的每一個)**寫 Step Definition**,照管 Step Definition 的憲法條文;若這個 Scenario 必須改 Feature File 才寫得出來 → 跳至 Phase 5 Step 1。
 4. Read 依 `rules/紅燈-規範.md` 執行這個 Scenario(一批時執行一次、逐個判讀),**確認紅燈是因為功能還沒做**;若原因是 undefined、pending、ambiguous、編譯或載入錯誤、產品碼不存在,或 glue 本身出錯 → 跳至 Phase 2 Step 3;若失敗發生在 When,而 dsl.md 那個 When 寫了等不到不失敗 → 跳至 Phase 2 Step 3;若失敗發生在 Given 前置或 When → 跳至 Phase 5 Step 1。
