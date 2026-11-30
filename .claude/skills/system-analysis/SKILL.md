@@ -1,14 +1,14 @@
 ---
 name: system-analysis
-description: 要依功能規格與技術研究規劃並執行系統分析時,用這支 Skill 對照 Truth 盤點涉及的技術端點(前端、後端、資料庫、第三方、硬體、手機、雲端)與各自對外的介面、標出新增或修改既有,排成可以平行分析的 wave,替每一步指派 ui-plan、data-plan、api-plan 或 deploy-plan,再一波一波交給 sub agent 執行,交出 plan.md、原型與就地改進 `specs/truth/` 的各介面規格檔;使用者提到系統分析、system analysis、分析規劃、端點盤點、介面分析、wave、波段、平行分析、plan.md 時使用。(未驗證)
+description: 要依功能規格與技術研究規劃並執行系統分析時,用這支 Skill 對照 Truth 盤點涉及的技術端點(前端、後端、資料庫、第三方、硬體、手機、雲端)與各自對外的介面、標出新增或修改既有,排成可以平行分析的 wave,標出業務邏輯複雜的端點,替每一步指派 ui-plan、data-plan、api-plan、deploy-plan 或 design-plan(業務邏輯複雜的端點),再一波一波交給 sub agent 執行,交出 plan.md、原型與就地改進 `specs/truth/` 的各介面規格檔;使用者提到系統分析、system analysis、分析規劃、端點盤點、介面分析、業務邏輯複雜、內部設計、wave、波段、平行分析、plan.md 時使用。(未驗證)
 ---
 
 # SOP
 
 ## Phase 1: 盤點端點
-1. Read **規劃的依據**:這次 Plan(使用者指定的 Plan 資料夾;沒指定時用 `specs/plans/` 底下狀態不是「已交付」、編號最大的那一個)的 spec.md(含「對既有行為的變更」的 CH)、research.md 與 truth-changes.md,以及 `specs/truth/techstack.md` 和 `specs/truth/contracts/`、`specs/truth/data/`、`specs/truth/features/` 既有的檔;若 spec.md 所在的資料夾已有 plan.md,而且使用者帶來新的決定 → 跳至 Phase 3 Step 6;若已有 plan.md、沒有新的決定 → 跳至 Phase 3 Step 1。
+1. Read **規劃的依據**:這次 Plan(使用者指定的 Plan 資料夾;沒指定時用 `specs/plans/` 底下狀態不是「已交付」、編號最大的那一個)的 spec.md(含「對既有行為的變更」的 CH)、research.md 與 truth-changes.md,以及 `specs/truth/techstack.md` 和 `specs/truth/contracts/`、`specs/truth/data/`、`specs/truth/design/`、`specs/truth/features/` 既有的檔;若 spec.md 所在的資料夾已有 plan.md,而且使用者帶來新的決定 → 跳至 Phase 3 Step 6;若已有 plan.md、沒有新的決定,而且每一步都是「無合適的 planner」 → 跳至 Phase 3 Step 9;若已有 plan.md、沒有新的決定 → 跳至 Phase 3 Step 1。
 2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/constitution_rules.py --constitution <專案根目錄>/constitution --artifact system-analysis/plan` **取得套用到 plan.md 的憲法條文**。
-3. Think 依 `rules/端點-規範.md` **盤點這次需求涉及的端點**:每個端點視為一個獨立系統,寫出它對外的介面、這次是新增還是修改既有與需求出處。
+3. Think 依 `rules/端點-規範.md` **盤點這次需求涉及的端點**:每個端點視為一個獨立系統,寫出它對外的介面、這次是新增還是修改既有、業務邏輯是否複雜與需求出處。
 4. Ask **提出端點盤點**,問使用者是否要增減;若使用者要修改 → 跳至 Phase 1 Step 3。
 
 ## Phase 2: 寫出 plan.md
@@ -16,7 +16,7 @@ description: 要依功能規格與技術研究規劃並執行系統分析時,用
 2. Write 依 `rules/憲法-規範.md`、骨架 `templates/plan.md` 與範例 `templates/plan.example.md` 在 spec.md 所在的資料夾**寫出 plan.md**。
 3. Delegate 執行 `uv run scripts/check_plan.py --plan <plan.md 的路徑> --spec <spec.md 的路徑>` **取得 plan.md 的結構檢查結果**;若有不過 → 跳至 Phase 2 Step 2。
 4. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 2 Step 2。
-5. Ask **提出分析波段與指派的 planner**,附上憲法的對照結果與「無合適的 planner」、沒有規格檔的端點,問使用者是否同意;若使用者要修改 → 跳至 Phase 2 Step 1;若每一步都是「無合適的 planner」 → 跳至 Phase 3 Step 9。
+5. Ask **提出分析波段與指派的 planner**,附上憲法的對照結果、業務邏輯複雜的端點與「無合適的 planner」、沒有規格檔的端點,問使用者是否同意;若使用者要修改 → 跳至 Phase 2 Step 1;若每一步都是「無合適的 planner」 → 跳至 Phase 3 Step 9。
 
 ## Phase 3: 執行分析波段
 1. Delegate 依骨架 `templates/委派指示.md` 與範例 `templates/委派指示.example.md` **把這一輪的步驟交給 sub agent**:還沒完成的最前面一波、使用者要重做的步驟、清單核對不過的步驟,或理由欄依賴上一輪重做的步驟、已經完成的步驟,一支 planner 一個 sub agent,同一波平行;「無合適的 planner」的步驟不交出去,算已經完成。

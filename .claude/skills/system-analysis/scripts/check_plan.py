@@ -5,8 +5,11 @@
 """檢查一份 plan.md 的分析流程規劃是否前後一致。
 
 檢查項目:端點編號從 E1 連號且個數和敘述一致、「這次的變更」欄寫「新增」或「修改既有(先讀 …)」且先讀的 Truth 檔都存在、
-每個端點在波段表恰好出現一次、步驟與 wave 的編號、
-「Planner」欄只有四支 planner 或「無合適的 planner」、「平行」欄和同一波的步驟一致、結尾的總數、
+「業務邏輯複雜」欄寫「是(<判準> <需求編號>;…)」、「否」或「—」(盤點表 6 欄,這一欄在需求出處之前)、
+每個端點在 design-plan 以外的步驟恰好出現一次(只做內部設計的端點可以只有 design-plan 那一步)、步驟與 wave 的編號、
+「Planner」欄只有五支 planner 或「無合適的 planner」、
+標「是」的端點恰好有一步只寫 design-plan 的步驟,而且有契約(同端點有 api-plan 那一步且 design-plan 排在它之後,或先讀清單有 contracts/ 的檔),
+每一步 data-plan 都排在每一步 design-plan 之後、「平行」欄和同一波的步驟一致、結尾的總數、
 Documentation 樹分成 Plan 資料夾與 specs/truth/ 兩個根:每一支指派的 planner 都有產出且步驟、端點、所在的根與檔案種類對得上、同一波不共用產出路徑,
 specs/truth/ 底下的檔標 ADD 或 MODIFY 且和分支起點當時的 Truth 對得上(MODIFY 的檔當時已經存在、ADD 的檔當時不存在;分支起點讀自 --spec 的 spec.md 檔頭)、
 「待決問題」表的編號與步驟都存在;寫「取代 Q<n>:」的題目,Q<n> 在它前面且註明「已被 Q<新> 取代」(「提出的步驟」可以是 S<步驟>、dsl-refine、tasks、testplan 或 implement T<編號>(編號可帶小寫字尾,例如 T122b))、
@@ -38,7 +41,10 @@ CHANGE_MODIFY = re.compile(r"^修改既有[((]先讀 (`[^`]+`(?:、`[^`]+`)*)[))
 BASE = re.compile(r"^\*\*分支起點\*\*:`([0-9a-f]{7,40})`\s*$")
 QUESTION_ROW = re.compile(r"^\| Q(\d+) \| (?:S(\d+)|dsl-refine|tasks|testplan|implement T\d+[a-z]?) \|(.*)\|((?:\\.|[^|\\])*)\|((?:\\.|[^|\\])*)\|$")
 QUESTION_REF = re.compile(r"待決問題\s*(Q\d+(?:\s*(?:[–-]\s*Q?\d+|[、,,和與及]\s*Q\d+))*)?")
-PLANNERS = {"ui-plan", "data-plan", "api-plan", "deploy-plan"}
+PLANNERS = {"ui-plan", "data-plan", "api-plan", "deploy-plan", "design-plan"}
+DESIGN = "design-plan"
+COMPLEX_YES = re.compile(r"^是[((](.+)[))]$")
+COMPLEX_ITEM = re.compile(r"^[①②③④](?:、[①②③④])*\s*.*\b(?:FR|NFR|SC)-\d+")
 NO_PLANNER = "無合適的 planner"
 # planner → (產出所在的根, 產出的說明, 判斷路徑對不對);路徑相對於所在的根
 PLANNER_PATHS = {
@@ -46,15 +52,17 @@ PLANNER_PATHS = {
     "deploy-plan": ("plan", "Plan 資料夾底下的 deploy/", lambda path: path == "deploy/"),
     "api-plan": ("truth", "specs/truth/contracts/ 底下的 .openapi.yaml 或 .asyncapi.yaml", lambda path: path.startswith("contracts/") and path.endswith((".openapi.yaml", ".asyncapi.yaml"))),
     "data-plan": ("truth", "specs/truth/data/ 底下的 .dbml", lambda path: path.startswith("data/") and path.endswith(".dbml")),
+    "design-plan": ("truth", "specs/truth/design/ 底下的 .md", lambda path: path.startswith("design/") and path.endswith(".md")),
 }
 ROOT_LABEL = {"plan": "Plan 資料夾", "truth": "specs/truth/"}
 REQUIREMENT_ID = re.compile(r"\b((?:FR|NFR|SC)-\d+)\b")
 
 R_ENDPOINTS = "端點編號從 E1 連號,個數和敘述一致"
-R_CHANGE = "「這次的變更」欄寫新增或修改既有,先讀的 Truth 檔都存在"
-R_ONCE = "每個端點在波段表恰好出現一次"
+R_CHANGE = "「這次的變更」欄寫新增或修改既有,先讀的 Truth 檔都存在;「業務邏輯複雜」欄寫是、否或 —"
+R_ONCE = "每個端點在 design-plan 以外的步驟恰好出現一次(只做內部設計的端點可以只有 design-plan 那一步)"
 R_NUMBERING = "步驟從 S1 連號,wave 從 1 起不遞減不跳號"
-R_PLANNER = "「Planner」欄只有四支 planner 或「無合適的 planner」"
+R_PLANNER = "「Planner」欄只有五支 planner 或「無合適的 planner」"
+R_DESIGN = "業務邏輯複雜的端點有一步 design-plan,排在契約之後、data-plan 之前"
 R_PARALLEL = "「平行」欄和同一波的其他步驟一致"
 R_SUMMARY = "結尾的 wave 數與步驟數和波段表一致"
 R_OUTPUTS = "每支指派的 planner 在 Documentation 樹都有產出且對得上"
@@ -62,7 +70,7 @@ R_TRUTH = "Documentation 樹的 Truth 檔標了 ADD 或 MODIFY,且和 Truth 對�
 R_QUESTIONS = "「待決問題」表的編號與步驟都存在"
 R_REFERENCES = "規格檔引用的待決問題都登記在表裡"
 R_SOURCES = "需求出處的編號都在 spec.md 裡"
-RULES = [R_ENDPOINTS, R_CHANGE, R_ONCE, R_NUMBERING, R_PLANNER, R_PARALLEL, R_SUMMARY, R_OUTPUTS, R_TRUTH, R_QUESTIONS, R_REFERENCES, R_SOURCES]
+RULES = [R_ENDPOINTS, R_CHANGE, R_ONCE, R_NUMBERING, R_PLANNER, R_DESIGN, R_PARALLEL, R_SUMMARY, R_OUTPUTS, R_TRUTH, R_QUESTIONS, R_REFERENCES, R_SOURCES]
 
 
 def section(lines: list[tuple[int, str]], heading: str) -> list[tuple[int, str]]:
@@ -163,11 +171,23 @@ def main() -> int:
 
     # 這次的變更:新增,或修改既有(先讀 `<相對於 specs/truth 的路徑>`、…)
     endpoint_change: dict[int, list[str] | None] = {}
+    complex_endpoints: dict[int, int] = {}  # 標「是」的端點 → 行號
     for number, endpoint, row in endpoints:
         cells = [c.strip() for c in CELL_SPLIT.split(row)]
-        if len(cells) != 4:
-            bad(R_CHANGE, f"E{endpoint} 這一列有 {len(cells) + 1} 欄,要是 5 欄:#、端點、介面、這次的變更、需求出處", number)
+        if len(cells) != 5:
+            hint = ";舊格式少了「業務邏輯複雜」欄,照 rules/端點-規範.md 補在需求出處之前" if len(cells) == 4 else ""
+            bad(R_CHANGE, f"E{endpoint} 這一列有 {len(cells) + 1} 欄,要是 6 欄:#、端點、介面、這次的變更、業務邏輯複雜、需求出處{hint}", number)
             continue
+        verdict = cells[3]
+        if m := COMPLEX_YES.match(verdict):
+            items = [x.strip() for x in re.split(r"[;;]", m.group(1)) if x.strip()]
+            wrong = [x for x in items if not COMPLEX_ITEM.match(x)]
+            if not items or wrong:
+                bad(R_CHANGE, f"E{endpoint} 的「業務邏輯複雜」欄每一項要寫判準編號(①–④)與至少一個需求編號,例如「是(① FR-002;③ NFR-001)」;看不懂的是:{'、'.join(wrong) or '(空的)'}", number, verdict)
+            else:
+                complex_endpoints[endpoint] = number
+        elif verdict not in ("否", "—"):
+            bad(R_CHANGE, f"E{endpoint} 的「業務邏輯複雜」欄要寫「是(<判準> <需求編號>;…)」、「否」或「—」", number, verdict)
         change = cells[2]
         if change == CHANGE_NEW:
             endpoint_change[endpoint] = None
@@ -202,6 +222,8 @@ def main() -> int:
             planners[int(m.group(2))] = names
             if names != [NO_PLANNER] and not all(x in PLANNERS for x in names):
                 bad(R_PLANNER, f"S{m.group(2)} 的 Planner 欄是「{m.group(4).strip()}」;要是 {'、'.join(sorted(PLANNERS))} 之一(多支用、分隔),或「{NO_PLANNER}」", n)
+            elif DESIGN in names and names != [DESIGN]:
+                bad(R_DESIGN, f"S{m.group(2)} 的 Planner 欄把 {DESIGN} 和別支並列;{DESIGN} 要另占一步,排在同端點的 api-plan 之後", n)
     if not rows:
         bad(R_NUMBERING, "`### 分析波段` 底下找不到 `| <wave> | S<序號> | E<序號> … |` 的列")
 
@@ -209,10 +231,37 @@ def main() -> int:
     for number, _, step, endpoint, _ in rows:
         if endpoint not in endpoint_ids:
             bad(R_ONCE, f"S{step} 分析的 E{endpoint} 不在端點盤點裡", number)
-        seen[endpoint] = seen.get(endpoint, 0) + 1
+        if planners.get(step) != [DESIGN]:
+            seen[endpoint] = seen.get(endpoint, 0) + 1
+    designed = {e for _, _, s, e, _ in rows if planners.get(s) == [DESIGN]}
     for endpoint in sorted(endpoint_ids):
-        if seen.get(endpoint, 0) != 1:
-            bad(R_ONCE, f"E{endpoint} 在波段表出現 {seen.get(endpoint, 0)} 次,要恰好 1 次")
+        count = seen.get(endpoint, 0)
+        if count > 1 or (count == 0 and endpoint not in designed):
+            bad(R_ONCE, f"E{endpoint} 在 {DESIGN} 以外的步驟出現 {count} 次,要恰好 1 次(這次只做內部設計、契約已在 Truth 的端點,可以只有 {DESIGN} 那一步)")
+
+    # design-plan:標「是」的端點恰好一步,有契約,排在 api-plan 之後、data-plan 之前
+    design_steps = [(n, w, s, e) for n, w, s, e, _ in rows if planners.get(s) == [DESIGN]]
+    for number, wave, step, endpoint in design_steps:
+        if endpoint in endpoint_ids and endpoint not in complex_endpoints:
+            bad(R_DESIGN, f"S{step} 指派 {DESIGN} 給 E{endpoint},但 E{endpoint} 的「業務邏輯複雜」欄不是「是(…)」;只有標「是」的端點才排 {DESIGN}", number)
+    for endpoint, line in sorted(complex_endpoints.items()):
+        mine = [d for d in design_steps if d[3] == endpoint]
+        if len(mine) != 1:
+            bad(R_DESIGN, f"E{endpoint} 標「業務邏輯複雜」為是,波段表有 {len(mine)} 步 {DESIGN},要恰好 1 步(Planner 欄只寫 {DESIGN})", line)
+        api_waves = [w for _, w, s, e, _ in rows if e == endpoint and "api-plan" in planners.get(s, [])]
+        own_planners = {p for _, _, s, e, _ in rows if e == endpoint and planners.get(s) != [DESIGN] for p in planners.get(s, [])}
+        in_truth = [p for p in (endpoint_change.get(endpoint) or []) if p.startswith("contracts/")]
+        if not api_waves and not in_truth:
+            why = f"它的步驟是「{NO_PLANNER}」" if own_planners == {NO_PLANNER} else "這次沒有 api-plan 分析它"
+            bad(R_DESIGN, f"E{endpoint} 標「業務邏輯複雜」為是,但沒有契約檔:{why},「這次的變更」欄的先讀清單也沒有 `contracts/` 的檔;{DESIGN} 要從契約的操作拉循序圖,目前不支援沒有契約的端點,改標「—」,或先替它補上契約", line)
+        for number, wave, step, _ in mine:
+            if api_waves and wave <= max(api_waves):
+                bad(R_DESIGN, f"S{step} 的 {DESIGN} 在 wave {wave},E{endpoint} 的 api-plan 在 wave {max(api_waves)};{DESIGN} 要排在 api-plan 的下一波之後,才拿得到契約的操作", number)
+    for number, wave, step, _, _ in rows:
+        if "data-plan" in planners.get(step, []):
+            before = [f"S{s}(wave {w})" for _, w, s, _ in design_steps if w >= wave]
+            if before:
+                bad(R_DESIGN, f"S{step} 的 data-plan 在 wave {wave},沒有排在 {'、'.join(before)} 的 {DESIGN} 之後;表與欄位要沿用設計文件的命名", number)
 
     previous_wave = 0
     for expected, (number, wave, step, _, _) in enumerate(rows, start=1):
@@ -273,7 +322,7 @@ def main() -> int:
             continue
         steps_text, marker, endpoints_text, planner = m.groups()
         line_endpoints = {int(e) for e in re.findall(r"E(\d+)", endpoints_text)}
-        where, expect, fits = PLANNER_PATHS.get(planner, ("", "四支 planner 之一", lambda _: False))
+        where, expect, fits = PLANNER_PATHS.get(planner, ("", "五支 planner 之一", lambda _: False))
         if where != kind or not fits(path):
             bad(R_OUTPUTS, f"{shown} 標成 {planner} 的產出,但 {planner} 的產出要是 {expect}", number)
         if kind == "plan" and marker != "產出":
@@ -395,7 +444,8 @@ def main() -> int:
     if not skipped:
         defined = set(re.findall(r"\*\*((?:FR|NFR|SC)-\d+)\*\*", args.spec.read_text(encoding="utf-8")))
         for number, endpoint, row in endpoints:
-            source = CELL_SPLIT.split(row)[-1]
+            cells = CELL_SPLIT.split(row)
+            source = cells[-1] + (cells[-2] if len(cells) == 6 else "")
             for rid in REQUIREMENT_ID.findall(source):
                 if rid not in defined:
                     bad(R_SOURCES, f"E{endpoint} 的需求出處 {rid} 在 spec.md 裡沒有定義", number, rid)
@@ -403,9 +453,10 @@ def main() -> int:
     passed_evidence = {
         R_ENDPOINTS: f"E1–E{len(endpoints)} 連號,和「涉及 {len(endpoints)} 個端點」一致",
         R_CHANGE: f"{sum(1 for v in endpoint_change.values() if v is None)} 個端點新增、{sum(1 for v in endpoint_change.values() if v is not None)} 個修改既有,先讀的 Truth 檔都存在",
-        R_ONCE: f"{len(endpoint_ids)} 個端點在波段表各出現 1 次",
+        R_ONCE: f"{len(endpoint_ids)} 個端點在 {DESIGN} 以外的步驟各出現至多 1 次,沒出現的都有 {DESIGN} 那一步",
         R_NUMBERING: f"S1–S{len(rows)} 連號,wave 1–{len(by_wave)} 不遞減不跳號",
-        R_PLANNER: f"{len(rows)} 列的「Planner」欄都是四支 planner 或「{NO_PLANNER}」",
+        R_PLANNER: f"{len(rows)} 列的「Planner」欄都是五支 planner 或「{NO_PLANNER}」",
+        R_DESIGN: (f"{len(complex_endpoints)} 個業務邏輯複雜的端點各有 1 步 {DESIGN},都有契約、排在 api-plan 之後與 data-plan 之前" if complex_endpoints else f"沒有標「是」的端點,也沒有 {DESIGN} 的步驟"),
         R_PARALLEL: f"{len(rows)} 列的「平行」欄都和同一波的步驟一致",
         R_SUMMARY: f"結尾的 {len(by_wave)} 個 wave、{len(rows)} 個步驟和波段表一致",
         R_OUTPUTS: f"{len(produced)} 個步驟與 planner 的組合在 Documentation 樹都有產出,步驟、端點與檔案種類對得上",
