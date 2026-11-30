@@ -15,6 +15,10 @@
         "path": "scripts/check_truth_changes.py"
       },
       {
+        "skill": "design-plan",
+        "path": "scripts/check_truth_changes.py"
+      },
+      {
         "skill": "dsl-refine",
         "path": "scripts/check_truth_changes.py"
       },
@@ -64,6 +68,10 @@
       },
       {
         "skill": "deploy-plan",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "design-plan",
         "path": "scripts/constitution_rules.py"
       },
       {
@@ -140,6 +148,10 @@
       },
       {
         "skill": "data-plan",
+        "path": "rules/變更清單-共通.md"
+      },
+      {
+        "skill": "design-plan",
         "path": "rules/變更清單-共通.md"
       },
       {
