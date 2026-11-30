@@ -213,7 +213,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`
 - 📎 `spec.md` § 使用者故事 1 獨立測試、使用者故事 2 獨立測試
 
-- [ ] T027 🔴 /bdd Red:在 `frontend/src/steps/旅程/` 照 `specs/truth/features/frontend/dsl.md` 的句型與「展開說明」002 那一節的換法寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T027 🔴 /bdd Red:在 `frontend/src/steps/旅程/` 照 specs/truth/features/frontend/dsl.md(只讀的規格檔,不加反引號)的句型與「展開說明」002 那一節的換法寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
 - [ ] T028 🟢 /bdd Green:在 `src/room.ts`、`public/index.html` 讓這個檔全綠
 - [ ] T029 🔵 /bdd Refactor:範圍限 `frontend/src/steps/旅程/`
 
