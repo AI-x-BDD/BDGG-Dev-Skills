@@ -2,7 +2,7 @@
 
 **Input**: `specs/plans/002-in-game-chat/` 的設計文件(這次的 Plan),與 `specs/truth/` 裡 `truth-changes.md` 登記的檔
 
-**Prerequisites**: plan.md、spec.md、research.md、truth-changes.md、`features/acceptance/` 的總驗收與 dsl.md、`specs/truth/techstack.md`、清單登記的 Feature Files 與各端點的 dsl.md、specs/truth/contracts/game.asyncapi.yaml、ui/room.html、ui/game.html
+**Prerequisites**: plan.md、spec.md、research.md、truth-changes.md、`features/acceptance/` 的總驗收、`specs/truth/techstack.md`、清單登記的 Feature Files 與各端點的 dsl.md、specs/truth/contracts/game.asyncapi.yaml、ui/room.html、ui/game.html
 
 **Tests**: 以 Feature File 為單位。`truth-changes.md` 登記的每個 Feature File(在 `specs/truth/features/<端點>/`)與這次 Plan 的每個總驗收檔(`features/acceptance/`)自成一個 phase,固定三個任務:🔴 Red、🟢 Green、🔵 Refactor;這次範圍的 Scenario 一個一個走,交給 `/bdd`。整個檔新增的,範圍是整個檔;既有的檔,🔴 只做這次新增或修改的 Example(帶這次 plan 編號的標籤),🟢 與 🔵 仍然要整個檔全綠。清單裡 DELETE 的 Rule 或整個檔排 🗑 移除。
 
@@ -15,7 +15,7 @@
   - **範圍**:照抄 `truth-changes.md` 在這個檔的每一列,寫成「動作 元素」,多列用;分隔;整個檔新增的寫 `ADD (整個檔)`;總驗收的 phase 不寫
   - **Story**:這個檔的案例所屬的使用者故事與優先順序,橫跨幾個故事寫 `US1、US2`
   - **Runner**:只執行這個檔(整個檔)的指令,照〈端點〉表「資料夾 Runner」那一欄的寫法換成這個檔的路徑;整個檔被刪掉的 phase 不寫
-  - ⚙:這個檔要做出來或測到的介面元素,至少照 dsl.md「介面來源」表正式欄的規格錨點寫;Truth 的檔寫成從專案根目錄起的路徑(`specs/truth/contracts/…`、`specs/truth/data/…`),這次 Plan 的原型寫成相對於 Plan 的路徑(`ui/…`);`truth-changes.md` 在契約與資料檔登記的每一列,都要出現在某個 phase 的 ⚙
+  - ⚙:這個檔要做出來或測到的介面元素,至少照 dsl.md「介面來源」表正式欄的規格錨點寫;Truth 的檔寫成從專案根目錄起的路徑(`specs/truth/contracts/…`、`specs/truth/data/…`),這次 Plan 的原型寫成相對於 Plan 的路徑(`ui/…`);`truth-changes.md` 在契約與資料檔登記的每一列,都要出現在某個 phase 的 ⚙;沒有規格檔的端點(plan.md〈分析波段〉這個端點的每一步都是「無合適的 planner」,acceptance 則是每個端點都是)只寫一行 `⚙ 無(<理由>)`
   - 📎:要對照的依據,取自 Feature File 帶這次 plan 編號的 tag(`@<plan 編號>-FR-`、`-NFR-`、`-SC-`,寫的時候去掉前綴)、`truth-changes.md` 在這個檔每一列依據的 CH,以及 `research.md` § R、`plan.md` § Q;清單改到這個端點 dsl.md 的既有定義時,寫 `specs/truth/features/<端點>/dsl.md` § 清單的元素
 - **此刻應綠範圍**:〈端點〉表這個 Endpoint 的「回歸」,扣掉這次同一個 Endpoint 還有任務沒勾的其他 phase 的 Feature File(Truth 在規劃時就改好了,那些檔這次的 Example 要等它的 phase 做完才會綠),加上這個 phase 的 Feature File;清單由 `/implement` 依勾選狀態算出
 - **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠(整個檔,既有的 Scenario 不能被改壞),〈影響〉表去處是這個 phase、類別是「跟著改實作」(含相容擴充)的被波及檔也全綠;🔵 與 🗑 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
@@ -213,7 +213,7 @@
 - ⚙ `specs/truth/contracts/game.asyncapi.yaml` § `operations.receiveChat`、`operations.sendChatted`
 - 📎 `spec.md` § 使用者故事 1 獨立測試、使用者故事 2 獨立測試
 
-- [ ] T027 🔴 /bdd Red:在 `frontend/src/steps/旅程/` 照 `specs/plans/002-in-game-chat/features/acceptance/dsl.md` 的句型寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
+- [ ] T027 🔴 /bdd Red:在 `frontend/src/steps/旅程/` 照 `specs/truth/features/frontend/dsl.md` 的句型與「展開說明」002 那一節的換法寫這個檔的 Step Definition,每個 Scenario 都有紅燈證據
 - [ ] T028 🟢 /bdd Green:在 `src/room.ts`、`public/index.html` 讓這個檔全綠
 - [ ] T029 🔵 /bdd Refactor:範圍限 `frontend/src/steps/旅程/`
 

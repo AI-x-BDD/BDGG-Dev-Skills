@@ -51,7 +51,7 @@ BACKEND_SUPPORT = "(Truth 後端的全部 Feature File) | `backend/` |"
 EXISTING = ["src/room.ts", "src/server.ts", "public/index.html", "backend/features/steps/共用/_共用_列舉.py",
             "backend/features/steps/房間/離開房間.py", "backend/features/steps/房間/進入房間.py", "frontend/src/steps/對局/猜測.ts",
             "frontend/src/steps/房間/離開房間.ts", "frontend/src/steps/房間/進入房間.ts",
-            "specs/truth/features/backend/進入房間.feature", "specs/plans/002-in-game-chat/features/acceptance/dsl.md"]
+            "specs/truth/features/backend/進入房間.feature", "specs/truth/features/frontend/dsl.md"]
 FIXTURE_005 = ROOT / "ci" / "fixtures" / "005" / "tasks.md"
 ROW_CHAT = "| `features/frontend/對戰中聊天.feature` |"
 CELL = "不依賴:送出的訊息都在長度與內容限制內,走不到拒絕"

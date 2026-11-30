@@ -10,7 +10,8 @@
                 既有的檔只算帶這次 plan 前綴標籤(@<前綴>-)的 Scenario;phase 裡的每個 🗑 移除任務另算 1;
                 其他 phase(Setup、NFR 重構、全域測試區)的每個任務算 1
   延後          描述開頭(步驟標記之後)是 ⏸ 的未勾任務是延後的;phase 的任務全部延後時整個 phase 不算
-  單價          前一次迭代完成報告裡「每 Scenario Z 分」的 Z
+  單價          前一次迭代完成報告裡「每 Scenario Z 分」的 Z;第一次迭代沒有前一次的完成報告時,以 --unit-minutes 直接給
+                (兩者只能給一個)
   測試時間      Feature File phase 做完要跑一次完成條件,用 --endpoint-test-minutes 給的那個 Endpoint 的分鐘數;
                 寫了 **Checkpoint** 的 phase 另加一次 --full-test-minutes(〈端點〉表每一列都跑一次的分鐘數)
   估時          Scenario 數 × 單價 + 測試時間
@@ -19,7 +20,7 @@
                 Setup 最先;跨端點、NFR 重構與全域測試區等前面所有 phase;最晚做完的時間就是關鍵路徑
   時間預算      Plan 的 spec.md 表頭 `**時間預算**` 的小時數;寫「不設」或沒有這一行時不比較;
                 預算含規劃,比較的是「--elapsed-minutes + 關鍵路徑」
-沒有單價或缺某個 Endpoint 的測試時間時,只列 Scenario 數並寫出缺什麼。
+沒有單價(兩者都沒給,或完成報告裡沒有單價)或缺某個 Endpoint 的測試時間時,只列 Scenario 數並寫出缺什麼。
 結果以 Markdown 寫到 stdout;參數或輸入檔有錯時 exit code 是 2。
 """
 
@@ -224,7 +225,9 @@ def main() -> int:
     parser.add_argument("--tasks", required=True, type=Path, help="要估時的 tasks.md 的路徑")
     parser.add_argument("--plan", required=True, type=Path, help="Plan 資料夾的路徑(spec.md、truth-changes.md 所在的資料夾);讀 spec.md 的時間預算、truth-changes.md 與 features/acceptance/")
     parser.add_argument("--repo", type=Path, help="專案根目錄(底下有 specs/truth);用來數端點 Feature File 這次範圍的 Scenario 數,省略時用 Plan 資料夾往上三層")
-    parser.add_argument("--previous-report", type=Path, help="前一次迭代的完成報告路徑;讀「每 Scenario Z 分」當單價,省略時只列 Scenario 數")
+    price_source = parser.add_mutually_exclusive_group()
+    price_source.add_argument("--previous-report", type=Path, help="前一次迭代的完成報告路徑;讀「每 Scenario Z 分」當單價;和 --unit-minutes 都省略時只列 Scenario 數")
+    price_source.add_argument("--unit-minutes", type=float, help="每個 Scenario 幾分鐘,直接當單價(第一次迭代沒有前一次的完成報告時用,例如 `--unit-minutes 5`);要大於 0,不能和 --previous-report 一起給")
     parser.add_argument("--endpoint-test-minutes", action="append", default=[], help="一個 Endpoint 的完成條件跑一次要幾分鐘,寫成 `<Endpoint 名稱或 E 編號>=<分鐘>`(例如 `E2=1.5`、`跨端點=2`);每個 Endpoint 給一次")
     parser.add_argument("--full-test-minutes", type=float, default=0.0, help="〈端點〉表每一列都跑一次要幾分鐘;每個寫了 Checkpoint 的 phase 加一次,省略時是 0")
     parser.add_argument("--elapsed-minutes", type=float, default=0.0, help="這次迭代已用掉的分鐘數(specify 到 tasks 的規劃時間);時間預算含規劃,比較時要加上,省略時是 0")
@@ -269,7 +272,12 @@ def main() -> int:
             phase["scenarios"] = phase["tasks"]
 
     price: float | None = None
-    if args.previous_report:
+    if args.unit_minutes is not None:
+        if args.unit_minutes <= 0:
+            print(f"錯誤: --unit-minutes 收到 {args.unit_minutes:g};每個 Scenario 的分鐘數要大於 0,例如 `--unit-minutes 5`。", file=sys.stderr)
+            return 2
+        price = args.unit_minutes
+    elif args.previous_report:
         match = UNIT_PRICE.search(read_text(args.previous_report, "--previous-report"))
         price = float(match.group(1)) if match else None
     table = parse_endpoint_minutes(args.endpoint_test_minutes)
@@ -303,8 +311,10 @@ def main() -> int:
             out.append(row + (f" {fmt(sum(p['minutes'] for p in members))} |" if can_estimate else ""))
         out.append("")
 
-    if not args.previous_report:
-        out.append("- 單價:沒有給 --previous-report")
+    if args.unit_minutes is not None:
+        out.append(f"- 單價:每 Scenario {price:g} 分(--unit-minutes 直接給的,不是前一次迭代的實測);🗑 移除與 Setup、NFR 重構、全域測試區的每個任務算 1 個 Scenario")
+    elif not args.previous_report:
+        out.append("- 單價:沒有給 --previous-report 或 --unit-minutes")
     elif price is None:
         out.append(f"- 單價:`{args.previous_report}` 裡沒有「每 Scenario Z 分」")
     else:
@@ -318,7 +328,7 @@ def main() -> int:
     if can_estimate:
         out.append(f"- 估時:{total_scenarios} 個 Scenario × {price:g} 分 + 測試時間 = 合計 {fmt(total)};車道平行時的關鍵路徑 {fmt(path)}")
     else:
-        reasons = ("沒有前一次的單價," if price is None else "") + ("缺 Endpoint 的測試時間," if lacking else "")
+        reasons = ("沒有單價(給 --previous-report 或 --unit-minutes)," if price is None else "") + ("缺 Endpoint 的測試時間," if lacking else "")
         out.append(f"- 估時:{reasons}無法估時")
 
     budget_raw, budget_hours = read_budget_hours(read_text(plan / "spec.md", "--plan"))

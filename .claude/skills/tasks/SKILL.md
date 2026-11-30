@@ -7,7 +7,7 @@ description: 跑完 dsl-refine、要依這次 Plan 對 Truth 的變更清單、�
 
 ## Phase 1: 列出介面元素
 1. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --require-ch-coverage` **取得這次對 Truth 的變更清單**(`changes`):使用者沒有指定 Plan 時,用 `specs/plans/` 底下狀態不是「已交付」、編號最大的那一個;若有不過 → 跳至 Phase 3 Step 4。
-2. Read **任務的依據**:spec.md(含「對既有行為的變更」的 CH)、research.md、plan.md、`specs/truth/techstack.md`,`changes` 列到的每一個 Truth 檔(契約、資料、Feature File 與所屬端點的 dsl.md),以及 Plan 的 `ui/` 原型、`features/acceptance/` 的 Feature Files 與 dsl.md;若 `changes` 沒有任何 Feature File、Plan 也沒有 acceptance → 結束。
+2. Read **任務的依據**:spec.md(含「對既有行為的變更」的 CH)、research.md、plan.md、`specs/truth/techstack.md`,`changes` 列到的每一個 Truth 檔(契約、資料、Feature File 與所屬端點的 dsl.md),以及 Plan 的 `ui/` 原型、`features/acceptance/` 的 Feature Files;若 `changes` 沒有任何 Feature File、Plan 也沒有 acceptance → 結束。
 3. Delegate 執行 `uv run scripts/list_elements.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得必須覆蓋的介面元素**與這次範圍的 Feature File。
 4. Delegate 執行 `uv run scripts/constitution_rules.py --constitution <專案根目錄>/constitution --artifact tasks/tasks` **取得套用到 tasks.md 的憲法條文**。
 
@@ -23,7 +23,7 @@ description: 跑完 dsl-refine、要依這次 Plan 對 Truth 的變更清單、�
 9. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 2 Step 5。
 
 ## Phase 3: 確認任務清單
-1. Delegate 執行 `uv run scripts/estimate_tasks.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> [--previous-report <前一次迭代的完成報告路徑>] [--endpoint-test-minutes <Endpoint>=<分鐘>]… [--full-test-minutes <〈端點〉表全部跑一次的分鐘數>] [--elapsed-minutes <這次迭代已用的規劃分鐘數>]` **取得估計工時與關鍵路徑**(每個 phase 只算這次範圍的 Scenario,依故事與 Endpoint 加總;spec.md 的時間預算是含規劃的整次迭代,腳本以「已用 + 關鍵路徑」比較預算)。
+1. Delegate 執行 `uv run scripts/estimate_tasks.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> [--previous-report <前一次迭代的完成報告路徑> | --unit-minutes <每個 Scenario 的分鐘數>] [--endpoint-test-minutes <Endpoint>=<分鐘>]… [--full-test-minutes <〈端點〉表全部跑一次的分鐘數>] [--elapsed-minutes <這次迭代已用的規劃分鐘數>]` **取得估計工時與關鍵路徑**(每個 phase 只算這次範圍的 Scenario,依故事與 Endpoint 加總;第一次迭代沒有前一次的完成報告時改給 `--unit-minutes`,提出估時時註明單價是假設的;spec.md 的時間預算是含規劃的整次迭代,腳本以「已用 + 關鍵路徑」比較預算)。
 2. Ask **提出任務清單、估計工時與待決問題**(待決問題只列新登記的),問使用者每一題怎麼決定、任務要不要修改;已用規劃加關鍵路徑超過 spec.md 的時間預算時,問要砍或延後哪些故事。
 3. Write 依 `rules/決定-規範.md` 把使用者的決定**寫回 plan.md 與 tasks.md**(延後的故事,只在 Story 全部是延後故事的 phase 的任務標 ⏸ 延後,跨故事的 phase 照做並註明);若決定和 spec.md、規格檔或先前的決定矛盾 → 跳至 Phase 3 Step 2;若改動了任務 → 跳至 Phase 2 Step 7。
 4. Report **交出 tasks.md**,附上憲法的對照結果:路徑、每個 Endpoint 的 phase 數與任務數、可平行的車道與依賴,以及下一步跑 `/analyze`;變更清單的檢查沒過時,改交出沒過的項目與要退回的 Skill(登記那一列的 Truth owner,缺 CH 時是 `/specify`);techstack.md 沒有量測護欄時,改交出要回 `/technical-research` 補這一段。

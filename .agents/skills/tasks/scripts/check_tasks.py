@@ -14,6 +14,9 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
   ⚙ 錨點存在      ⚙ 指到的規格檔找得到:Truth 的檔寫成從專案根目錄起的路徑(`specs/truth/contracts/…`、`specs/truth/data/…`),
                   Plan 的檔寫成相對於 Plan 資料夾的路徑(`ui/…`、`deploy/…`);錨點在那個檔裡找得到,
                   或是清單在那個檔登記的元素(被刪掉的元素已經不在檔裡);`§ 全檔` 代表整個檔
+  ⚙ 無            沒有規格檔的端點,phase 層寫一行 `⚙ 無(<理由>)`,不另寫其他 ⚙;只在那個 phase 的 Endpoint(〈端點〉表的 E 編號)
+                  在 plan.md〈分析波段〉的每一步都是「無合適的 planner」時才過,acceptance 的 phase 要 plan.md〈端點盤點〉每個端點都是;
+                  有指派 planner(有規格檔)、plan.md 找不到那個端點的步驟、沒寫理由、或寫在任務層都不過
   📎 編號存在     📎 引用 spec.md 的 FR / NFR / SC / CH、research.md 的 R、plan.md 的 Q 時,這些編號找得到
   介面覆蓋        必須覆蓋的元素都出現在某個 phase 或任務的 ⚙(`§ 全檔` 不算);必須覆蓋的元素與 list_elements.py 同一套規則:
                   清單裡 Truth 檔在 contracts/ 或 data/ 的每一列(ADD、MODIFY、DELETE),Plan 的 compose services、反向代理 location,
@@ -45,7 +48,8 @@ Truth 裡沒有登記在清單上的 Feature File、契約元素與資料表是�
   移除任務        清單在這個檔有 DELETE(Rule 或整個檔)的 phase 至少一個 🗑 移除;清單在這個檔沒有 DELETE 也沒有 MODIFY,
                   phase 的 📎 也沒有寫到 dsl.md 的 DELETE 時不寫 🗑(MODIFY 的 Rule 留下的孤兒句型、dsl.md 刪掉的定義才另外排 🗑)
   範圍            端點的 Feature File phase 寫 **範圍**,照抄清單在這個檔的每一列「動作 元素」,不多不少;acceptance 的 phase 不寫
-  phase 欄位      Feature File phase 都有 Endpoint、Story、Runner、⚙、📎(只有 DELETE 的 phase 可以不寫 Story 與 ⚙,整個檔被刪的不寫 Runner);
+  phase 欄位      Feature File phase 都有 Endpoint、Story、Runner、⚙、📎(只有 DELETE 的 phase 可以不寫 Story 與 ⚙,整個檔被刪的不寫 Runner;
+                  沒有規格檔的端點,⚙ 寫成 `⚙ 無(<理由>)`,見上面的〈⚙ 無〉);
                   Endpoint 是〈端點〉表的一列,而且那一列的 `features/` 資料夾就是這個檔的資料夾;Story 的故事在 spec.md 裡,
                   涵蓋檔裡帶這次 plan 前綴的 @<前綴>-US<n>- 的故事;Runner 是〈端點〉表「資料夾 Runner」的指令接上這個檔的路徑(可以不寫 .feature)
   〈端點〉表      `## 端點` 在第一個 phase 之前,每個要排 phase 的資料夾一列;名稱對得上 plan.md〈端點盤點〉的 E 編號與名稱,
@@ -123,6 +127,9 @@ STEP = re.compile(r"^\s*(🔴 /bdd Red|🟢 /bdd Green|🔵 /bdd Refactor|🗑 �
 STEP_NAMES = {"🔴 /bdd Red": "red", "🟢 /bdd Green": "green", "🔵 /bdd Refactor": "refactor", "🗑 移除": "remove", "🔵 NFR 重構": "nfr", "📏 量測": "measure"}
 TASK_SUB = re.compile(r"^\s+- (⚙|📎|🧪) (.*)$")
 PHASE_SUB = re.compile(r"^- (⚙|📎) (.*)$")
+# 沒有規格檔的端點:phase 層寫 `⚙ 無(<理由>)`,理由不能空
+GEAR_NONE = re.compile(r"^無\s*[((]\s*(\S.*?)\s*[))]\s*$")
+NO_PLANNER = "無合適的 planner"
 PHASE_FIELD = re.compile(r"^- \*\*(Endpoint|範圍|依賴|Story|Runner|不排量測的 SC、NFR)\*\*\s*[::]\s*(.*)$")
 PHASE_HEADING = re.compile(r"^## Phase (\d+):\s*(.*)$")
 FEATURE_TITLE = re.compile(r"^`(features/[^`]+\.feature)`$")
@@ -837,6 +844,22 @@ def plan_endpoints(plan: str) -> dict[str, str]:
     return result
 
 
+def plan_planners(plan: str) -> dict[str, set[str]]:
+    """回傳 plan.md〈分析波段〉表的 E 編號 → 這個端點各步驟 Planner 欄的名稱(「、」分隔的每一支,或「無合適的 planner」)。"""
+    result: dict[str, set[str]] = {}
+    in_section = False
+    for line in plan.splitlines():
+        if line.startswith("#"):
+            in_section = "分析波段" in line
+            continue
+        cells = table_cells(line) if in_section else None
+        if cells and len(cells) >= 4 and re.fullmatch(r"S\d+", cells[1]):
+            code = re.match(r"(E\d+)\b", cells[2])
+            if code:
+                result.setdefault(code.group(1), set()).update(x.strip() for x in cells[3].split("、") if x.strip())
+    return result
+
+
 def find_cycle(graph: dict[str, set[str]]) -> list[str] | None:
     """在「phase → 它要等的 phase」的圖裡找一個循環;沒有時回傳 None。"""
     state: dict[str, int] = {}
@@ -989,6 +1012,7 @@ def main() -> int:
                 "number": int(heading.group(1)), "title": title, "line": number, "kind": phase_kind(title),
                 "feature": feature.group(1) if feature else None, "fields": {}, "gear": set(), "whole": set(),
                 "clip_ids": set(), "clips": [], "marks": set(), "tasks": [], "checkpoint": None, "nfr_rows": [],
+                "gear_none": None, "gear_lines": 0,
             })
             section, current = "phase", None
             continue
@@ -1052,6 +1076,8 @@ def main() -> int:
             mark, body = sub.groups()
             if mark == "🧪":
                 tasks[current]["flask"] = (number, body)
+            elif mark == "⚙" and body.strip().startswith("無"):
+                bad(C_FIELDS, number, line.strip()[:60], f"{current} 在任務層寫了 ⚙ 無;`⚙ 無(<理由>)` 只寫在 phase 層,任務沒有規格元素就不寫 ⚙")
             else:
                 check_reference(current, number, mark, body, tasks[current])
             continue
@@ -1065,6 +1091,15 @@ def main() -> int:
         if sub:
             mark, body = sub.groups()
             phase["marks"].add(mark)
+            if mark == "⚙":
+                phase["gear_lines"] += 1
+                if body.strip().startswith("無"):
+                    none = GEAR_NONE.match(body.strip())
+                    if none:
+                        phase["gear_none"] = (number, none.group(1))
+                    else:
+                        bad(C_FIELDS, number, line.strip()[:60], f"Phase {phase['number']} 的 ⚙ 無 要寫成 `⚙ 無(<理由>)`,括號裡寫為什麼沒有規格檔(例如 plan.md〈分析波段〉E1 是「{NO_PLANNER}」)")
+                    continue
             check_reference(f"Phase {phase['number']} 的 phase 層", number, mark, body, phase)
             continue
         if CHECKPOINT.match(line):
@@ -1241,6 +1276,7 @@ def main() -> int:
     elif phases and endpoint_heading > phases[0]["line"]:
         bad(C_ENDPOINT_TABLE, endpoint_heading, "## 端點", "`## 端點` 表要放在第一個 phase 之前")
     planned = plan_endpoints(docs.get("plan.md", ""))
+    planners = plan_planners(docs.get("plan.md", ""))
     for number, cells in endpoint_rows:
         if len(cells) not in (4, 5):
             bad(C_ENDPOINT_TABLE, number, cells[0][:60], f"〈端點〉表每一列要有 5 欄(Endpoint、`features/` 資料夾、資料夾 Runner、回歸、測試支援資料夾),這一列有 {len(cells)} 欄")
@@ -1308,6 +1344,28 @@ def main() -> int:
         for mark in ("📎",) if remove_only else ("⚙", "📎"):
             if mark not in phase["marks"]:
                 bad(C_FIELDS, phase["line"], title, f"Phase {phase['number']} 沒有 phase 層的 {mark}")
+        if phase["gear_none"]:
+            line_no, _reason = phase["gear_none"]
+            if phase["gear_lines"] > 1:
+                bad(C_FIELDS, line_no, title, f"Phase {phase['number']} 寫了 ⚙ 無,又寫了其他 ⚙;沒有規格檔只寫 `⚙ 無(<理由>)` 一行,有規格元素就拿掉 ⚙ 無")
+            endpoint_value = fields.get("Endpoint", (0, ""))[1]
+            folder = data["folder"] if data else ""
+            if folder == "acceptance":
+                codes = sorted(planned, key=lambda c: int(c[1:]))
+                having = [c for c in codes if planners.get(c, set()) != {NO_PLANNER}]
+                if not codes:
+                    bad(C_FIELDS, line_no, title, f"Phase {phase['number']} 寫了 ⚙ 無,但 plan.md 沒有〈端點盤點〉,無法確認沒有規格檔;照 dsl.md 介面來源表正式欄的規格錨點寫 ⚙")
+                elif having:
+                    bad(C_FIELDS, line_no, title, f"Phase {phase['number']} 是跨端點的 phase,寫了 ⚙ 無,但 {'、'.join(having)} 在 plan.md〈分析波段〉指派了 planner(有規格檔);⚙ 寫這個檔的旅程用到的規格錨點")
+            else:
+                code = re.match(r"(E\d+)\b", endpoint_name(endpoint_value))
+                assigned = planners.get(code.group(1), set()) if code else set()
+                if not code:
+                    bad(C_FIELDS, line_no, title, f"Phase {phase['number']} 寫了 ⚙ 無,但 Endpoint「{endpoint_name(endpoint_value)}」沒有 E 編號,無法對照 plan.md〈分析波段〉")
+                elif not assigned:
+                    bad(C_FIELDS, line_no, title, f"Phase {phase['number']} 寫了 ⚙ 無,但 plan.md〈分析波段〉沒有 {code.group(1)} 的步驟,無法確認它沒有規格檔")
+                elif assigned != {NO_PLANNER}:
+                    bad(C_FIELDS, line_no, title, f"Phase {phase['number']} 寫了 ⚙ 無,但 {code.group(1)} 在 plan.md〈分析波段〉指派了 {'、'.join(sorted(assigned - {NO_PLANNER}))}(有規格檔);⚙ 照 dsl.md 介面來源表正式欄的規格錨點寫")
         row = None
         if "Endpoint" in fields:
             line_no, value = fields["Endpoint"]
