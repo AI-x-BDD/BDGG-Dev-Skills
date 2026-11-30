@@ -6,10 +6,10 @@ description: 要把一段功能描述寫成功能規格、開始做一個新功�
 # SOP
 
 ## Phase 1: 開出 Plan Package
-1. Read **功能描述、Plan 的狀態與目前的分支**:使用者的功能描述、他指定要修改的 Plan 的 spec.md 檔頭的狀態,以及 `git branch --show-current`;若使用者指定要改的 Plan 狀態不是「已交付」 → 跳至 Phase 2 Step 1。
-2. Think **決定功能簡稱**:2 到 4 個英文單字的 kebab-case;若目前在主幹 → 跳至 Phase 1 Step 4。
+1. Read **功能描述、Plan 的狀態與目前的分支**:使用者的功能描述、他指定要修改的 Plan 的 spec.md 檔頭的狀態、`git branch --show-current`(名稱是 `<NNN>-<功能簡稱>` 就是 Plan 分支),以及 `git rev-parse --path-format=absolute --git-dir --git-common-dir`(印出的兩行不同就是在 worktree 裡);若使用者指定要改的 Plan 狀態不是「已交付」 → 跳至 Phase 2 Step 1。
+2. Think **決定功能簡稱**:2 到 4 個英文單字的 kebab-case;若目前在主幹 → 跳至 Phase 1 Step 4;若目前在 Plan 分支或 worktree 裡 → 跳至 Phase 1 Step 4。
 3. Ask 問使用者**新 Plan 要沿用目前的分支或另開分支**。
-4. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/create_feature.py --short-name <功能簡稱> [--reuse-branch]` **開出 Plan Package**:新編號的資料夾、分支、分支起點與空的 truth-changes.md;使用者選沿用目前的分支時才加 `--reuse-branch`。
+4. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/create_feature.py --short-name <功能簡稱> [--reuse-branch]` **開出 Plan Package**:新編號的資料夾、分支、分支起點與空的 truth-changes.md;使用者選沿用目前的分支,或目前在 Plan 分支或 worktree 裡(不在主幹)時才加 `--reuse-branch`。
 
 ## Phase 2: 釐清需求
 1. Delegate 執行 `uv run scripts/list_truth_rules.py --truth <specs/truth 的路徑> [--base <分支起點>]` **取得 Truth 的 Feature 與 Rule 清單**:修改進行中的 Plan 時才加 `--base`,給它 spec.md 檔頭的分支起點。
@@ -40,6 +40,7 @@ flowchart TD
         G_P1S1_1{"使用者指定要改的 Plan<br/>狀態不是「已交付」？"}
         P1S2["2. Think：決定功能簡稱"]
         G_P1S2_1{"目前在主幹？"}
+        G_P1S2_2{"目前在 Plan 分支<br/>或 worktree 裡？"}
         P1S3["3. Ask：新 Plan 要沿用<br/>目前的分支或另開分支"]
         P1S4["4. Delegate：開出 Plan Package"]
     end
@@ -74,7 +75,9 @@ flowchart TD
     G_P1S1_1 -->|否| P1S2
     P1S2 --> G_P1S2_1
     G_P1S2_1 -->|是| P1S4
-    G_P1S2_1 -->|否| P1S3
+    G_P1S2_1 -->|否| G_P1S2_2
+    G_P1S2_2 -->|是| P1S4
+    G_P1S2_2 -->|否| P1S3
     P1S3 --> P1S4
     P1S4 --> P2S1
     P2S1 --> P2S2

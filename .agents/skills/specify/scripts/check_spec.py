@@ -4,7 +4,7 @@
 # ///
 """檢查一份 spec.md 的結構是否符合本 skill 的骨架 templates/spec.template.md。
 
-檢查項目:每一行都對得回骨架、沒有殘留填位符號、必填段落齊全且順序正確、每個使用者故事都有驗收情境、功能需求與非功能需求、
+檢查項目:每一行都對得回骨架(使用者故事標題下的描述行對不回時,指出它要以骨架的哪個字開頭)、沒有殘留填位符號、必填段落齊全且順序正確、每個使用者故事都有驗收情境、功能需求與非功能需求、
 FR / NFR / SC 各自從 001 連號、不重複(改既有的規格時新編號接在最大編號後面,所以不要求依出現順序)、全域需求的每一條都標出兩個以上存在的故事、內文引用的編號都存在(帶 plan 前綴的引用如 003-FR-005 指的是別次迭代,不檢查)、
 檔頭的狀態與分支起點只用規定的值、「對既有行為的變更」寫了讀過的 Truth Feature File,而且每條 CH 從 001 連號、指到的 Feature File 與 Rule 在 --truth 底下真的存在。
 CH 指到的是「這次迭代開始之前」的 Rule:--truth 在 git repo 裡而且 spec.md 有分支起點時,以分支起點那個 commit 的 Feature File 為準
@@ -102,6 +102,16 @@ def main() -> int:
 
     # 每一行都對得回骨架
     patterns = [line_pattern(line) for line in skeleton]
+    # 故事標題下的第一行是故事描述:骨架在這一行有固定開頭(例如「使用者」),對不回時直接點出要以什麼開頭
+    description_skeleton = next((skeleton[i + 1] for i, line in enumerate(skeleton[:-1]) if line.startswith("### 使用者故事 ")), None)
+    description_prefix = PLACEHOLDER.split(description_skeleton)[0] if description_skeleton else ""
+    descriptions: dict[int, str] = {}
+    for index, (number, line) in enumerate(lines):
+        heading = STORY_HEADING.match(line)
+        if heading:
+            following = next((n for n, text in lines[index + 1 :] if text.strip()), None)
+            if following is not None:
+                descriptions[following] = heading.group(1)
     for number, line in lines:
         text = line.strip()
         if not text:
@@ -109,7 +119,16 @@ def main() -> int:
         if PLACEHOLDER.search(text):
             bad(R_LINES, number, text, "還留著填位符號 `{{…}}`;換成具體內容")
         elif not any(pattern.match(text) for pattern in patterns):
-            bad(R_LINES, number, text, "對不回骨架的任何一行:骨架沒有這一行,或骨架裡固定的字被改了")
+            if number in descriptions and description_prefix and not text.startswith(description_prefix):
+                bad(
+                    R_LINES,
+                    number,
+                    text,
+                    f"使用者故事 {descriptions[number]} 的描述是骨架的 `{description_prefix}{{{{…}}}}` 那一行,要以「{description_prefix}」開頭;"
+                    f"角色不是一般使用者時寫成「{description_prefix}(維運者)…」",
+                )
+            else:
+                bad(R_LINES, number, text, "對不回骨架的任何一行:骨架沒有這一行,或骨架裡固定的字被改了")
 
     # 必填段落齊全且順序正確
     expected = [line for line in skeleton if line.startswith("## ")]
