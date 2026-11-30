@@ -170,7 +170,7 @@ behave: error: unrecognized arguments: --strict
 # Rule 4 [must] - Python 專案在 environment.py 第一行關掉 bytecode 快取
 - runner 是 behave(或其他用 Python 執行產品碼的 runner)時,`features/environment.py` 的第一個敘述就是 `sys.dont_write_bytecode = True`,並在設定 runner 時清掉專案裡既有的 `__pycache__`
 - 新建 `environment.py` 時照骨架 `templates/environment.py` 與範例 `templates/environment.example.py` 寫,第一行就是這個敘述;既有的 `environment.py` 只把這一行補到最前面
-- 既有的 `environment.py` 以 `from __future__ import ...` 開頭時,`__future__` import 必須留在檔案最前面(放到它前面是 SyntaxError),設定緊接在它之後、任何其他 import 之前
+- 既有的 `environment.py` 以 `from __future__ import ...` 開頭時(可能有多行連續的),**所有** `__future__` import 都必須留在檔案最前面(設定放到任何一行前面或夾在它們中間都是 SyntaxError),設定放在最後一個 `__future__` import 之後、任何其他 import 之前
 - 為什麼:產品碼在同一秒內被改成同樣長度的內容時,Python 會沿用舊的 `.pyc`;執行到的是改之前的產品碼,紅燈、綠燈與突變的結果全都是假的,而且沒有任何錯誤訊息
 
 ## good example
@@ -231,6 +231,28 @@ from shop.checkout import CheckoutService
 # features/environment.py
 import sys; sys.dont_write_bytecode = True
 from __future__ import annotations
+
+$ uv run behave
+SyntaxError: from __future__ imports must occur at the beginning of the file
+```
+
+## good example
+- 邊界:既有的 `environment.py` 有**多行** `__future__` import;設定放在**最後一個**之後、產品碼 import 之前
+```
+# features/environment.py
+from __future__ import annotations
+from __future__ import print_function
+import sys; sys.dont_write_bytecode = True
+from shop.checkout import CheckoutService
+```
+
+## bad example
+- 邊界:設定插在兩行 `__future__` import 中間(只看第一行就「緊接其後」);**後面那行 `__future__` 不在檔案開頭,SyntaxError**
+```
+# features/environment.py
+from __future__ import annotations
+import sys; sys.dont_write_bytecode = True
+from __future__ import print_function
 
 $ uv run behave
 SyntaxError: from __future__ imports must occur at the beginning of the file
