@@ -16,7 +16,7 @@
   - **Story**:這個檔的案例所屬的使用者故事與優先順序,橫跨幾個故事寫 `US1、US2`
   - **Runner**:只執行這個檔(整個檔)的指令,照〈端點〉表「資料夾 Runner」那一欄的寫法換成這個檔的路徑;整個檔被刪掉的 phase 不寫
   - ⚙:這個檔要做出來或測到的介面元素,至少照 dsl.md「介面來源」表正式欄的規格錨點寫;Truth 的檔寫成從專案根目錄起的路徑(`specs/truth/contracts/…`、`specs/truth/data/…`),這次 Plan 的原型寫成相對於 Plan 的路徑(`ui/…`);`truth-changes.md` 在契約與資料檔登記的每一列,都要出現在某個 phase 的 ⚙;沒有規格檔的端點(plan.md〈分析波段〉這個端點的每一步都是「無合適的 planner」,acceptance 則是每個端點都是)只寫一行 `⚙ 無(<理由>)`
-  - 📎:要對照的依據,取自 Feature File 帶這次 plan 編號的 tag(`@<plan 編號>-FR-`、`-NFR-`、`-SC-`,寫的時候去掉前綴)、`truth-changes.md` 在這個檔每一列依據的 CH,以及 `research.md` § R、`plan.md` § Q;清單改到這個端點 dsl.md 的既有定義時,寫 `specs/truth/features/<端點>/dsl.md` § 清單的元素
+  - 📎:要對照的依據,取自 Feature File 帶這次 plan 編號的 tag(`@<plan 編號>-FR-`、`-NFR-`、`-SC-`,寫的時候去掉前綴)、`truth-changes.md` 在這個檔每一列依據的 CH,以及 `research.md` § R、`plan.md` § Q;清單改到這個端點 dsl.md 的既有定義時,寫 `specs/truth/features/<端點>/dsl.md` § 清單的元素;Endpoint 在 plan.md 有設計文件(〈分析波段〉design-plan 那一步在 Documentation 樹的產出)時,有 🔴🟢🔵 的 phase 再寫 `specs/truth/design/<端點短名>.md` § 這個檔走到的流程與模組(`流程 流N`、`模組 模N`),這個檔不走設計裡任何流程時改在 phase 層寫一行 `- **設計**:無(<理由>)`
 - **此刻應綠範圍**:〈端點〉表這個 Endpoint 的「回歸」,扣掉這次同一個 Endpoint 還有任務沒勾的其他 phase 的 Feature File(Truth 在規劃時就改好了,那些檔這次的 Example 要等它的 phase 做完才會綠),加上這個 phase 的 Feature File;清單由 `/implement` 依勾選狀態算出
 - **Feature File phase 的完成條件**:🟢 做完時 Runner 全綠(整個檔,既有的 Scenario 不能被改壞),〈影響〉表去處是這個 phase、類別是「跟著改實作」(含相容擴充)的被波及檔也全綠;🔵 與 🗑 的每一步與結束時,此刻應綠範圍全綠。和這不一樣的 phase 才另寫 Checkpoint
 - **任務**:`[ID] [步驟] Description`,編號從 T001 起連號
@@ -79,7 +79,7 @@
 - **Story**:{{這個檔的案例所屬的故事,橫跨幾個故事寫 US1、US2}}({{優先順序,例如 P1}}){{P1 的第一個 phase 寫「🎯 MVP」,其他留空}}
 - **Runner**:`{{〈端點〉表「資料夾 Runner」的指令,路徑換成這個檔}}`
 - ⚙ `{{介面規格檔的路徑,Truth 的寫 specs/truth/ 起的路徑、Plan 的原型寫 ui/ 起的路徑}}` § {{dsl.md 介面來源表正式欄的規格錨點與這個檔做出或測到的元素,多個用、分隔;另一個規格檔的引用用;接在後面}}
-- 📎 `spec.md` § {{Feature File 帶這次 plan 編號的 tag 的 FR、NFR、SC 編號(去掉前綴)與清單在這個檔依據的 CH,多個用、分隔;另一份文件的引用用;接在後面}}
+- 📎 `spec.md` § {{Feature File 帶這次 plan 編號的 tag 的 FR、NFR、SC 編號(去掉前綴)與清單在這個檔依據的 CH,多個用、分隔;另一份文件的引用用;接在後面,Endpoint 有設計文件時接 `specs/truth/design/<端點短名>.md` § 這個檔走到的流程與模組}}
 
 - [ ] T{{三位數任務編號}} 🔴 /bdd Red:在 `{{Step Definition 檔從專案根目錄起的路徑,多個用、分隔;還不存在的檔在反引號後面緊接寫 (新檔)}}` 寫這個檔的 Step Definition({{這個 phase 是車道裡第一個用到的新句型,寫成 Given、When 或 Then「句型原文」,多個用、分隔;沒有就刪掉這個括號}}),每個 Scenario 都有紅燈證據
 - [ ] T{{下一個任務編號}} 🟢 /bdd Green:在 `{{實作檔從專案根目錄起的路徑,多個用、分隔;還不存在的檔在反引號後面緊接寫 (新檔)}}` 讓這個檔全綠
@@ -96,7 +96,7 @@
 - **Story**:{{這個檔的案例所屬的故事,橫跨幾個故事寫 US1、US2}}({{優先順序,例如 P1}}){{P1 的第一個 phase 寫「🎯 MVP」,其他留空}}
 - **Runner**:`{{〈端點〉表「資料夾 Runner」的指令,路徑換成這個檔}}`
 - ⚙ `{{介面規格檔的路徑,Truth 的寫 specs/truth/ 起的路徑、Plan 的原型寫 ui/ 起的路徑}}` § {{dsl.md 介面來源表正式欄的規格錨點與這個檔做出或測到的元素,多個用、分隔;另一個規格檔的引用用;接在後面}}
-- 📎 `spec.md` § {{Feature File 帶這次 plan 編號的 tag 的 FR、NFR、SC 編號(去掉前綴)與清單在這個檔依據的 CH,多個用、分隔;另一份文件的引用用;接在後面}}
+- 📎 `spec.md` § {{Feature File 帶這次 plan 編號的 tag 的 FR、NFR、SC 編號(去掉前綴)與清單在這個檔依據的 CH,多個用、分隔;另一份文件的引用用;接在後面,Endpoint 有設計文件時接 `specs/truth/design/<端點短名>.md` § 這個檔走到的流程與模組}}
 
 - [ ] T{{三位數任務編號}} 🔴 /bdd Red:在 `{{Step Definition 檔從專案根目錄起的路徑,多個用、分隔;還不存在的檔在反引號後面緊接寫 (新檔)}}` 寫這個檔的 Step Definition;{{會被做到的案例 ID,用、分隔}} 都會被 T{{做到它們的任務編號}} 做到({{做到它們的檔名與函式,不加反引號}}),{{整個檔或哪幾個 Scenario}}寫成對照組:每個 Scenario 先執行確認通過,再暫時放入第一種錯誤實作確認斷言失敗後撤回({{每個案例 ID 與它的第一種錯誤實作}})
 - [ ] T{{下一個任務編號}} 🟢 /bdd Green:這個檔由 T{{做到它的任務編號}} 做到,確認 `{{實作檔的路徑}}` 不需要為它改程式碼;紅燈時若有 Scenario 其實沒有通過,才在 `{{實作檔的路徑}}` 只寫讓它通過的程式碼
@@ -111,7 +111,7 @@
 - **Story**:{{這次範圍的案例所屬的故事,橫跨幾個故事寫 US1、US2}}({{優先順序,例如 P1}})
 - **Runner**:`{{〈端點〉表「資料夾 Runner」的指令,路徑換成這個檔}}`
 - ⚙ `{{介面規格檔的路徑,Truth 的寫 specs/truth/ 起的路徑、Plan 的原型寫 ui/ 起的路徑}}` § {{這次範圍的 Scenario 做出或測到的元素,多個用、分隔;另一個規格檔的引用用;接在後面}}
-- 📎 `spec.md` § {{這次範圍的 tag 的 FR、NFR、SC 編號(去掉前綴)與清單在這個檔依據的 CH,多個用、分隔}};`specs/truth/features/{{端點資料夾}}/dsl.md` § {{清單在這個端點 dsl.md 登記的 MODIFY、DELETE 元素原文,這個 phase 第一個用到它才寫,沒有就刪掉這個引用}}
+- 📎 `spec.md` § {{這次範圍的 tag 的 FR、NFR、SC 編號(去掉前綴)與清單在這個檔依據的 CH,多個用、分隔}};`specs/truth/features/{{端點資料夾}}/dsl.md` § {{清單在這個端點 dsl.md 登記的 MODIFY、DELETE 元素原文,這個 phase 第一個用到它才寫,沒有就刪掉這個引用;Endpoint 有設計文件時再接 `specs/truth/design/<端點短名>.md` § 這個檔走到的流程與模組}}
 
 - [ ] T{{三位數任務編號}} 🔴 /bdd Red:在 `{{Step Definition 檔從專案根目錄起的路徑,多個用、分隔;還不存在的檔在反引號後面緊接寫 (新檔)}}` 寫這個檔這次範圍的 Step Definition(`{{這次範圍的案例 ID,帶 plan 編號的前綴,多個用、分隔}}`),每個 Scenario 都有紅燈證據;{{dsl.md 改到的定義}}改了,`{{照舊定義寫、這個 phase 要跟著改的既有 Step Definition 檔,多個用、分隔}}` 裡{{哪些步驟}}跟著改{{另有同一條車道前面的 phase 已經改好的定義時,接著寫「;那個定義改了,照舊定義寫的步驟沿用 T 加任務編號」,不寫路徑;沒有就刪掉}}
 - [ ] T{{下一個任務編號}} 🟢 /bdd Green:在 `{{實作檔從專案根目錄起的路徑,多個用、分隔;還不存在的檔在反引號後面緊接寫 (新檔)}}` 讓這個檔全綠,直到 phase 的 Runner 與被波及的 `specs/truth/features/{{端點資料夾}}/{{〈影響〉表去處是這個 phase、類別是跟著改實作的 Feature 檔名,多個用、分隔}}.feature` 全綠

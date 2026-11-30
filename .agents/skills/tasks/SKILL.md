@@ -7,7 +7,7 @@ description: 跑完 dsl-refine、要依這次 Plan 對 Truth 的變更清單、�
 
 ## Phase 1: 列出介面元素
 1. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --require-ch-coverage` **取得這次對 Truth 的變更清單**(`changes`):使用者沒有指定 Plan 時,用 `specs/plans/` 底下狀態不是「已交付」、編號最大的那一個;若有不過 → 跳至 Phase 3 Step 4。
-2. Read **任務的依據**:spec.md(含「對既有行為的變更」的 CH)、research.md、plan.md、`specs/truth/techstack.md`,`changes` 列到的每一個 Truth 檔(契約、資料、Feature File 與所屬端點的 dsl.md),以及 Plan 的 `ui/` 原型、`features/acceptance/` 的 Feature Files;若 `changes` 沒有任何 Feature File、Plan 也沒有 acceptance → 結束。
+2. Read **任務的依據**:spec.md(含「對既有行為的變更」的 CH)、research.md、plan.md、`specs/truth/techstack.md`,`changes` 列到的每一個 Truth 檔(契約、資料、Feature File 與所屬端點的 dsl.md),以及 Plan 的 `ui/` 原型、`features/acceptance/` 的 Feature Files、這次範圍的 Endpoint 在 `specs/truth/design/` 的設計文件;若 `changes` 沒有任何 Feature File、Plan 也沒有 acceptance → 結束。
 3. Delegate 執行 `uv run scripts/list_elements.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得必須覆蓋的介面元素**與這次範圍的 Feature File。
 4. Delegate 執行 `uv run scripts/constitution_rules.py --constitution <專案根目錄>/constitution --artifact tasks/tasks` **取得套用到 tasks.md 的憲法條文**。
 
