@@ -38,6 +38,7 @@ Truth 檔相對於 specs/truth,例如 `features/backend/dsl.md|共用定義「�
   它的 Step Definition 沒有人用了,tasks 要排 🗑 移除。
 
 動作是 ADD 的元素不追蹤(新增的元素沒有既有的使用者),hits 為空陣列。
+設計文件(design/**)的元素不追蹤:Feature File 不經 dsl.md 用到它,實作照 tasks.md 的 📎 讀它;hits 為空陣列,不算追不到。
 
 kind:只有來源是 features/**(dsl.md 的定義、Feature File 的 Rule)而且是直接引用(句型本身、它的案例或步驟、句型的語意
 直接提到該元素(列舉值除外)、步驟或表格裡直接出現列舉值、情境結束檢查寫明一律執行)才是「定義改變」;多走一層定義才到的、
@@ -835,8 +836,11 @@ def trace(project: Project, truth_file: str, element: str, action: str | None) -
             notes.append("Feature File 的 Rule 只有 DELETE 才追蹤共用句型;MODIFY、ADD 不影響其他 Rule" + ("(--element 要查刪除的影響時在最後加 |DELETE)" if action is None else ""))
     elif truth_file.startswith(("contracts/", "data/")) or truth_file == "techstack.md":
         unresolved = trace_interface(project, truth_file, element, hits, notes)
+    elif truth_file.startswith("design/") and truth_file.endswith(".md"):
+        notes.append("設計文件不經 dsl.md 被 Feature File 用到,不追蹤;實作照 tasks.md 的 📎 讀它")
+        unresolved = None
     else:
-        unresolved = f"不支援的 Truth 檔 {truth_file};支援 features/<端點>/dsl.md、features/<端點>/*.feature、contracts/*、data/*、techstack.md"
+        unresolved = f"不支援的 Truth 檔 {truth_file};支援 features/<端點>/dsl.md、features/<端點>/*.feature、contracts/*、data/*、design/*.md、techstack.md"
     return result(unresolved)
 
 
