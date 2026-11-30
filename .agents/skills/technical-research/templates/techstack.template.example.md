@@ -64,7 +64,7 @@
 
 > SC 與 NFR 的量測任務(📏)照這一節執行,`/tasks` 把它照抄進每個 📏 任務;全專案只有這一份,不在各次的 plan.md 另寫。
 
-- 判定者:Claude(Playwright 與腳本自動操作與比對),使用者尚未複核(001-R8)
-- P1:只啟動本機的 `node dist/server.js` 子行程(`PORT=0`),量完就結束;不連使用者手動開著的伺服器,也不連外部服務(001-R8)
-- P2:量測只寫這次 Plan 的 `measurements.md`;不修改 `src/`、`public/` 與任何 Feature File(001-R8)
-- P3:照片只用 `fixtures/photos/` 的測試照片,不讀使用者的相簿資料夾(001-R8)
+- 判定者:Claude(Playwright 與腳本自動操作與比對),使用者尚未複核(001-R13)
+- P1:只啟動本機的 `node dist/server.js` 子行程(`PORT=0`),量完就結束;不連使用者手動開著的伺服器,也不連外部服務(001-R13)
+- P2:量測只寫這次 Plan 的 `measurements.md`;不修改 `src/`、`public/` 與任何 Feature File(001-R13)
+- P3:照片只用 `fixtures/photos/` 的測試照片,不讀使用者的相簿資料夾(001-R13)

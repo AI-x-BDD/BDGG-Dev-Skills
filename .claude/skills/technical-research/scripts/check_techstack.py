@@ -223,7 +223,7 @@ def main() -> int:
             declared[item.group(1)] |= {int(value) for value in OWN_REFERENCE.findall(item.group(2))}
     for value in sorted(defined[prefix] or set()):
         if value in declared["不改變技術堆疊"] and value in used:
-            bad(R_COVERED, 0, f"R{value}", f"research.md 把 R{value} 列在「不改變技術堆疊」,techstack.md 卻有項目引用 {prefix}-R{value};兩邊擇一改掉")
+            bad(R_COVERED, 0, f"R{value}", f"research.md 把 R{value} 列在「不改變技術堆疊」,techstack.md 卻有項目引用 {prefix}-R{value};被引用的研究項列在「新引入」(第一次建立 techstack.md 時,專案原本就在用的技術也算)或「推翻既有決定」,真的沒動到 techstack.md 就拿掉那個引用")
         elif value in declared["新引入"] and value not in used:
             bad(R_COVERED, 0, f"R{value}", f"research.md 把 R{value} 列在「新引入」,techstack.md 卻沒有任何一項引用 {prefix}-R{value};把新引入的技術寫進 techstack.md,出處寫 {prefix}-R{value}")
         elif value not in used and value not in declared["推翻既有決定"] and value not in declared["不改變技術堆疊"]:
