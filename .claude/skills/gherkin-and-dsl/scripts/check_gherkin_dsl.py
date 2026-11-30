@@ -10,7 +10,8 @@
 檢查項目(標準編號與嚴重度):
   解析  必修  Feature File 能被官方 parser 解析並編譯成 pickle
   D1    必修  每一步剛好對到 dsl.md 的一個句型;dsl.md 沒有句型沒被用到
-  D2    必修  Data Table 的有無、欄名、必填欄與 dsl 一致;列舉參數的值在列舉值表內
+  D2    必修  Data Table 的有無、欄名、必填欄與 dsl 一致;列舉參數的值在列舉值表內;
+              「Gherkin 參數」欄有內容(不是「無」)卻解析不出任何 `• `名稱`:說明` 項時也報,否則它的列舉值與型別都不會被檢查
   D3    必修  dsl.md「用到它的案例」欄與實際用到這個句型的案例 ID 一致
   D4    必修  測試計畫裡的每一個案例 ID 都出現在某個 Example 的 tag(有給 --plan 時)
   B3    必修  句型裡沒加引號的參數只能是整數或整句參數;Data Table 與 Examples 表的格子不含約定的引號
@@ -46,6 +47,7 @@ DEFAULTS = {
     "sections": {"Given": "## Given 句型", "When": "## When 句型", "Then": "## Then 句型", "enum": "## 列舉值"},
     "columns": {"pattern": "句型", "params": "Gherkin 參數", "table": "Data Table", "cases": "用到它的案例"},
     "no_table": "不支援",                    # Data Table 欄寫這個字表示不支援
+    "no_params": "無",                       # Gherkin 參數欄寫這個字表示這個句型沒有參數
     "int_type": "整數",                      # 參數說明以這個字開頭的視為整數參數
     "enum_marker": "列舉",                   # 參數說明寫「列舉(X)」表示取值於列舉 X
     "sentence_hint": "步驟的原文",           # 參數說明含這段字時,視為可以不加引號的整句參數
@@ -161,7 +163,7 @@ def parse_dsl(path, conv):
         rx, names, b3 = compile_pattern(key, params, conv)
         cases = {c.strip() for c in row[col["cases"]].split("、") if c.strip()}
         patterns.append({"key": key, "kind": section, "line": i, "rx": re.compile(rx), "names": names,
-                         "params": params, "table": table, "cases": cases, "b3": b3})
+                         "params": params, "params_cell": row[col["params"]], "table": table, "cases": cases, "b3": b3})
     if not patterns:
         raise InputError(f"{path} 找不到任何句型表;段落標題應為 {list(conv['sections'].values())[:3]},可用 --conventions 的 sections 覆寫")
     return patterns, enums
@@ -257,6 +259,10 @@ def check_folder(folder, conv, plan_ids, add, names_seen=None, plan_prefix=None)
     for p in patterns:
         for msg in p["b3"]:
             add("B3", f"{dsl}:{p['line']}", f"`{p['key']}`:{msg}")
+        cell = p["params_cell"].strip()
+        if cell and cell != conv["no_params"] and not p["params"]:
+            add("D2", f"{dsl}:{p['line']}", f"`{p['key']}` 的「{conv['columns']['params']}」欄寫了「{cell}」,卻解析不出任何參數;"
+                f"每個參數寫成 `• `名稱`:型別,語意`(型別是字串、整數或 {conv['enum_marker']}(X)),多個以 <br> 分隔,沒有參數寫「{conv['no_params']}」")
     used_cases = {id(p): set() for p in patterns}
     used_kinds = {id(p): set() for p in patterns}
     parse_failed, steps = [], 0
