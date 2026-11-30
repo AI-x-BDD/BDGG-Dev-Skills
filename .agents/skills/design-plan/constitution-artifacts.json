@@ -1,0 +1,12 @@
+{
+  "_說明": "本 Skill 受專案憲法約束的產出物與不可取代的範圍;constitution 的 check_constitution.py 掃同層每支 Skill 的這個檔取得合法的 <skill>/<產出物>,新增 Skill 只要放這個檔,不用改腳本。artifacts:產出物 ID 對說明。locked.skill:整支 Skill 的規範都不可取代(寫原因)。locked.files:整個規範檔不可取代。locked.rules:單條 Rule 不可取代,鍵寫成 <規範檔名>〈Rule 名稱〉。",
+  "artifacts": {
+    "design": "specs/truth/design/ 底下的設計文件"
+  },
+  "locked": {
+    "rules": {
+      "設計文件-規範.md〈每個模式都指得到 FR 或 NFR〉": "模式對照表是架構驗收對照的唯一依據,指不回需求就分不出是不是過度設計",
+      "設計文件-規範.md〈命名沿用契約的操作名〉": "跨規格檔的一致性,下游的 data-plan、dsl-refine 與 tasks 依賴同一套名稱"
+    }
+  }
+}
