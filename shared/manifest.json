@@ -162,6 +162,16 @@
         "skill": "technical-research",
         "path": "rules/變更清單-共通.md"
       }
+    ],
+    "shared/rules/複雜度-共通.md": [
+      {
+        "skill": "design-plan",
+        "path": "rules/複雜度-共通.md"
+      },
+      {
+        "skill": "system-analysis",
+        "path": "rules/複雜度-共通.md"
+      }
     ]
   }
 }
