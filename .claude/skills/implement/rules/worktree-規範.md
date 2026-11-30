@@ -193,7 +193,7 @@ Phase 4 前端 Runner → 才開始 Phase 6 後端 Runner
 
 # Rule 6 [must] - 開不了 worktree 時一段一段在目前的工作區做
 - `git worktree add` 被執行環境擋下(權限設定不允許、沙箱拒絕寫到 repo 外的路徑),或殘留的同名 worktree 與分支依〈依完成順序合併回目前的分支,有衝突就停下〉移除後仍然開不了時,改在目前的工作區、目前的分支上做,不另想辦法複製一份工作區
-- 切換前先跑 `git status --porcelain`(含未追蹤檔,不只 Plan 與 Truth):有任何輸出(已追蹤的修改、已暫存、未追蹤、沒被忽略的檔)就不切換,停下請使用者先提交、stash 或移走再繼續;輸出為空才在目前的工作區做。端點指示的 `git add -A` 與突變還原的 `git checkout -- <實作檔>` 在這個做法下會碰到工作區裡所有沒 commit 的東西,所以一開始就要是乾淨的
+- 切換前先跑 `git status --porcelain --untracked-files=all`(一定要帶 `--untracked-files=all`:使用者若設了 `status.showUntrackedFiles=no`,不帶時未追蹤檔會被藏起來、誤判成乾淨,`git add -A` 照樣會把它們 commit;範圍是整個工作區,不只 Plan 與 Truth):有任何輸出(已追蹤的修改、已暫存、未追蹤、沒被忽略的檔)就不切換,停下請使用者先提交、stash 或移走再繼續;輸出為空才在目前的工作區做。端點指示的 `git add -A` 與突變還原的 `git checkout -- <實作檔>` 在這個做法下會碰到工作區裡所有沒 commit 的東西,所以一開始就要是乾淨的
 - 一次只交出一段:前一段核對、驗收、勾選並 commit 之後,才把下一段交給 subagent;不平行
 - 段檔、證據資料夾、端點指示與核對的 `--repo` 都寫專案根目錄,`plan_scope.py` 不帶 `--rewrite`;端點指示的 worktree 路徑寫專案根目錄、分支寫目前的分支,刪掉「不要動 <專案根目錄>」那一句;subagent 的 commit 直接落在目前的分支上,不 rebase、不合併、不移除 worktree,抽查重跑照做、不加 `--rebased`
 - 第一次改用這個做法時,在下一份 Checkpoint 報告的〈未驗證〉列一行:開不了 worktree 的指令與錯誤訊息、這一輪改成依序在目前的工作區做
@@ -219,10 +219,10 @@ subagent E2 Phase 5:/tmp/ai-dev-env-E2
 ```
 
 ## good example
-- 邊界:同一個拒絕,但工作區有使用者自己沒 commit 的檔;**不切換,停下請使用者先提交或 stash,`git status --porcelain` 沒有輸出才改用這條**
+- 邊界:同一個拒絕,但工作區有使用者自己沒 commit 的檔;**不切換,停下請使用者先提交或 stash,`git status --porcelain --untracked-files=all` 沒有輸出才改用這條**(即使 `status.showUntrackedFiles=no`,帶了參數 `notes.md` 仍會列出)
 ```
 git worktree add ../ai-dev-env-wt-E1-p3 -b impl/E1-p3   → 被拒
-git status --porcelain   →  M src/cli.py / ?? notes.md
+git status --porcelain --untracked-files=all   →  M src/cli.py / ?? notes.md
 (停下:請先提交或 stash src/cli.py 與 notes.md,再繼續)
 ```
 
@@ -230,7 +230,7 @@ git status --porcelain   →  M src/cli.py / ?? notes.md
 - 邊界:同一個拒絕,但工作區有使用者自己沒 commit 的檔,**直接改在主工作區做**;subagent 的 `git add -A` 把 `notes.md` 一起 commit 進 phase,突變還原也可能蓋掉 `src/cli.py` 的手改
 ```
 git worktree add ../ai-dev-env-wt-E1-p3 -b impl/E1-p3   → 被拒
-git status --porcelain   →  M src/cli.py / ?? notes.md
+git status --porcelain   →  M src/cli.py(設了 status.showUntrackedFiles=no,沒帶 --untracked-files=all,notes.md 被藏起來)
 subagent E1 Phase 3–4:/home/dev/infra/ai-dev-env
 ```
 
