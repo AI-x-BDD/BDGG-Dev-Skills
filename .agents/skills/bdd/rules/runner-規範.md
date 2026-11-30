@@ -170,6 +170,7 @@ behave: error: unrecognized arguments: --strict
 # Rule 4 [must] - Python 專案在 environment.py 第一行關掉 bytecode 快取
 - runner 是 behave(或其他用 Python 執行產品碼的 runner)時,`features/environment.py` 的第一個敘述就是 `sys.dont_write_bytecode = True`,並在設定 runner 時清掉專案裡既有的 `__pycache__`
 - 新建 `environment.py` 時照骨架 `templates/environment.py` 與範例 `templates/environment.example.py` 寫,第一行就是這個敘述;既有的 `environment.py` 只把這一行補到最前面
+- 既有的 `environment.py` 以 `from __future__ import ...` 開頭時,`__future__` import 必須留在檔案最前面(放到它前面是 SyntaxError),設定緊接在它之後、任何其他 import 之前
 - 為什麼:產品碼在同一秒內被改成同樣長度的內容時,Python 會沿用舊的 `.pyc`;執行到的是改之前的產品碼,紅燈、綠燈與突變的結果全都是假的,而且沒有任何錯誤訊息
 
 ## good example
@@ -213,6 +214,26 @@ from shop.checkout import CheckoutService
 from shop.checkout import CheckoutService
 import sys
 sys.dont_write_bytecode = True
+```
+
+## good example
+- 邊界:既有的 `environment.py` 以 `from __future__ import annotations` 開頭;**`__future__` import 留在最前面,設定緊接其後、產品碼 import 之前**
+```
+# features/environment.py
+from __future__ import annotations
+import sys; sys.dont_write_bytecode = True
+from shop.checkout import CheckoutService
+```
+
+## bad example
+- 邊界:照「補到最前面」硬把設定插在 `__future__` import 之前;**Python 拒絕載入,runner 一啟動就 SyntaxError**
+```
+# features/environment.py
+import sys; sys.dont_write_bytecode = True
+from __future__ import annotations
+
+$ uv run behave
+SyntaxError: from __future__ imports must occur at the beginning of the file
 ```
 
 # Rule 5 [should] - 報告用 runner 內建的 formatter,含 junit
@@ -402,11 +423,11 @@ $ grep -c FAKE-TOKEN-123 reports/index.html
 - behave 從 Feature File 所在的資料夾往上找第一個 `steps/`,找到的那一層就是它載入 Step Definition 與 `environment.py` 的地方;Feature File 在 `specs/truth/features/<端點>/`,而往上先碰到專案根目錄原有的 `steps/`(例如放 bash 腳本)時,step 全部 undefined
 - 這時 Step Definition 與 `environment.py` 放在 Truth 以外、只屬於 behave 的資料夾(例如 `tests/behave/steps/`、`tests/behave/environment.py`),在每個要跑的 `specs/truth/features/<端點>/` 放兩個相對路徑的符號連結 `steps` 與 `environment.py` 指過去;不改名或搬動專案原有的 `steps/`,也不靠 `behave.ini` 的 `steps_dir`
 - 專案已經有指定 steps 位置的自訂 runner 時沿用它,這條不適用
-- 符號連結不是 Truth 檔,不登記進 truth-changes.md;設好之後,對一個端點的 Feature File 執行一次 dry-run,確認沒有 undefined,把指令與計數記進驗收紀錄
+- 符號連結不是 Truth 檔,不登記進 truth-changes.md;設好之後,用一句已經有 Step Definition 的 step(既有的,或臨時寫的探針 step)對該端點執行 dry-run,確認這一句不是 undefined、`steps`、`environment.py` 有被載入,把指令與計數記進驗收紀錄;還沒寫 glue 的新 step 本來就是 undefined(Phase 2 先列 undefined、再逐個 Scenario 寫 Step Definition),不要求在這一步清到 0,等對應的 Step Definition 寫完才要求沒有 undefined
 - 為什麼:behave 1.3.3 停在第一個找到的 `steps/`,裡面沒有 `.py` 就把每一句都當 undefined;`steps_dir` 只改它要找的資料夾名稱,改成 `tests/behave/steps` 這種路徑一樣找不到,實測照樣 undefined。搬動專案原有的 `steps/` 會改到產品碼,不在 bdd 的範圍
 
 ## good example
-- 專案根目錄的 `steps/` 是部署用的 bash 腳本;**Step Definition 放在 `tests/behave/`,`specs/truth/features/cli/` 只放兩個符號連結**,dry-run 沒有 undefined
+- 專案根目錄的 `steps/` 是部署用的 bash 腳本;**Step Definition 放在 `tests/behave/`,`specs/truth/features/cli/` 只放兩個符號連結**,探針 step 的 dry-run 不是 undefined(已有 glue 的兩句都是 untested)
 ```
 steps/deploy.sh                                   (專案原有,不動)
 tests/behave/steps/cli_steps.py
@@ -415,7 +436,7 @@ specs/truth/features/cli/steps          -> ../../../../tests/behave/steps
 specs/truth/features/cli/environment.py -> ../../../../tests/behave/environment.py
 
 $ uvx --from behave==1.3.3 behave --dry-run specs/truth/features/cli
-0 steps passed, 0 failed, 0 skipped, 2 untested   ← 驗收紀錄:dry-run 沒有 undefined
+0 steps passed, 0 failed, 0 skipped, 2 untested   ← 驗收紀錄:這兩句已有 glue,載入成功、沒有 undefined
 ```
 
 ## bad example
