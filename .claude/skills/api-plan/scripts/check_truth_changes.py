@@ -6,7 +6,7 @@
 
 檢查項目:清單的每一列欄位齊全、動作只用 ADD / MODIFY / DELETE;依據引用的 CH、FR、NFR、SC 在 spec.md 裡有定義,研究項 R<n> 在 research.md 裡有定義(Plan 裡有 research.md 時才查);
 刪除與「修改既有 Rule」的列有 CH 當依據(techstack.md 的刪除不對應到行為,改成要有研究項當依據);清單列到的 Truth 檔和 `git diff <分支起點> -- specs/truth`(含還沒 commit 與未追蹤的檔)兩邊一致,
-新增的檔只有 ADD、刪掉的檔有一列整個檔的 DELETE;給 --require-ch-coverage 時,spec.md 的每一條 CH 都要有一列登記在它指到的 Feature File 上。
+新增的檔只有 ADD、刪掉的檔有一列整個檔的 DELETE;符號連結(git 的 mode 120000,例如替 behave 連進端點資料夾的 steps、environment.py)不是 Truth 檔,不比對、不必登記;給 --require-ch-coverage 時,spec.md 的每一條 CH 都要有一列登記在它指到的 Feature File 上。
 分支起點讀自 spec.md 檔頭的 `**分支起點**`。任何 Truth 檔整份新增或刪除時,元素都寫 `(整個檔)`。
 比對只到「檔」的層級:一個已經登記過的檔裡再多改一個元素而沒有補列,這支腳本看不出來。
 stdout 的 changes 依 Truth 檔分組列出每一列(line 是它在 truth-changes.md 的行號),counts 有 ADD、MODIFY、DELETE 各幾列。結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
@@ -26,6 +26,8 @@ CHANGE = re.compile(r"^- \*\*CH-(\d{3})\*\*\((.*?)\)`(.*?)` Rule「(.*)」:")
 ITEM = re.compile(r"^- \*\*(FR|NFR|SC)-(\d{3})\*\*")
 BASIS = re.compile(r"^(?:(CH|FR|NFR|SC)-(\d{3})|R(\d+))$")
 WHOLE_FILE = "(整個檔)"
+SYMLINK_MODE = "120000"
+ABSENT_MODE = "000000"
 
 R_FORMAT = "每一列欄位齊全、動作只用規定的值"
 R_BASIS = "依據引用的編號都存在"
@@ -127,16 +129,21 @@ def main() -> int:
     if base is None:
         bad(R_DIFF, 0, "", "spec.md 檔頭沒有 `**分支起點**:`<commit>``,無法和 git 比對")
     else:
-        diff = git(args.repo, "diff", "--no-renames", "--name-status", base, "--", "specs/truth")
+        diff = git(args.repo, "diff", "--no-renames", "--raw", base, "--", "specs/truth")
         untracked = git(args.repo, "ls-files", "--others", "--exclude-standard", "--", "specs/truth")
         if diff.returncode != 0:
             bad(R_DIFF, 0, "", f"git diff 失敗:{diff.stderr.strip()};確認 --repo 是專案根目錄、分支起點 {base} 存在")
         else:
             actual: dict[str, str] = {}
             for line in diff.stdout.splitlines():
-                status, _, name = line.partition("\t")
+                meta, _, name = line.partition("\t")
+                old_mode, new_mode, _old_sha, _new_sha, status = meta.lstrip(":").split()[:5]
+                if {old_mode, new_mode} <= {SYMLINK_MODE, ABSENT_MODE}:
+                    continue
                 actual[name.removeprefix("specs/truth/")] = status[0]
             for name in untracked.stdout.splitlines():
+                if (args.repo / name).is_symlink():
+                    continue
                 actual[name.removeprefix("specs/truth/")] = "A"
             listed: dict[str, list[dict]] = {}
             for row in rows:
