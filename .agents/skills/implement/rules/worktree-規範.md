@@ -190,3 +190,43 @@ cd frontend && npx bddgen --tags "not @人工" && npx playwright test specs/trut
 ```
 Phase 4 前端 Runner → 才開始 Phase 6 後端 Runner
 ```
+
+# Rule 6 [must] - 開不了 worktree 時一段一段在目前的工作區做
+- `git worktree add` 被執行環境擋下(權限設定不允許、沙箱拒絕寫到 repo 外的路徑),或殘留的同名 worktree 與分支依〈依完成順序合併回目前的分支,有衝突就停下〉移除後仍然開不了時,改在目前的工作區、目前的分支上做,不另想辦法複製一份工作區
+- 一次只交出一段:前一段核對、驗收、勾選並 commit 之後,才把下一段交給 subagent;不平行
+- 段檔、證據資料夾、端點指示與核對的 `--repo` 都寫專案根目錄,`plan_scope.py` 不帶 `--rewrite`;端點指示的 worktree 路徑寫專案根目錄、分支寫目前的分支,刪掉「不要動 <專案根目錄>」那一句;subagent 的 commit 直接落在目前的分支上,不 rebase、不合併、不移除 worktree,抽查重跑照做、不加 `--rebased`
+- 第一次改用這個做法時,在下一份 Checkpoint 報告的〈未驗證〉列一行:開不了 worktree 的指令與錯誤訊息、這一輪改成依序在目前的工作區做
+- 為什麼:worktree 是為了讓兩段平行時不互相跑到對方的改動;開不了時,唯一不會互相干擾的做法就是不平行,而不是停下整個實作。自己複製出一份工作區,`.git` 與相依的連結指向哪裡沒人驗過,證據的 commit 對不上;沒寫進報告,使用者不知道這一輪少了隔離
+
+## good example
+- `git worktree add ../ai-dev-env-wt-E1-p3 -b impl/E1-p3` 被執行環境拒絕;**E1 與 E2 兩段改成一段做完才交下一段,都在主工作區,並在報告註明**
+```
+git worktree add ../ai-dev-env-wt-E1-p3 -b impl/E1-p3   → 被拒:Permission to write outside the working directory denied
+plan_scope.py --repo /home/dev/infra/ai-dev-env --scope "Phase 3, Phase 4"   (不帶 --rewrite)
+subagent E1 Phase 3–4:/home/dev/infra/ai-dev-env(分支 005-quota-cli)
+check_evidence.py --repo /home/dev/infra/ai-dev-env --phase 3 …   → ok;抽查 --spot 4 → ok;勾選並 commit
+subagent E2 Phase 5:/home/dev/infra/ai-dev-env(分支 005-quota-cli)
+Checkpoint 報告〈未驗證〉:git worktree add 被拒(Permission … denied),這一輪 E1、E2 依序在主工作區做
+```
+
+## bad example
+- 同一個拒絕,**照舊讓兩段同時在主工作區做**,還用 `cp -r` 複製一份當 worktree;E2 的對照組突變被 E1 的測試跑到,複本的 commit 也沒有落在 `005-quota-cli` 上
+```
+cp -r /home/dev/infra/ai-dev-env /tmp/ai-dev-env-E2
+subagent E1 Phase 3–4:/home/dev/infra/ai-dev-env
+subagent E2 Phase 5:/tmp/ai-dev-env-E2
+```
+
+## good example
+- 邊界:`git worktree add` 失敗是因為上一輪的 `impl/E1-p3` 沒有刪;**先照〈依完成順序合併回目前的分支,有衝突就停下〉移除殘留,再開一次就開得了,不改用這條**
+```
+git worktree add ../ai-dev-env-wt-E1-p3 -b impl/E1-p3   → fatal: a branch named 'impl/E1-p3' already exists
+git branch -d impl/E1-p3 && git worktree add ../ai-dev-env-wt-E1-p3 -b impl/E1-p3   → ok
+```
+
+## bad example
+- 邊界:同一個殘留分支,**一失敗就改在主工作區依序做**;失去了平行,殘留的分支也還在
+```
+git worktree add ../ai-dev-env-wt-E1-p3 -b impl/E1-p3   → fatal: a branch named 'impl/E1-p3' already exists
+(改在主工作區依序做)
+```
