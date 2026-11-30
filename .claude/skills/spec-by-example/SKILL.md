@@ -12,14 +12,14 @@ description: specify 交出 spec.md 之後、系統分析之前,要讓 PM 把驗
 4. Think 依 `rules/憲法-規範.md` **定出每條條文怎麼套用**:哪幾條 Rule 被 waive 改照條文、有沒有沒點名取代的衝突。
 5. Write 依 `rules/Gherkin-規範.md`、骨架 `templates/acceptance.feature` 與範例 `templates/acceptance.example.feature` **寫出驗收 Gherkin**,放在 Plan 資料夾的 `features/acceptance/` 底下。
 6. Delegate 執行 `uv run scripts/check_acceptance.py --feature <feature 的路徑> --spec <spec.md 的路徑>` **取得驗收 Gherkin 的結構檢查結果**;若有不過 → 跳至 Phase 1 Step 5。
-7. Think **照字面逐步走一遍每條旅程**:從 Background 起記下每一步做完之後的狀態,對照〈Then 只驗前面的步驟建立得到的狀態〉、〈同一條旅程前後的狀態不互相矛盾〉與〈中斷寫成旅程裡執行得到的動作〉;若有不過 → 跳至 Phase 1 Step 3。
+7. Think **照字面逐步走一遍每條旅程**:從 Background 起記下每一步做完之後的狀態,對照〈Then 只驗前面的步驟建立得到的狀態〉、〈同一條旅程前後的狀態不互相矛盾〉與〈中斷寫成旅程裡執行得到的動作〉,waive 列的那幾條改對照取代它的條文;若有不過 → 跳至 Phase 1 Step 3。
 8. Think **逐條對照腳本沒有判的 Rule**與憲法的條文:waive 列的 Rule 改對照取代它的條文;若有不過 → 跳至 Phase 1 Step 3。
 
 ## Phase 2: 澄清待確認並定稿
 1. Delegate 轉交 clarify,**逐題澄清檔頭的待確認項**。
 2. Write **把拍板結果回寫進 feature**:改步驟與數字,拿掉已拍板那條的檔頭註解與 `@待確認-N` tag。
 3. Delegate 執行 `uv run scripts/check_acceptance.py --feature <feature 的路徑> --spec <spec.md 的路徑>` **取得回寫後的結構檢查結果**;若有不過 → 跳至 Phase 2 Step 2。
-4. Think **照字面再走一遍回寫過的旅程**:改過的步驟與數字仍要符合〈Then 只驗前面的步驟建立得到的狀態〉、〈同一條旅程前後的狀態不互相矛盾〉與〈中斷寫成旅程裡執行得到的動作〉;若有不過 → 跳至 Phase 2 Step 2。
+4. Think **照字面再走一遍回寫過的旅程**:改過的步驟與數字仍要符合〈Then 只驗前面的步驟建立得到的狀態〉、〈同一條旅程前後的狀態不互相矛盾〉與〈中斷寫成旅程裡執行得到的動作〉,waive 列的那幾條改對照取代它的條文;若有不過 → 跳至 Phase 2 Step 2。
 5. Think **逐條對照回寫後的憲法條文**;若有不過 → 跳至 Phase 2 Step 2。
 6. Report **交出驗收 Gherkin 的定稿**:feature 的路徑、旅程清單、憲法的對照結果與需要回補 spec.md 的拍板項目。
 
