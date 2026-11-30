@@ -6,7 +6,7 @@ description: dsl-refine 交出 Feature File 與 dsl.md 之後、要逐個 Scenar
 # SOP
 
 ## Phase 1: 確認 Feature Files 並分派入口
-1. Read **呼叫方的指示**:呼叫的是 Red、Green 或 Refactor,有沒有給憲法條文檔的路徑、一批 Scenario 的清單、全綠範圍、重構每一小步的範圍與可以沿用的全綠結果;若呼叫方給了條文檔 → 跳至 Phase 1 Step 3。
+1. Read **呼叫方的指示**:呼叫的是 Red、Green 或 Refactor,有沒有給憲法條文檔的路徑、一批 Scenario 的清單、全綠範圍、重構每一小步的範圍、可以沿用的全綠結果,與設計文件的路徑和它的 📎 範圍;若呼叫方給了條文檔 → 跳至 Phase 1 Step 3。
 2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/constitution_rules.py --constitution <專案根目錄>/constitution --artifact bdd/step-definition --artifact bdd/product-code` **取得套用的憲法條文**。
 3. Think 依 `rules/憲法-規範.md` **定出每條條文怎麼套用**:哪幾條管 Step Definition、哪幾條管產品碼、哪幾條 Rule 被 waive 改照條文。
 4. Read 依 `rules/共用-規範.md` dsl-refine 交出的 **Feature Files 與 dsl.md、專案現況**;若 Feature Files 不存在 → 跳至 Phase 5 Step 1;若呼叫的是 Red → 跳至 Phase 2 Step 1;若呼叫的是 Green 且對話裡沒有這個 Scenario 的紅燈證據 → 跳至 Phase 5 Step 1;若呼叫的是 Green → 跳至 Phase 3 Step 1;若呼叫的是 Refactor → 跳至 Phase 4 Step 1。
