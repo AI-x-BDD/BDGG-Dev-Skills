@@ -11,7 +11,8 @@
    前綴等於這次 Plan 的編號時,該 FR、NFR 要在 --spec 的 spec.md 有 `- **FR-001**` 這樣的定義,其他前綴屬於前幾次的 Plan,只查格式;
    第一欄括號裡的第一個候編號在 §6 有 `### 候N` 標題;
    給 --verified 時(架構驗收 design-verify 回寫之後),「現在有幾種實作」只能寫整數或 `無抽象角色`,
-   「哪個 Scenario 用到」只能寫 `無` 或 `<個數> 個:<內容>`;沒給時後兩欄只要有值(待驗收,或憲法取代後的寫法)。
+   「哪個 Scenario 用到」按具體角色分開寫 `<具體角色> <個數> 個`、以「、」分隔(0 個也照寫),項數要等於實作數;
+   沒有抽象角色時兩欄都寫 `無抽象角色`;沒給 --verified 時後兩欄只要有值(待驗收,或憲法取代後的寫法)。
    本腳本只讀當下的檔,不比對前一版:「修改既有設計文件時,沒動到的列保留架構驗收的值」由 design-plan 的規則管,這裡不檢查。
 4. 流程清單(§1.1):入口操作欄每個反引號包住的名稱都在某個 --contract 的操作名裡;旅程欄是 `@旅程N`(多個以「、」分隔)。
 5. §3.1 候選 Problem 判定:判定欄只能是「已解」或「掛著」。
@@ -57,7 +58,7 @@ STANDALONE_STEREOTYPE = re.compile(r"^\s*<<[^<>]*>>\s+([A-Za-z_]\w*)\s*$")
 ASSEMBLY = re.compile(r"^- 組裝\s*[::]")
 YAML_KEY = re.compile(r"^(\s*)(\"[^\"]+\"|'[^']+'|[^\s:#][^:#]*?)\s*:(\s|$)")
 COUNT_CELL = re.compile(r"^(\d+|無抽象角色)$")
-USED_CELL = re.compile(r"^(無|\d+ 個:.+)$")
+ROLE_USE = re.compile(r"^[A-Za-z_]\w* \d+ 個$")
 OPERATION_ID = re.compile(r"^\s*-?\s*operationId\s*:\s*[\"']?([^\"'#\s]+)")
 
 R_SECTIONS = "必要章節都在"
@@ -259,8 +260,14 @@ def main() -> int:
             count, used = row[3], row[4]
             if not COUNT_CELL.match(count):
                 bad(R_PATTERNS, number, text, f"「現在有幾種實作」寫「{count}」;架構驗收回寫之後只能寫整數或 無抽象角色")
-            if not USED_CELL.match(used):
-                bad(R_PATTERNS, number, text, f"「哪個 Scenario 用到」寫「{used}」;架構驗收回寫之後只能寫 無,或「<個數> 個:<Feature File>(<個數>)、…」")
+            parts = [part.strip() for part in used.split("、")]
+            if count == "無抽象角色" or used == "無抽象角色":
+                if count != used:
+                    bad(R_PATTERNS, number, text, "沒有抽象角色時,「現在有幾種實作」與「哪個 Scenario 用到」都寫 無抽象角色")
+            elif not all(ROLE_USE.match(part) for part in parts):
+                bad(R_PATTERNS, number, text, f"「哪個 Scenario 用到」寫「{used}」;架構驗收回寫之後按具體角色分開寫,「<具體角色> <個數> 個」以「、」分隔,例如 PreparingPhase 150 個、OverPhase 0 個")
+            elif count.isdigit() and int(count) != len(parts):
+                bad(R_PATTERNS, number, text, f"「現在有幾種實作」是 {count},「哪個 Scenario 用到」卻列了 {len(parts)} 個具體角色;每個具體角色各寫一項")
         paren = PAREN.search(cell(row, 0))
         candidate = CANDIDATE_ID.search(paren.group(1)) if paren else None
         if not candidate:

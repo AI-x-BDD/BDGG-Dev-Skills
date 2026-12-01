@@ -1,7 +1,7 @@
 """共用的 check_design.py(正本 shared/scripts/check_design.py)的 --verified:架構驗收 design-verify 回寫之後的模式對照表後兩欄。
 
   - 沒給 --verified:後兩欄是「待驗收」或憲法取代後的寫法(例如 TBD)都過
-  - 給 --verified:後兩欄是整數、無抽象角色、無、「<個數> 個:…」才過
+  - 給 --verified:實作數是整數、Scenario 欄按具體角色寫「<角色> <個數> 個」且項數等於實作數,或兩欄都是無抽象角色才過
   - 對照組:給 --verified 而後兩欄還是「待驗收」→ 不過;實作數寫「兩種」、Scenario 欄寫「流1」這種格式 → 不過
 「修改既有設計文件時沒動到的列保留原值」這條規則(design-plan 設計文件-規範〈模式對照表後兩欄寫「待驗收」〉)需要前一版才判斷得了,
 腳本只讀當下的檔,這裡不測、腳本也不檢查。
@@ -57,15 +57,23 @@ class CheckDesignVerified(unittest.TestCase):
         self.assert_result(row("TBD", "TBD"), False, 0)
 
     def test_measured_values_pass_with_verified(self):
-        self.assert_result(row("2", "5 個:HP與傷害.feature(3)、發動三連猜.feature(2)"), True, 0)
-        self.assert_result(row("無抽象角色", "無"), True, 0)
+        self.assert_result(row("2", "JpegThumbnail 3 個、PngThumbnail 0 個"), True, 0)
+        self.assert_result(row("無抽象角色", "無抽象角色"), True, 0)
+
+    def test_union_format_fails_with_verified(self):
+        # 對照組:舊的聯集寫法不再接受,要按具體角色分開寫
+        self.assert_result(row("2", "5 個:HP與傷害.feature(3)、發動三連猜.feature(2)"), True, 1)
+
+    def test_role_count_mismatch_fails_with_verified(self):
+        self.assert_result(row("3", "JpegThumbnail 3 個、PngThumbnail 1 個"), True, 1)
+        self.assert_result(row("無抽象角色", "無"), True, 1)
 
     def test_pending_fails_with_verified(self):
         self.assert_result(row("待驗收", "待驗收"), True, 1)
         self.assert_result(row("2", "待驗收"), True, 1)
 
     def test_bad_format_fails_with_verified(self):
-        self.assert_result(row("兩種", "3 個:a.feature(3)"), True, 1)
+        self.assert_result(row("兩種", "JpegThumbnail 3 個"), True, 1)
         self.assert_result(row("2", "流1"), True, 1)
 
 
