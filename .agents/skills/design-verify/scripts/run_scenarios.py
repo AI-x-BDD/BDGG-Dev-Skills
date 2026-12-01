@@ -5,10 +5,10 @@
 """執行回歸指令,解析它產生的 junit XML,列出每個 Scenario 的結果;給了 --baseline 時另列這次新壞掉的 Scenario。
 
 步驟:
-1. 先刪掉舊的 junit 輸出:--junit 是檔就刪那個檔;是資料夾就刪底下所有 .xml(不刪資料夾本身與其他檔)。
+1. 先記下 --junit 底下既有 .xml 的修改時間與大小;不刪、不改任何既有檔(資料夾裡可能有使用者自己的 XML)。
 2. 在 --repo 以 shell 執行 --cmd,記下秒數與 exit code;指令自己的 stdout、stderr 轉寫到本腳本的 stderr,
    本腳本的 stdout 只有結果 JSON。超過 --timeout 秒就結束整個行程群組並以 exit code 2 結束。
-3. 解析 junit:--junit 是資料夾就讀底下(含子資料夾)所有 .xml。每個 testcase 變成一個 scenario:
+3. 解析 junit:只讀指令跑完後新出現或內容被改寫的 .xml(--junit 是資料夾就找底下含子資料夾的 .xml),沒動過的舊檔不讀。每個 testcase 變成一個 scenario:
    id、feature(testcase 的 classname,沒有就用所在 testsuite 的 name)、name、status(passed|failed|skipped|error)、file。
    id 是每個 scenario 的唯一鍵,在同一份程式上重跑時不變:
    `<junit 檔相對 --junit 的路徑>::<feature>::<name>`,testcase 有 line 屬性時再接 `@<line>`;
@@ -48,12 +48,14 @@ def fail(message: str) -> None:
     sys.exit(2)
 
 
-def clear_old(junit: Path) -> None:
-    if junit.is_file():
-        junit.unlink()
-    elif junit.is_dir():
-        for path in junit.rglob("*.xml"):
-            path.unlink()
+def snapshot(junit: Path) -> dict[Path, tuple[int, int]]:
+    files = [junit] if junit.is_file() else sorted(junit.rglob("*.xml")) if junit.is_dir() else []
+    return {f: (f.stat().st_mtime_ns, f.stat().st_size) for f in files}
+
+
+def fresh_xml(junit: Path, before: dict[Path, tuple[int, int]]) -> list[Path]:
+    files = [junit] if junit.is_file() else sorted(junit.rglob("*.xml")) if junit.is_dir() else []
+    return [f for f in files if before.get(f) != (f.stat().st_mtime_ns, f.stat().st_size)]
 
 
 def run(cmd: str, cwd: Path, timeout: int) -> tuple[int, float]:
@@ -142,15 +144,10 @@ def main() -> int:
             fail(f"--baseline {args.baseline} 沒有 scenarios 清單;要給本腳本的輸出檔。")
 
     junit = args.repo / args.junit
-    clear_old(junit)
+    before = snapshot(junit)
     exit_code, seconds = run(args.cmd, args.repo, args.timeout)
 
-    if junit.is_file():
-        xml_files = [junit]
-    elif junit.is_dir():
-        xml_files = sorted(junit.rglob("*.xml"))
-    else:
-        xml_files = []
+    xml_files = fresh_xml(junit, before)
     if not xml_files:
         fail(f"指令跑完(exit {exit_code})但 {junit} 沒有產生 junit XML;確認 --cmd 有加輸出 junit 的參數,且 --junit 指到同一個位置。")
 

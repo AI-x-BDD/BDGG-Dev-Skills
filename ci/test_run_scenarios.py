@@ -6,7 +6,7 @@
   - 給 --baseline:基準 passed、這次 failed 或不見了的列進 newly_failing
   - 每個 scenario 有唯一的 id;同名 testcase 依序接 #2,重跑時 id 不變
   - 對照組:兩個同名 testcase 都從綠變紅 → newly_failing_count 是 2(只用名稱比對會少算成 1)
-  - junit 是資料夾:讀底下所有 .xml;舊的 .xml 會先刪掉
+  - junit 是資料夾:讀底下所有 .xml;既有的 .xml 不刪、不讀,只讀這次新產生的
   - 對照組:指令沒有產生 junit → exit 2;指令逾時 → exit 2
 RUN_SCENARIOS 環境變數可以指到別的版本。
 用法:python3 -m unittest ci.test_run_scenarios
@@ -102,15 +102,22 @@ class RunScenarios(unittest.TestCase):
         self.assertEqual(data["newly_failing_count"], 2)
         self.assertEqual([n["id"] for n in data["newly_failing"]], ["junit.xml::房間::離開", "junit.xml::房間::離開#2"])
 
-    def test_junit_directory_and_old_files_removed(self):
+    def test_junit_directory_keeps_existing_files(self):
         stale = self.repo / "reports" / "TESTS-old.xml"
         stale.parent.mkdir(parents=True)
         stale.write_text('<testsuite name="舊"><testcase name="舊的"/></testsuite>', encoding="utf-8")
         result = self.run_script(self.runner("green", "reports/TESTS-new.xml"), "reports")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         data = json.loads(result.stdout)
-        self.assertFalse(stale.exists())
+        self.assertTrue(stale.exists())
         self.assertEqual(data["counts"]["total"], 3)
+        archived = self.repo / "reports" / "archive" / "user.xml"
+        archived.parent.mkdir()
+        archived.write_text("<x/>", encoding="utf-8")
+        again = self.run_script(self.runner("green", "reports/TESTS-new.xml"), "reports")
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertTrue(archived.exists())
+        self.assertEqual(json.loads(again.stdout)["counts"]["total"], 3)
 
     def test_no_junit_exits_2(self):
         result = self.run_script(f'"{sys.executable}" -c "print(1)"', "reports/junit.xml")
