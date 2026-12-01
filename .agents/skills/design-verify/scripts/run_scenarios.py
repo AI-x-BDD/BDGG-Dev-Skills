@@ -9,7 +9,11 @@
 2. 在 --repo 以 shell 執行 --cmd,記下秒數與 exit code;指令自己的 stdout、stderr 轉寫到本腳本的 stderr,
    本腳本的 stdout 只有結果 JSON。超過 --timeout 秒就結束整個行程群組並以 exit code 2 結束。
 3. 解析 junit:--junit 是資料夾就讀底下(含子資料夾)所有 .xml。每個 testcase 變成一個 scenario:
-   feature(testcase 的 classname,沒有就用所在 testsuite 的 name)、name、status(passed|failed|skipped|error)。
+   id、feature(testcase 的 classname,沒有就用所在 testsuite 的 name)、name、status(passed|failed|skipped|error)、file。
+   id 是每個 scenario 的唯一鍵,在同一份程式上重跑時不變:
+   `<junit 檔相對 --junit 的路徑>::<feature>::<name>`,testcase 有 line 屬性時再接 `@<line>`;
+   同一個檔裡 feature、name(與 line)都相同的 testcase(例如 behave 同一個 Feature File 不同 Rule 底下的同名 Scenario)
+   依出現順序從第 2 個起接 `#2`、`#3`…。junit 檔名(behave 的 TESTS-<feature>.xml)與 testcase 順序由 runner 決定,重跑時一樣。
 
 各 runner 開 junit 的方式(把參數加進 --cmd):
 - behave:`behave --junit --junit-directory reports/junit`,--junit 給 `reports/junit`(資料夾,每個 feature 一個 TESTS-*.xml)。
@@ -21,8 +25,8 @@
 輸出 JSON 到 stdout:
 - exit_code、seconds、scenarios、counts(passed、failed、skipped、error、total)。
 - all_green:指令 exit 0、至少一個 passed、沒有 failed、error、skipped。
-- 有 --baseline 時加 newly_failing:基準是 passed、這次不是 passed 的 scenario(這次找不到的 status 是 missing)。
-  比對的鍵是 (feature, name)。
+- 有 --baseline 時加 newly_failing:基準是 passed、這次不是 passed 的 scenario(這次找不到的 status 是 missing),
+  以 id 比對(基準沒有 id 的舊輸出才退回用 (feature, name) 比對);另加 newly_failing_count(不重複 id 數)。
 exit code:測試紅燈也是 0(紅燈是結果,不是腳本失敗);沒有產生 junit、junit 解析不了、指令逾時、參數或檔案錯誤是 2。
 """
 
@@ -87,17 +91,22 @@ def testcase_status(case: ET.Element) -> str:
     return "passed"
 
 
-def parse(xml_file: Path) -> list[dict]:
+def parse(xml_file: Path, label: str) -> list[dict]:
     try:
         root = ET.parse(xml_file).getroot()
     except ET.ParseError as exc:
         fail(f"junit 檔 {xml_file} 不是合法的 XML({exc});確認 runner 的 junit 輸出參數。")
     scenarios = []
+    seen: dict[str, int] = {}
 
     def collect(parent: ET.Element, suite_name: str) -> None:
         for case in parent.findall("testcase"):
-            scenarios.append({"feature": case.get("classname") or suite_name, "name": case.get("name") or "",
-                              "status": testcase_status(case), "file": xml_file.name})
+            feature, name = case.get("classname") or suite_name, case.get("name") or ""
+            key = f"{label}::{feature}::{name}" + (f"@{case.get('line')}" if case.get("line") else "")
+            seen[key] = seen.get(key, 0) + 1
+            scenario_id = key if seen[key] == 1 else f"{key}#{seen[key]}"
+            scenarios.append({"id": scenario_id, "feature": feature, "name": name,
+                              "status": testcase_status(case), "file": label})
 
     if root.tag != "testsuite":
         collect(root, root.get("name") or "")
@@ -145,7 +154,7 @@ def main() -> int:
     if not xml_files:
         fail(f"指令跑完(exit {exit_code})但 {junit} 沒有產生 junit XML;確認 --cmd 有加輸出 junit 的參數,且 --junit 指到同一個位置。")
 
-    scenarios = [s for f in xml_files for s in parse(f)]
+    scenarios = [s for f in xml_files for s in parse(f, f.name if f == junit else f.relative_to(junit).as_posix())]
     counts = {status: sum(1 for s in scenarios if s["status"] == status) for status in STATUSES}
     counts["total"] = len(scenarios)
     result = {
@@ -159,12 +168,17 @@ def main() -> int:
         "all_green": exit_code == 0 and counts["passed"] > 0 and not (counts["failed"] or counts["error"] or counts["skipped"]),
     }
     if baseline is not None:
-        now = {(s["feature"], s["name"]): s["status"] for s in scenarios}
-        result["newly_failing"] = [
-            {"feature": s.get("feature"), "name": s.get("name"), "status": now.get((s.get("feature"), s.get("name")), "missing")}
-            for s in baseline["scenarios"]
-            if s.get("status") == "passed" and now.get((s.get("feature"), s.get("name"))) != "passed"
-        ]
+        now_by_id = {s["id"]: s["status"] for s in scenarios}
+        now_by_name = {(s["feature"], s["name"]): s["status"] for s in scenarios}
+        newly = []
+        for s in baseline["scenarios"]:
+            if s.get("status") != "passed":
+                continue
+            status = now_by_id.get(s["id"], "missing") if s.get("id") else now_by_name.get((s.get("feature"), s.get("name")), "missing")
+            if status != "passed":
+                newly.append({"id": s.get("id"), "feature": s.get("feature"), "name": s.get("name"), "status": status})
+        result["newly_failing"] = newly
+        result["newly_failing_count"] = len({n["id"] or (n["feature"], n["name"]) for n in newly})
     json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     print(f"exit {exit_code}、{seconds} 秒:" + "、".join(f"{k} {v}" for k, v in counts.items()), file=sys.stderr)

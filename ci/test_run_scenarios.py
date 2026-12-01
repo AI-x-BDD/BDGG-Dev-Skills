@@ -4,6 +4,8 @@
   - 全部通過 → all_green true,counts 對得上,feature 取 classname、沒有 classname 時取 testsuite 名
   - 一個 failure、一個 skipped → all_green false,exit 0(紅燈是結果,不是腳本失敗)
   - 給 --baseline:基準 passed、這次 failed 或不見了的列進 newly_failing
+  - 每個 scenario 有唯一的 id;同名 testcase 依序接 #2,重跑時 id 不變
+  - 對照組:兩個同名 testcase 都從綠變紅 → newly_failing_count 是 2(只用名稱比對會少算成 1)
   - junit 是資料夾:讀底下所有 .xml;舊的 .xml 會先刪掉
   - 對照組:指令沒有產生 junit → exit 2;指令逾時 → exit 2
 RUN_SCENARIOS 環境變數可以指到別的版本。
@@ -29,12 +31,17 @@ cases = {
     "green": ['<testcase classname="通知" name="寄信"/>', '<testcase classname="通知" name="簡訊"/>', '<testcase name="下單"/>'],
     "red": ['<testcase classname="通知" name="寄信"><failure message="x"/></testcase>',
             '<testcase classname="通知" name="簡訊"><skipped/></testcase>'],
+    # 同一個 Feature File 不同 Rule 底下的同名 Scenario
+    "dup-green": ['<testcase classname="房間" name="離開"/>', '<testcase classname="房間" name="離開"/>',
+                  '<testcase classname="房間" name="進入"/>'],
+    "dup-red": ['<testcase classname="房間" name="離開"><failure/></testcase>',
+                '<testcase classname="房間" name="離開"><failure/></testcase>', '<testcase classname="房間" name="進入"/>'],
 }[mode]
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text('<?xml version="1.0" encoding="UTF-8"?>\\n<testsuites><testsuite name="訂單">' + "".join(cases)
                + "</testsuite></testsuites>\\n", encoding="utf-8")
 print("假的 runner 跑完", mode)
-sys.exit(0 if mode == "green" else 1)
+sys.exit(0 if mode.endswith("green") else 1)
 '''
 
 
@@ -76,6 +83,24 @@ class RunScenarios(unittest.TestCase):
         self.assertEqual((data["counts"]["failed"], data["counts"]["skipped"]), (1, 1))
         self.assertEqual([(s["feature"], s["name"], s["status"]) for s in data["newly_failing"]],
                          [("通知", "寄信", "failed"), ("通知", "簡訊", "skipped"), ("訂單", "下單", "missing")])
+        self.assertEqual(data["newly_failing_count"], 3)
+
+    def test_duplicate_names_get_unique_ids(self):
+        first = self.run_script(self.runner("dup-green", "reports/junit.xml"), "reports/junit.xml")
+        again = self.run_script(self.runner("dup-green", "reports/junit.xml"), "reports/junit.xml")
+        ids = [s["id"] for s in json.loads(first.stdout)["scenarios"]]
+        self.assertEqual(ids, ["junit.xml::房間::離開", "junit.xml::房間::離開#2", "junit.xml::房間::進入"])
+        self.assertEqual(ids, [s["id"] for s in json.loads(again.stdout)["scenarios"]])
+
+    def test_duplicate_names_both_newly_failing(self):
+        green = self.run_script(self.runner("dup-green", "reports/junit.xml"), "reports/junit.xml")
+        baseline = self.repo / "baseline.json"
+        baseline.write_text(green.stdout, encoding="utf-8")
+        result = self.run_script(self.runner("dup-red", "reports/junit.xml"), "reports/junit.xml", "--baseline", str(baseline))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["newly_failing_count"], 2)
+        self.assertEqual([n["id"] for n in data["newly_failing"]], ["junit.xml::房間::離開", "junit.xml::房間::離開#2"])
 
     def test_junit_directory_and_old_files_removed(self):
         stale = self.repo / "reports" / "TESTS-old.xml"

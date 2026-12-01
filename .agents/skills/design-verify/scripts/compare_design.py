@@ -22,7 +22,9 @@
 - deleted_still_in_code:設計標成刪除、程式裡還有同名型別宣告的類別。
 - wrong_module:程式裡有同名型別宣告,但都不在設計寫的模組裡(列出實際所在)。
 - extra_in_code:模組路徑底下的程式有、設計沒有的型別宣告(name、kind、file、line、module);outside 的另列 outside_declarations。
-- single_implementation:程式裡 kind 是 interface 或 abstract、而 bases 含它的具體宣告剛好 1 個的;0 個的列 zero_implementation。
+- single_implementation:只判模式的抽象角色(patterns 的 abstract_roles):程式裡與抽象角色同名的型別宣告,
+  bases 含它的具體宣告剛好 1 個的;0 個的列 zero_implementation。不是任何模式角色的 interface / abstract
+  (例如當資料型別用的 TypeScript interface)一律不判、不列。每一項附 candidates(它是哪幾個 候N 的抽象角色)。
   只算直接繼承或實作;另附 sub_abstractions(bases 含它的 interface/abstract),經過中間抽象層的實作要人自己往下看。
 - dependency_violations:兩端都是模組、卻不在 §5.2 允許清單裡的 edge(from、to、file、line、target);
   牽涉 outside 的 edge 另列 outside_edges,不算違反。allowed_dependencies 列出讀到的允許清單。
@@ -376,18 +378,6 @@ def main() -> int:
     extra = [brief(d) for d in type_decls if d["name"] not in classes and d["module"] != "outside"]
     outside_decls = [brief(d) for d in type_decls if d["name"] not in classes and d["module"] == "outside"]
 
-    single, zero = [], []
-    for d in type_decls:
-        if d["kind"] not in ABSTRACT_KINDS:
-            continue
-        impls = [brief(c) for c in decls if c["kind"] in CONCRETE_KINDS and d["name"] in c["bases"]]
-        subs = [brief(c) for c in decls if c["kind"] in ABSTRACT_KINDS and d["name"] in c["bases"]]
-        item = brief(d, implementations=impls, sub_abstractions=subs)
-        if len(impls) == 1:
-            single.append(item)
-        elif not impls:
-            zero.append(item)
-
     allowed_set = set(allowed)
     violations, outside_edges = [], []
     graph: dict[str, set[str]] = {}
@@ -433,6 +423,25 @@ def main() -> int:
         if not abstract_roles:
             entry["note"] = "無抽象角色"
         patterns.append(entry)
+
+    # 只判模式的抽象角色:不是任何模式角色的 interface / abstract(例如當資料型別用的介面)不判、不列
+    role_candidates: dict[str, list[str]] = {}
+    for entry in patterns:
+        for name in entry["abstract_roles"]:
+            role_candidates.setdefault(name, [])
+            if entry["candidate"] not in role_candidates[name]:
+                role_candidates[name].append(entry["candidate"])
+    single, zero = [], []
+    for d in type_decls:
+        if d["name"] not in role_candidates:
+            continue
+        impls = [brief(c) for c in decls if c["kind"] in CONCRETE_KINDS and d["name"] in c["bases"]]
+        subs = [brief(c) for c in decls if c["kind"] in ABSTRACT_KINDS and d["name"] in c["bases"]]
+        item = brief(d, candidates=role_candidates[d["name"]], implementations=impls, sub_abstractions=subs)
+        if len(impls) == 1:
+            single.append(item)
+        elif not impls:
+            zero.append(item)
 
     result = {
         "design": str(args.design),

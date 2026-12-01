@@ -9,6 +9,8 @@
     - 模1 反向 import 模3 → 列進 dependency_violations,並和其他邊形成循環
     - App 改從委派殼 src/channels/index.ts import → 列進 imports_to_shells
   - 對照組:§5.2「方向」寫「無」的列不給出允許的模組對
+  - 對照組:不是模式角色的 interface 只有 0 或 1 個實作 → 不列進 single/zero_implementation;
+    模式的抽象角色只有 1 個實作 → 列進 single_implementation,附它屬於哪個 候N
   - 對照組:角色欄寫 App.handle(event : Event),Event 是 §4 的 interface 且有一個實作 → Event 不算抽象角色,實作不算進 implementation_count
 SCAN_CODE、COMPARE_DESIGN 環境變數可以指到別的版本。
 用法:python3 -m unittest ci.test_compare_design
@@ -98,7 +100,8 @@ class CompareDesign(unittest.TestCase):
                          [("smsNotifier", "function", "src/channels/sms.ts", 1)])
         self.assertIn("grep", result["note"])
 
-        self.assertEqual([(s["name"], len(s["implementations"])) for s in result["single_implementation"]], [("Notifier", 1)])
+        self.assertEqual([(s["name"], s["candidates"], len(s["implementations"])) for s in result["single_implementation"]],
+                         [("Notifier", ["候1"], 1)])
         self.assertEqual(result["patterns"][0]["implementation_count"], 1)
 
         violations = [(v["from"], v["to"], v["file"], v["line"]) for v in result["dependency_violations"]]
@@ -130,6 +133,26 @@ class CompareDesign(unittest.TestCase):
         self.assertEqual(pattern["implementation_count"], 2)
         self.assertNotIn("CommunityEvent", [c["name"] for c in pattern["code_implementations"]])
         self.assertIn("App", pattern["role_classes"])
+
+    def test_only_pattern_abstract_roles_are_judged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = copy(tmp, "ts")
+            src = project / "src"
+            # 不是模式角色的介面:OrderDto 0 個實作、Money 1 個實作 → 兩個清單都不列
+            (src / "core" / "dto.ts").write_text(
+                "export interface OrderDto { id: string }\n\nexport interface Money { amount: number }\n\n"
+                "export class Yen implements Money { amount = 0 }\n", encoding="utf-8")
+            # 模式的抽象角色 Notifier 只剩 1 個實作 → 列進 single_implementation
+            (src / "channels" / "sms.ts").write_text("export const unused = 1;\n", encoding="utf-8")
+            (src / "channels" / "index.ts").write_text('export * from "./email";\n', encoding="utf-8")
+            (src / "main.ts").write_text("export function main(): void {}\n", encoding="utf-8")
+            result = compare(project)
+        judged = {i["name"] for i in result["single_implementation"] + result["zero_implementation"]}
+        self.assertNotIn("OrderDto", judged)
+        self.assertNotIn("Money", judged)
+        self.assertEqual([(i["name"], i["candidates"], len(i["implementations"])) for i in result["single_implementation"]],
+                         [("Notifier", ["候1"], 1)])
+        self.assertEqual(result["zero_implementation"], [])
 
     def test_direction_none_row_is_not_allowed(self):
         with tempfile.TemporaryDirectory() as tmp:

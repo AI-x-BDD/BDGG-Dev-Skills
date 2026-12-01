@@ -1,14 +1,14 @@
 ---
 name: design-verify
-description: implement 的 Feature File phase 都做完、問交付之前,或要檢查程式有沒有照端點的設計文件做、有沒有過度設計時,用這支 Skill 從產品碼與 Feature File 實際量出模式對照表後兩欄,抓出只有一種實作的介面、設計有而沒建與建了而設計沒有的類別、委派殼與舊 import、反向依賴,在用完即丟的 worktree 對每個宣稱可擴充的變化點加一個新變體並數出改到的既有檔,完整跑時把偏離與量測結果回寫 `specs/truth/design/<端點>.md`、登記進 truth-changes.md,交出每項附證據與去處的驗收報告,不改產品碼;使用者提到架構驗收、設計驗收、過度設計、有沒有照設計做、模式對照表、加新種類測試、依賴方向、design-verify 時使用。(未驗證)
+description: implement 的 Feature File phase 都做完、問交付之前,要檢查程式有沒有照端點的設計文件做、有沒有過度設計,或帶著對上一份驗收報告的決定要回寫設計文件時,用這支 Skill 從產品碼與 Feature File 實際量出模式對照表後兩欄,抓出只有一種實作的介面、設計有而沒建與建了而設計沒有的類別、委派殼與舊 import、反向依賴,在用完即丟的 worktree 對每個宣稱可擴充的變化點加一個新變體並數出改到的既有檔,完整跑時把偏離與量測結果回寫 `specs/truth/design/<端點>.md`、登記進 truth-changes.md,交出每項附證據與去處的驗收報告,不改產品碼;使用者提到架構驗收、設計驗收、過度設計、有沒有照設計做、模式對照表、加新種類測試、依賴方向、design-verify 時使用。(未驗證)
 ---
 
 # SOP
 
 ## Phase 1: 確認驗收的依據
-1. Read **驗收的依據**:呼叫方指定的跑法(中間輪或完整)、Plan 資料夾、端點與它的設計文件、契約檔、tasks.md〈端點〉表這個端點的回歸指令與產品碼根目錄,以及 implement 完成報告的〈與設計文件的偏離〉;若呼叫方都給了 → 跳至 Phase 1 Step 3。
+1. Read **驗收的依據**:呼叫方指定的跑法(中間輪、完整或回寫決定)、Plan 資料夾、端點與它的設計文件、契約檔、tasks.md〈端點〉表這個端點的回歸指令與產品碼根目錄、implement 完成報告的〈與設計文件的偏離〉,跑法是回寫決定時還有上一份完整跑的驗收報告與使用者對〈交你判斷〉每一項的決定;若呼叫方都給了 → 跳至 Phase 1 Step 3。
 2. Ask 問使用者**要驗收的 Plan、端點與跑法**。
-3. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/constitution_rules.py --constitution <專案根目錄>/constitution --artifact design-verify/verify` **取得套用到架構驗收的憲法條文**。
+3. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/constitution_rules.py --constitution <專案根目錄>/constitution --artifact design-verify/verify` **取得套用到架構驗收的憲法條文**;若跑法是回寫決定 → 跳至 Phase 6 Step 1。
 4. Delegate 執行 `uv run scripts/check_design.py --design <設計文件的路徑> --spec <spec.md 的路徑> --contract <契約檔的路徑>` **取得設計文件的結構檢查結果**;若有不過 → 跳至 Phase 6 Step 6。
 5. Delegate 執行 `uv run scripts/run_scenarios.py --repo <專案根目錄> --cmd "<這個端點的回歸指令,加上輸出 junit 的參數>" --junit <junit 輸出的位置>` **取得基準的回歸結果**:輸出存到 session 暫存區的 `baseline.json`;若不是全綠 → 跳至 Phase 6 Step 6。
 
@@ -34,10 +34,10 @@ description: implement 的 Feature File phase 都做完、問交付之前,或要
 1. Think 依 `rules/判定-規範.md` **判定每一項發現的去處**:先用 grep 確認設計有而程式沒有的候選,再分派到交修正輪、回寫設計文件、交使用者判斷或新變化點;若跑法是中間輪 → 跳至 Phase 6 Step 6。
 
 ## Phase 6: 回寫設計文件並交出驗收報告
-1. Write 依 `rules/回寫-規範.md` **把量測結果寫回設計文件**:後兩欄、偏離與程式有而設計沒有的類別。
+1. Write 依 `rules/回寫-規範.md` **把量測結果寫回設計文件**:完整跑寫後兩欄與程式有而設計沒有的類別,回寫決定只寫使用者決定要寫的項目,不重跑量測。
 2. Write 依 `rules/變更清單-共通.md` 在 Plan 的 truth-changes.md **登記每一項回寫**。
 3. Delegate 執行 `uv run scripts/check_design.py --design <設計文件的路徑> --spec <spec.md 的路徑> --contract <契約檔的路徑> --verified` **取得回寫後的結構檢查結果**;若有不過 → 跳至 Phase 6 Step 1。
-4. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得變更清單的核對結果**;若有不過 → 跳至 Phase 6 Step 2。
+4. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得變更清單的核對結果**:登記者不是 design-verify 的列不過時照貼進報告,不處理;若登記者是 design-verify 的列有不過 → 跳至 Phase 6 Step 2。
 5. Think **逐條對照憲法的條文**:每條條文寫出套用在驗收報告或回寫的哪裡,或不適用的原因。
 6. Report 依骨架 `templates/驗收報告.md` 與範例 `templates/驗收報告.example.md` **交出驗收報告**:中止時寫出停在哪一步與原因。
 
@@ -51,6 +51,7 @@ flowchart TD
         G_P1S1_1{"呼叫方都給了？"}
         P1S2["2. Ask：要驗收的 Plan、端點與跑法"]
         P1S3["3. Delegate：取得套用<br/>到架構驗收的憲法條文"]
+        G_P1S3_1{"跑法是回寫決定？"}
         P1S4["4. Delegate：取得設<br/>計文件的結構檢查結果"]
         G_P1S4_1{"有不過？"}
         P1S5["5. Delegate：取得基準的回歸結果"]
@@ -89,7 +90,7 @@ flowchart TD
         P6S3["3. Delegate：取得回<br/>寫後的結構檢查結果"]
         G_P6S3_1{"有不過？"}
         P6S4["4. Delegate：取得變更清單的核對結果"]
-        G_P6S4_1{"有不過？"}
+        G_P6S4_1{"登記者是 design-verify<br/>的列有不過？"}
         P6S5["5. Think：逐條對照憲法的條文"]
         P6S6["6. Report：交出驗收報告"]
     end
@@ -98,7 +99,9 @@ flowchart TD
     G_P1S1_1 -->|是| P1S3
     G_P1S1_1 -->|否| P1S2
     P1S2 --> P1S3
-    P1S3 --> P1S4
+    P1S3 --> G_P1S3_1
+    G_P1S3_1 -->|是| P6S1
+    G_P1S3_1 -->|否| P1S4
     P1S4 --> G_P1S4_1
     G_P1S4_1 -->|是| P6S6
     G_P1S4_1 -->|否| P1S5
