@@ -1,6 +1,6 @@
 ---
 name: implement
-description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時,用這支 Skill 確認範圍與待決問題,照 Endpoint 車道與依賴把 Feature File phase 切成段,一段交給一個 sonnet subagent 在一個 worktree 連著做,每個 phase 以 bdd 走 Red、Green、Refactor 並各自 commit,測試一律存成證據,主 agent 以腳本核對存檔、每段抽查重跑一次,通過才合併與勾選,只在寫了 Checkpoint 的 phase 或有待決問題、停下的任務、未驗證項目時停下交報告,交出完成報告前以 Acceptance Gate 重跑每個 Feature File 的 Runner、比對 Scenario 數並列出 @人工 案例,任務都做完時再核對 Truth 變更清單、跑這次的 acceptance 與比對 Scenario 數的 Truth 全部回歸,問使用者是否交付這次迭代,同意才把 spec.md 標成已交付並提交,不合併也不 push;使用者提到 implement、實作、開始寫程式、照 tasks 做、執行任務、交付、speckit implement、開發這個功能時使用。(未驗證)
+description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時,用這支 Skill 確認範圍與待決問題,照 Endpoint 車道與依賴把 Feature File phase 切成段,一段交給一個 sonnet subagent 在一個 worktree 連著做,每個 phase 以 bdd 走 Red、Green、Refactor 並各自 commit,測試一律存成證據,主 agent 以腳本核對存檔、每段抽查重跑一次,通過才合併與勾選,只在寫了 Checkpoint 的 phase 或有待決問題、停下的任務、未驗證項目時停下交報告,交出完成報告前以 Acceptance Gate 重跑每個 Feature File 的 Runner、比對 Scenario 數並列出 @人工 案例,任務都做完時,有設計文件的端點先轉交 design-verify 驗收架構、架構修正項交給最多 3 輪的修正輪,再核對 Truth 變更清單、跑這次的 acceptance 與比對 Scenario 數的 Truth 全部回歸,問使用者是否交付這次迭代,同意才把 spec.md 標成已交付並提交,不合併也不 push;使用者提到 implement、實作、開始寫程式、照 tasks 做、執行任務、交付、speckit implement、開發這個功能時使用。(未驗證)
 ---
 
 # SOP
@@ -47,12 +47,24 @@ description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時
 27. Delegate 轉交 git-conventional-commit **commit 寫回決定的 plan.md**;若這次的決定要補新行為 → 結束;若有停下的任務、手動確認沒過或範圍內還有沒做完的 phase → 跳至 Phase 2 Step 1。
 
 ## Phase 3: 取得交付前的檢查結果
-1. Delegate 執行 `uv run scripts/check_features.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope <範圍>` **重跑 Runner 比對每個檔的 Scenario 數**;若有沒對上的 Feature File → 跳至 Phase 2 Step 1。
-2. Think **對過範圍內每條 SC 的量測結果**:有數字的寫出數字,量不到的與只能人工量的標未驗證。
-3. Delegate 執行 `uv run scripts/deliver_plan.py --plan <Plan 資料夾的路徑> --check` **取得交付的前置條件**:spec.md 的狀態還不是已交付、tasks.md 沒有沒勾也沒延後的任務;若有前置條件不過 → 跳至 Phase 4 Step 4。
-4. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --require-ch-coverage` **核對變更清單與實際改到的 Truth**;若有不過 → 跳至 Phase 2 Step 1。
-5. Delegate 執行 `uv run scripts/check_features.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope 跨端點` **重跑這次 Plan 的 acceptance**;若有沒對上的 Feature File → 跳至 Phase 2 Step 1。
-6. Delegate 執行 `uv run scripts/check_regression.py --tasks <tasks.md 的路徑> --repo <專案根目錄>` **取得 Truth 全部回歸的結果**:〈端點〉表每個 Endpoint 的回歸指令,通過數要等於那個端點資料夾的 Scenario 數;若有不過的端點 → 跳至 Phase 2 Step 1。
+1. Read tasks.md〈端點〉表與 plan.md 的端點盤點,**列出有設計文件的 Endpoint**;若沒有 → 跳至 Phase 3 Step 13。
+2. Delegate 依 `rules/修正輪-規範.md` 轉交 design-verify 以中間輪跑,交給不帶這場對話脈絡的 subagent,**取得中間輪的驗收報告**:有設計文件的 Endpoint 一個一份;若沒有架構修正項 → 跳至 Phase 3 Step 12。
+3. Think **判斷要不要再修一輪**;若已經開過 3 輪,或上一輪的 `tree_changed` 是 false → 跳至 Phase 3 Step 12。
+4. Write 照開段的做法**開這一輪的 worktree**。
+5. Delegate 執行 `uv run scripts/run_evidence.py --dir <session 暫存區的 evidence-round<N>> --repo <這一輪的 worktree> --init --round <N> --tasks <worktree 裡的 tasks.md> --report <這一輪依據的驗收報告> --model sonnet` **開好這一輪的證據資料夾**。
+6. Delegate 依骨架 `templates/修正輪指示.md` 與範例 `templates/修正輪指示.example.md` 把架構修正項交給一個 subagent(委派時 `model` 參數帶 `sonnet`)**以 bdd Refactor 做完這一輪**:在 worktree 裡先存基準,每一小步存證據,結束時存一次全綠並 commit。
+7. Delegate 執行 `uv run scripts/check_evidence.py --dir <這一輪的證據資料夾> --round <N> --base-commit <開輪時的 HEAD> --refactor-commit <這一輪的 commit> --tasks <worktree 裡的 tasks.md> --repo <這一輪的 worktree>` **取得這一輪的核對結果**;若有不過 → 跳至 Phase 3 Step 11。
+8. Delegate 執行 `uv run scripts/run_evidence.py --dir <這一輪的證據資料夾> --repo <這一輪的 worktree> --run regression --tasks <worktree 裡的 tasks.md> --label spot` **抽查重跑這一輪一次**。
+9. Delegate 執行 `uv run scripts/check_evidence.py --dir <這一輪的證據資料夾> --spot-round <N>` **取得抽查與存檔的比對結果**;若計數不一致 → 跳至 Phase 3 Step 11。
+10. Write 把這一輪的 commit **合併回目前的分支**並移除它的 worktree;若合併完成 → 跳至 Phase 3 Step 2。
+11. Write **丟棄這一輪的 worktree**:不合併,移除 worktree 與它的分支,這一輪算用掉一輪的額度;若丟棄完成 → 跳至 Phase 3 Step 3。
+12. Delegate 轉交 design-verify 以完整跑,交給不帶這場對話脈絡的 subagent,**取得完整的驗收報告與回寫的設計文件**:有設計文件的 Endpoint 一個一份,附上修正輪沒解掉的架構修正項。
+13. Delegate 執行 `uv run scripts/check_features.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope <範圍>` **重跑 Runner 比對每個檔的 Scenario 數**;若有沒對上的 Feature File → 跳至 Phase 2 Step 1。
+14. Think **對過範圍內每條 SC 的量測結果**:有數字的寫出數字,量不到的與只能人工量的標未驗證。
+15. Delegate 執行 `uv run scripts/deliver_plan.py --plan <Plan 資料夾的路徑> --check` **取得交付的前置條件**:spec.md 的狀態還不是已交付、tasks.md 沒有沒勾也沒延後的任務;若有前置條件不過 → 跳至 Phase 4 Step 4。
+16. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --require-ch-coverage` **核對變更清單與實際改到的 Truth**;若有不過 → 跳至 Phase 2 Step 1。
+17. Delegate 執行 `uv run scripts/check_features.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope 跨端點` **重跑這次 Plan 的 acceptance**;若有沒對上的 Feature File → 跳至 Phase 2 Step 1。
+18. Delegate 執行 `uv run scripts/check_regression.py --tasks <tasks.md 的路徑> --repo <專案根目錄>` **取得 Truth 全部回歸的結果**:〈端點〉表每個 Endpoint 的回歸指令,通過數要等於那個端點資料夾的 Scenario 數;若有不過的端點 → 跳至 Phase 2 Step 1。
 
 ## Phase 4: 交付並交出完成報告
 1. Ask 依 `rules/交付-規範.md`、骨架 `templates/交付確認.md` 與範例 `templates/交付確認.example.md` **問使用者是否交付這次迭代**;若使用者不交付 → 跳至 Phase 4 Step 4。
@@ -126,17 +138,36 @@ flowchart TD
         G_P2S27_2{"有停下的任務、手動<br/>確認沒過或範圍內還<br/>有沒做完的 phase？"}
     end
     subgraph P3["Phase 3: 取得交付前的檢查結果"]
-        P3S1["1. Delegate：重跑 Runner<br/>比對每個檔的 Scenario 數"]
-        G_P3S1_1{"有沒對上的<br/>Feature File？"}
-        P3S2["2. Think：對過範圍內<br/>每條 SC 的量測結果"]
-        P3S3["3. Delegate：取得交付的前置條件"]
-        G_P3S3_1{"有前置條件不過？"}
-        P3S4["4. Delegate：核對變更<br/>清單與實際改到的 Truth"]
-        G_P3S4_1{"有不過？"}
-        P3S5["5. Delegate：重跑這次<br/>Plan 的 acceptance"]
-        G_P3S5_1{"有沒對上的<br/>Feature File？"}
-        P3S6["6. Delegate：取得<br/>Truth 全部回歸的結果"]
-        G_P3S6_1{"有不過的端點？"}
+        P3S1["1. Read：列出有設計文件的 Endpoint"]
+        G_P3S1_1{"沒有？"}
+        P3S2["2. Delegate：取得中間輪的驗收報告"]
+        G_P3S2_1{"沒有架構修正項？"}
+        P3S3["3. Think：判斷要不要再修一輪"]
+        G_P3S3_1{"已經開過 3 輪,或上一輪的<br/>tree_changed 是 false？"}
+        P3S4["4. Write：開這一輪的 worktree"]
+        P3S5["5. Delegate：開好這一輪的證據資料夾"]
+        P3S6["6. Delegate：以 bdd<br/>Refactor 做完這一輪"]
+        P3S7["7. Delegate：取得這一輪的核對結果"]
+        G_P3S7_1{"有不過？"}
+        P3S8["8. Delegate：抽查重跑這一輪一次"]
+        P3S9["9. Delegate：取得抽<br/>查與存檔的比對結果"]
+        G_P3S9_1{"計數不一致？"}
+        P3S10["10. Write：合併回目前的分支"]
+        G_P3S10_1{"合併完成？"}
+        P3S11["11. Write：丟棄這一輪的 worktree"]
+        G_P3S11_1{"丟棄完成？"}
+        P3S12["12. Delegate：取得完整的<br/>驗收報告與回寫的設計文件"]
+        P3S13["13. Delegate：重跑 Runner<br/>比對每個檔的 Scenario 數"]
+        G_P3S13_1{"有沒對上的<br/>Feature File？"}
+        P3S14["14. Think：對過範圍<br/>內每條 SC 的量測結果"]
+        P3S15["15. Delegate：取得交付的前置條件"]
+        G_P3S15_1{"有前置條件不過？"}
+        P3S16["16. Delegate：核對變更<br/>清單與實際改到的 Truth"]
+        G_P3S16_1{"有不過？"}
+        P3S17["17. Delegate：重跑這<br/>次 Plan 的 acceptance"]
+        G_P3S17_1{"有沒對上的<br/>Feature File？"}
+        P3S18["18. Delegate：取得<br/>Truth 全部回歸的結果"]
+        G_P3S18_1{"有不過的端點？"}
     end
     subgraph P4["Phase 4: 交付並交出完成報告"]
         P4S1["1. Ask：問使用者是否交付這次迭代"]
@@ -221,21 +252,47 @@ flowchart TD
     G_P2S27_2 -->|是| P2S1
     G_P2S27_2 -->|否| P3S1
     P3S1 --> G_P3S1_1
-    G_P3S1_1 -->|是| P2S1
+    G_P3S1_1 -->|是| P3S13
     G_P3S1_1 -->|否| P3S2
-    P3S2 --> P3S3
+    P3S2 --> G_P3S2_1
+    G_P3S2_1 -->|是| P3S12
+    G_P3S2_1 -->|否| P3S3
     P3S3 --> G_P3S3_1
-    G_P3S3_1 -->|是| P4S4
+    G_P3S3_1 -->|是| P3S12
     G_P3S3_1 -->|否| P3S4
-    P3S4 --> G_P3S4_1
-    G_P3S4_1 -->|是| P2S1
-    G_P3S4_1 -->|否| P3S5
-    P3S5 --> G_P3S5_1
-    G_P3S5_1 -->|是| P2S1
-    G_P3S5_1 -->|否| P3S6
-    P3S6 --> G_P3S6_1
-    G_P3S6_1 -->|是| P2S1
-    G_P3S6_1 -->|否| P4S1
+    P3S4 --> P3S5
+    P3S5 --> P3S6
+    P3S6 --> P3S7
+    P3S7 --> G_P3S7_1
+    G_P3S7_1 -->|是| P3S11
+    G_P3S7_1 -->|否| P3S8
+    P3S8 --> P3S9
+    P3S9 --> G_P3S9_1
+    G_P3S9_1 -->|是| P3S11
+    G_P3S9_1 -->|否| P3S10
+    P3S10 --> G_P3S10_1
+    G_P3S10_1 -->|是| P3S2
+    G_P3S10_1 -->|否| P3S11
+    P3S11 --> G_P3S11_1
+    G_P3S11_1 -->|是| P3S3
+    G_P3S11_1 -->|否| P3S12
+    P3S12 --> P3S13
+    P3S13 --> G_P3S13_1
+    G_P3S13_1 -->|是| P2S1
+    G_P3S13_1 -->|否| P3S14
+    P3S14 --> P3S15
+    P3S15 --> G_P3S15_1
+    G_P3S15_1 -->|是| P4S4
+    G_P3S15_1 -->|否| P3S16
+    P3S16 --> G_P3S16_1
+    G_P3S16_1 -->|是| P2S1
+    G_P3S16_1 -->|否| P3S17
+    P3S17 --> G_P3S17_1
+    G_P3S17_1 -->|是| P2S1
+    G_P3S17_1 -->|否| P3S18
+    P3S18 --> G_P3S18_1
+    G_P3S18_1 -->|是| P2S1
+    G_P3S18_1 -->|否| P4S1
     P4S1 --> G_P4S1_1
     G_P4S1_1 -->|是| P4S4
     G_P4S1_1 -->|否| P4S2
@@ -252,11 +309,13 @@ sequenceDiagram
     participant Sub_1 as git-conventional-commit commit 這一段的勾選
     participant Sub_2 as git-conventional-commit commit 驗收過的主 agent 任務
     participant Sub_3 as git-conventional-commit commit 寫回決定的 plan.md
-    participant Sub_4 as git-conventional-commit commit 交付這次迭代的變更
-    Note over User,Sub_4: Phase 1: 確認執行計畫
+    participant Sub_4 as design-verify 以中間輪跑
+    participant Sub_5 as design-verify 以完整跑
+    participant Sub_6 as git-conventional-commit commit 交付這次迭代的變更
+    Note over User,Sub_6: Phase 1: 確認執行計畫
     Main->>User: 9. Ask：提出執行計畫與還沒決定的待決問題
     User-->>Main: 回覆確認
-    Note over User,Sub_4: Phase 2: 做完一段
+    Note over User,Sub_6: Phase 2: 做完一段
     Main->>Sub_1: 16. Delegate：commit 這一段的勾選
     Sub_1-->>Main: 完成並交回產出
     Main->>Sub_2: 21. Delegate：commit 驗收過的主 agent 任務
@@ -265,11 +324,16 @@ sequenceDiagram
     User-->>Main: 回覆確認
     Main->>Sub_3: 27. Delegate：commit 寫回決定的 plan.md
     Sub_3-->>Main: 完成並交回產出
-    Note over User,Sub_4: Phase 4: 交付並交出完成報告
+    Note over User,Sub_6: Phase 3: 取得交付前的檢查結果
+    Main->>Sub_4: 2. Delegate：取得中間輪的驗收報告
+    Sub_4-->>Main: 完成並交回產出
+    Main->>Sub_5: 12. Delegate：取得完整的驗收報告與回寫的設計文件
+    Sub_5-->>Main: 完成並交回產出
+    Note over User,Sub_6: Phase 4: 交付並交出完成報告
     Main->>User: 1. Ask：問使用者是否交付這次迭代
     User-->>Main: 回覆確認
-    Main->>Sub_4: 3. Delegate：commit 交付這次迭代的變更
-    Sub_4-->>Main: 完成並交回產出
+    Main->>Sub_6: 3. Delegate：commit 交付這次迭代的變更
+    Sub_6-->>Main: 完成並交回產出
     Main->>User: 5. Report：交出完成報告
 ```
 </details>
