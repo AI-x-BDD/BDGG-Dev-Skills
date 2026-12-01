@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""跑一個 Plan 的前置檢查:核對 Truth 變更清單,再轉交同層 specify、spec-by-example、system-analysis、tasks(有 testplan.md 時加 testplan)的檢查腳本,彙整結果。
+"""跑一個 Plan 的前置檢查:核對 Truth 變更清單,再轉交同層 specify、spec-by-example、system-analysis、tasks(有 testplan.md 時加 testplan,truth-changes.md 有 design/ 的列時加 design-plan)的檢查腳本,彙整結果。
 
   truth-changes.md  本 skill 的 scripts/check_truth_changes.py(帶 --require-ch-coverage:清單和 git 一致、每條 CH 都已落實)
   spec.md           specify/scripts/check_spec.py(帶 --truth <專案根目錄>/specs/truth)
@@ -10,6 +10,9 @@
   plan.md           system-analysis/scripts/check_plan.py(帶 --spec 與 --repo)
   testplan.md       testplan/scripts/check_testplan.py(帶 --contracts <專案根目錄>/specs/truth/contracts,資料夾存在時)
   tasks.md          tasks/scripts/check_tasks.py(帶 --plan 與 --repo;這次的範圍由 truth-changes.md 決定)
+  design/<端點>.md  truth-changes.md 有 `design/` 開頭的列時才跑:每份還在的設計文件跑一次 design-plan/scripts/check_design.py
+                    (帶 --spec 與 --contract;契約取設計文件檔頭 `> 入口契約:` 那一行的路徑,讀不到時帶 specs/truth/contracts/ 底下每一份),
+                    再跑一次本 skill 的 scripts/check_design_links.py(這次登記的流程、模組有 📎 引用,設計文件的增刪改逐項登記)
 
 結構規則只維護在產出那份檔的 skill;這支腳本只負責找到腳本、以 uv run 執行並彙整。
 tasks.md 以 Feature File 為 phase,不再依賴 testplan.md:testplan.md 不存在時略過這一筆,存在時(舊流程留下的)才照舊檢查。
@@ -19,6 +22,7 @@ tasks.md 以 Feature File 為 phase,不再依賴 testplan.md:testplan.md 不存�
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -27,6 +31,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 SKILLS = SCRIPTS.parent.parent
 TRUTH = Path("specs") / "truth"
+ENTRY_CONTRACT = re.compile(r"^> 入口契約:`([^`]+)`")
 
 
 def checks_for(plan: Path, repo: Path) -> list[tuple[str, Path, list[str]]]:
@@ -49,7 +54,41 @@ def checks_for(plan: Path, repo: Path) -> list[tuple[str, Path, list[str]]]:
     ]
     if testplan.is_file():
         checks.insert(len(checks) - 1, ("testplan.md", SKILLS / "testplan" / "scripts" / "check_testplan.py", testplan_args))
+    designs = design_docs(plan)
+    for design in designs:
+        path = repo / TRUTH / design
+        if path.is_file():
+            args = ["--design", str(path), "--spec", str(spec)]
+            for contract in entry_contracts(path, repo):
+                args += ["--contract", str(contract)]
+            checks.append((design, SKILLS / "design-plan" / "scripts" / "check_design.py", args))
+    if designs:
+        checks.append(("設計文件的引用與登記", SCRIPTS / "check_design_links.py", ["--plan", str(plan), "--repo", str(repo)]))
     return checks
+
+
+def design_docs(plan: Path) -> list[str]:
+    """truth-changes.md 裡 Truth 檔以 design/ 開頭的列登記到的設計文件(相對於 specs/truth),去重排序。"""
+    changes = plan / "truth-changes.md"
+    if not changes.is_file():
+        return []
+    found = set()
+    for line in changes.read_text(encoding="utf-8").splitlines():
+        if line.startswith("|"):
+            first = line.strip().strip("|").split("|")[0].strip().strip("`")
+            if first.startswith("design/"):
+                found.add(first)
+    return sorted(found)
+
+
+def entry_contracts(design: Path, repo: Path) -> list[Path]:
+    """設計文件檔頭 `> 入口契約:` 指到的契約;讀不到或檔不在時,改用 specs/truth/contracts/ 底下每一份。"""
+    for line in design.read_text(encoding="utf-8").splitlines():
+        found = ENTRY_CONTRACT.match(line)
+        if found and (repo / found.group(1)).is_file():
+            return [repo / found.group(1)]
+    contracts = repo / TRUTH / "contracts"
+    return sorted(p for p in contracts.glob("*") if p.suffix in (".yaml", ".yml")) if contracts.is_dir() else []
 
 
 def failed_items(report: dict) -> list[dict]:
@@ -94,7 +133,7 @@ def main() -> int:
         if not script.is_file():
             print(
                 f"找不到 {target} 的檢查腳本:{script}。"
-                "check_truth_changes.py 在本 skill 的 scripts/,其餘要和 analyze 放在同一個 skills 資料夾底下(specify、spec-by-example、system-analysis、tasks,有 testplan.md 時加 testplan);請先安裝那支 skill,或把它們放到同一層後重跑。",
+                "check_truth_changes.py 與 check_design_links.py 在本 skill 的 scripts/,其餘要和 analyze 放在同一個 skills 資料夾底下(specify、spec-by-example、system-analysis、tasks,有 testplan.md 時加 testplan,truth-changes.md 有 design/ 的列時加 design-plan);請先安裝那支 skill,或把它們放到同一層後重跑。",
                 file=sys.stderr,
             )
             return 2
