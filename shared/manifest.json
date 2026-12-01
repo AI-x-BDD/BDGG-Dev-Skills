@@ -19,6 +19,10 @@
         "path": "scripts/check_truth_changes.py"
       },
       {
+        "skill": "design-verify",
+        "path": "scripts/check_truth_changes.py"
+      },
+      {
         "skill": "dsl-refine",
         "path": "scripts/check_truth_changes.py"
       },
@@ -72,6 +76,10 @@
       },
       {
         "skill": "design-plan",
+        "path": "scripts/constitution_rules.py"
+      },
+      {
+        "skill": "design-verify",
         "path": "scripts/constitution_rules.py"
       },
       {
@@ -155,6 +163,10 @@
         "path": "rules/變更清單-共通.md"
       },
       {
+        "skill": "design-verify",
+        "path": "rules/變更清單-共通.md"
+      },
+      {
         "skill": "dsl-refine",
         "path": "rules/變更清單-共通.md"
       },
@@ -171,6 +183,16 @@
       {
         "skill": "system-analysis",
         "path": "rules/複雜度-共通.md"
+      }
+    ],
+    "shared/scripts/check_design.py": [
+      {
+        "skill": "design-plan",
+        "path": "scripts/check_design.py"
+      },
+      {
+        "skill": "design-verify",
+        "path": "scripts/check_design.py"
       }
     ]
   }

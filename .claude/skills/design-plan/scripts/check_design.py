@@ -2,14 +2,17 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""檢查 design-plan 交出的設計文件(specs/truth/design/<端點>.md)的結構,格式以 templates/design.md 與 templates/design.example.md 為準。
+"""檢查 design-plan 交出、design-verify 回寫的設計文件(specs/truth/design/<端點>.md)的結構,格式以 templates/design.md 與 templates/design.example.md 為準。
 
 檢查項目(每項一個 rule,結果「過」或「不過」,violations 帶行號與原因):
 1. 必要章節都在:## 模式對照表、## 1.~## 6.,以及 ### 1.1、1.2、1.3、3.1、3.2、3.3、5.1、5.2、5.3。
 2. 沒有殘留骨架的 `{{` 佔位。
 3. 模式對照表:每列五欄都有值;「來自哪條需求」以「、」分隔,每一項都是 `<前綴>-FR-xxx` 或 `<前綴>-NFR-xxx`(可寫成 A~B 範圍);
    前綴等於這次 Plan 的編號時,該 FR、NFR 要在 --spec 的 spec.md 有 `- **FR-001**` 這樣的定義,其他前綴屬於前幾次的 Plan,只查格式;
-   第一欄括號裡的第一個候編號在 §6 有 `### 候N` 標題。
+   第一欄括號裡的第一個候編號在 §6 有 `### 候N` 標題;
+   給 --verified 時(架構驗收 design-verify 回寫之後),「現在有幾種實作」只能寫整數或 `無抽象角色`,
+   「哪個 Scenario 用到」只能寫 `無` 或 `<個數> 個:<內容>`;沒給時後兩欄只要有值(待驗收,或憲法取代後的寫法)。
+   本腳本只讀當下的檔,不比對前一版:「修改既有設計文件時,沒動到的列保留架構驗收的值」由 design-plan 的規則管,這裡不檢查。
 4. 流程清單(§1.1):入口操作欄每個反引號包住的名稱都在某個 --contract 的操作名裡;旅程欄是 `@旅程N`(多個以「、」分隔)。
 5. §3.1 候選 Problem 判定:判定欄只能是「已解」或「掛著」。
 6. 類別圖:每個 mermaid classDiagram 區塊裡,每個 class 最多一個 `<<…>>`(class 框內與 `<<…>> 類別名` 的寫法合併計算)。
@@ -53,6 +56,8 @@ CLASS_OPEN = re.compile(r"^\s*class\s+([A-Za-z_][\w]*)(?:~[^~]*~)?\s*(\{)?")
 STANDALONE_STEREOTYPE = re.compile(r"^\s*<<[^<>]*>>\s+([A-Za-z_]\w*)\s*$")
 ASSEMBLY = re.compile(r"^- 組裝\s*[::]")
 YAML_KEY = re.compile(r"^(\s*)(\"[^\"]+\"|'[^']+'|[^\s:#][^:#]*?)\s*:(\s|$)")
+COUNT_CELL = re.compile(r"^(\d+|無抽象角色)$")
+USED_CELL = re.compile(r"^(無|\d+ 個:.+)$")
 OPERATION_ID = re.compile(r"^\s*-?\s*operationId\s*:\s*[\"']?([^\"'#\s]+)")
 
 R_SECTIONS = "必要章節都在"
@@ -183,6 +188,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--design", required=True, type=Path, help="要檢查的設計文件路徑,例如 specs/truth/design/backend.md")
     parser.add_argument("--spec", required=True, type=Path, help="這次 Plan 的 spec.md 路徑,例如 specs/plans/001-community-bot/spec.md;資料夾名稱的前三碼是 plan 前綴")
+    parser.add_argument("--verified", action="store_true", help="架構驗收(design-verify)回寫之後才給:模式對照表後兩欄不能還是「待驗收」")
     parser.add_argument("--contract", required=True, type=Path, action="append", help="這個端點的契約檔(OpenAPI 或 AsyncAPI YAML)路徑,例如 specs/truth/contracts/backend.asyncapi.yaml;有多份就重複給")
     args = parser.parse_args()
 
@@ -249,6 +255,12 @@ def main() -> int:
                     bad(R_PATTERNS, number, text, f"需求 {pre}-{item} 的前綴是這次的 Plan({prefix}),但 {item} 在 {args.spec} 裡沒有 `- **{item}**` 的定義")
         if not valid:
             bad(R_PATTERNS, number, text, f"「來自哪條需求」至少要有一個帶 plan 前綴的 FR 或 NFR 編號,例如 {prefix}-FR-001")
+        if len(row) == 5 and args.verified:
+            count, used = row[3], row[4]
+            if not COUNT_CELL.match(count):
+                bad(R_PATTERNS, number, text, f"「現在有幾種實作」寫「{count}」;架構驗收回寫之後只能寫整數或 無抽象角色")
+            if not USED_CELL.match(used):
+                bad(R_PATTERNS, number, text, f"「哪個 Scenario 用到」寫「{used}」;架構驗收回寫之後只能寫 無,或「<個數> 個:<Feature File>(<個數>)、…」")
         paren = PAREN.search(cell(row, 0))
         candidate = CANDIDATE_ID.search(paren.group(1)) if paren else None
         if not candidate:
