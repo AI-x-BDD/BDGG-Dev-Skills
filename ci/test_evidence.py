@@ -8,6 +8,9 @@
 改到沒點名的測試支援檔(列在 unnamed_test_files)、改到「範圍限」目錄底下的檔。
 另外核對結束訊號(last.json 與 stdout 最後一行的 RESULT)、點名沒改到的檔的三種分類,以及 `--run command` 的長指令警告(--phase 與 --summary)。
 夾具的 Endpoint 測試資料夾是 `steps/`(段檔 endpoints 的 feature_command 開頭 `cd steps`);out.txt 是 🟢 點名的產品碼。
+架構修正輪(RoundTest):tasks.md〈端點〉表的回歸欄寫 `cat out.txt`(E2,backend/ 4 個 Scenario)與 `cat front.txt`(E1,frontend/ 2 個);
+要放行的:正常一輪、tree 沒變(tree_changed false)、改到報告沒點名的產品碼(只列 unnamed_product_files);
+要擋下的:重構後通過數少於基準、改到 .feature、改到 dsl.md、改到 runner 設定、refactor 記錄的 tree 對不上 commit、spot-round 計數不同。
 用法:python3 -m unittest ci.test_evidence(需要 gherkin-official 與 git;沒有時整組跳過)
 """
 
@@ -434,6 +437,205 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual((result["model"], result["lane"]), ("sonnet", "E2"))
         self.assertEqual(result["phases"][0]["runs"], 4)  # red、green_scope、affected、mutation;抽查不算
         self.assertEqual(result["phases"][0]["by_label"]["spot"]["runs"], 2)
+
+    def test_init_writes_kind_segment(self) -> None:
+        segment = json.loads((self.dir / "segment.json").read_text(encoding="utf-8"))
+        self.assertEqual((segment["kind"], segment["lane"], segment["phases"]), ("segment", "E2", [1]))
+
+
+FOUR = "4 scenarios passed, 0 failed, 0 skipped\n"
+THREE = "3 scenarios passed, 0 failed, 0 skipped\n"
+TASKS = """# Tasks
+
+## 端點
+
+| Endpoint | `features/` 資料夾 | 資料夾 Runner(排除 `@人工`) | 回歸(不排除 `@人工`) | 測試支援資料夾 |
+|---|---|---|---|---|
+| E1 前端 | `frontend/` | `cat front.txt` | `cat front.txt`(Truth 前端的全部 Feature File) | `steps/` |
+| E2 後端 | `backend/` | `cat out.txt` | `cat out.txt`(Truth 後端的全部 Feature File) | `steps/` |
+| 跨端點 | `acceptance/` | `cat out.txt` | 無(不進回歸) | `steps/` |
+
+### 依賴矩陣
+
+| | E1 | E2 |
+"""
+REPORT = "# 架構驗收報告\n\n## 架構修正項\n\n- 委派殼 `src/core.py:Room` 只轉呼叫,拆掉\n- `lib/` 底下還指向舊位置的 import\n"
+
+
+@unittest.skipUnless(HAS_GHERKIN and shutil.which("git"), "沒裝 gherkin-official 或沒有 git")
+class RoundTest(unittest.TestCase):
+    """架構修正輪:run_evidence.py --init --round / --run regression,check_evidence.py --round / --spot-round / --summary。"""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.repo, self.dir = base / "repo", base / "evidence"
+        truth = self.repo / "specs" / "truth" / "features"
+        for folder, names in (("backend", ("a.feature", "b.feature")), ("frontend", ("c.feature",))):
+            (truth / folder).mkdir(parents=True)
+            for name in names:
+                (truth / folder / name).write_text(FEATURE, encoding="utf-8")
+        self.tasks = self.repo / "specs" / "plans" / "001-x" / "tasks.md"
+        self.tasks.parent.mkdir(parents=True)
+        self.tasks.write_text(TASKS, encoding="utf-8")
+        self.report = base / "report.md"
+        self.report.write_text(REPORT, encoding="utf-8")
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "core.py").write_text("# core\n", encoding="utf-8")
+        (self.repo / "src" / "caller.py").write_text("# caller\n", encoding="utf-8")
+        (self.repo / "out.txt").write_text(FOUR, encoding="utf-8")
+        (self.repo / "front.txt").write_text(GREEN, encoding="utf-8")
+        for args in (("init", "-q"), ("config", "user.email", "t@example.invalid"), ("config", "user.name", "t")):
+            self.git(*args)
+        self.base = self.commit("起點")
+        code, result = call(RUN, "--dir", str(self.dir), "--repo", str(self.repo), "--init", "--round", "1", "--tasks", str(self.tasks),
+                            "--report", str(self.report), "--model", "opus")
+        self.assertEqual(code, 0, result)
+        self.assertTrue(self.regression("green")["all_green"])
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.repo), *args], capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
+
+    def commit(self, message: str, allow_empty: bool = False) -> str:
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message, *(["--allow-empty"] if allow_empty else []))
+        return self.git("rev-parse", "HEAD")
+
+    def regression(self, label: str, *extra: str, expect: int = 0) -> dict:
+        code, result = call(RUN, "--dir", str(self.dir), "--repo", str(self.repo), "--run", "regression", "--tasks", str(self.tasks),
+                            "--label", label, *extra)
+        self.assertEqual(code, expect, result)
+        return result
+
+    def write(self, name: str, text: str = "# 改過\n") -> None:
+        (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (self.repo / name).write_text(text, encoding="utf-8")
+
+    def refactor_round(self, *names: str) -> str:
+        """改 names 的每個檔 → 每一小步只跑 E2 → 結束跑全部回歸 → commit;回傳這一輪的 commit。"""
+        for name in names:
+            self.write(name)
+        self.regression("refactor-step", "--endpoint", "E2")
+        self.assertTrue(self.regression("refactor")["all_green"])
+        return self.commit("refactor: 架構修正")
+
+    def check(self, refactor: str) -> tuple[int, dict]:
+        return call(CHECK, "--dir", str(self.dir), "--round", "1", "--base-commit", self.base, "--refactor-commit", refactor,
+                    "--tasks", str(self.tasks), "--repo", str(self.repo))
+
+    def test_init_and_records(self) -> None:
+        segment = json.loads((self.dir / "segment.json").read_text(encoding="utf-8"))
+        self.assertEqual((segment["kind"], segment["round"], segment["base"], segment["model"]), ("round", 1, self.base, "opus"))
+        self.assertEqual((segment["tasks"], segment["report"]), (str(self.tasks.resolve()), str(self.report.resolve())))
+        rows = [json.loads(line) for line in (self.dir / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(r["round"], r["phase"], r["target"], r["command"]) for r in rows],
+                         [(1, None, "regression[E1]", "cat front.txt"), (1, None, "regression[E2]", "cat out.txt")])
+        self.assertTrue(rows[0]["log"].startswith("001-r1-green-"))
+        result = self.regression("spot", "--endpoint", "E2")
+        self.assertEqual([r["target"] for r in result["records"]], ["regression[E2]"])
+        self.assertRegex(result["result"], r"^RESULT all_green=true seqs=3 seconds=\d+$")
+        done = run_raw(RUN, "--dir", str(self.dir), "--repo", str(self.repo), "--run", "regression", "--label", "green", "--phase", "1")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("--phase", json.loads((self.dir / "last.json").read_text(encoding="utf-8"))["error"])
+
+    def test_normal_round_passes(self) -> None:
+        code, result = self.check(self.refactor_round("src/core.py"))
+        self.assertEqual(code, 0, result)
+        self.assertEqual((result["tree_changed"], result["unnamed_product_files"], result["changed_files"]), (True, [], ["src/core.py"]))
+        self.assertEqual(sorted(result["refactor"]), ["regression[E1]", "regression[E2]"])
+        self.assertEqual([s["endpoint"] for s in result["skipped"]], ["跨端點"])
+
+    def test_scope_folder_in_report_counts_as_named(self) -> None:
+        code, result = self.check(self.refactor_round("lib/x.py"))
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["unnamed_product_files"], [])
+
+    def test_unchanged_tree_passes(self) -> None:
+        code, result = self.check(self.commit("refactor: 沒有變化", allow_empty=True))
+        self.assertEqual(code, 0, result)
+        self.assertFalse(result["tree_changed"])
+        self.assertNotIn("refactor", result)
+        self.assertTrue(any("沿用" in n for n in result["notes"]), result["notes"])
+
+    def test_unnamed_product_file_is_listed_only(self) -> None:
+        code, result = self.check(self.refactor_round("src/core.py", "src/caller.py"))
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["unnamed_product_files"], ["src/caller.py"])
+
+    def test_fewer_passes_than_base_fails(self) -> None:
+        self.write("out.txt", THREE)
+        code, result = self.check(self.refactor_round("src/core.py"))
+        self.assertEqual(code, 1)
+        self.assertTrue(any("regression[E2]" in p and "一樣多" in p for p in result["problems"]), result["problems"])
+        self.assertTrue(any("regression[E2]" in p and "有 4 個" in p for p in result["problems"]), result["problems"])
+
+    def test_feature_file_change_fails(self) -> None:
+        code, result = self.check(self.refactor_round("src/core.py", "tests/extra.feature"))
+        self.assertEqual(code, 1)
+        self.assertTrue(any("tests/extra.feature" in p and "Feature File" in p for p in result["problems"]), result["problems"])
+        self.assertNotIn("tests/extra.feature", result["unnamed_product_files"])
+
+    def test_truth_feature_change_fails(self) -> None:
+        self.write("specs/truth/features/backend/a.feature", FEATURE + "\n")
+        code, result = self.check(self.refactor_round("src/core.py"))
+        self.assertEqual(code, 1)
+        self.assertTrue(any("specs/truth/features/backend/a.feature" in p for p in result["problems"]), result["problems"])
+
+    def test_dsl_change_fails(self) -> None:
+        code, result = self.check(self.refactor_round("src/core.py", "steps/dsl.md"))
+        self.assertEqual(code, 1)
+        self.assertTrue(any("steps/dsl.md" in p and "dsl.md" in p for p in result["problems"]), result["problems"])
+
+    def test_runner_config_change_fails(self) -> None:
+        code, result = self.check(self.refactor_round("src/core.py", "behave.ini", "frontend/playwright.acceptance.config.ts", "setup.cfg"))
+        self.assertEqual(code, 1)
+        flagged = [n for n in ("behave.ini", "frontend/playwright.acceptance.config.ts", "setup.cfg") if any(n in p and "runner 設定" in p for p in result["problems"])]
+        self.assertEqual(flagged, ["behave.ini", "frontend/playwright.acceptance.config.ts"])
+
+    def test_refactor_tree_mismatch_fails(self) -> None:
+        self.write("src/core.py")
+        self.regression("refactor")
+        self.write("src/later.py", "# 測試之後才加的\n")
+        code, result = self.check(self.commit("refactor: 測試之後又改"))
+        self.assertEqual(code, 1)
+        self.assertTrue(any(p.startswith("refactor 的 regression[E1]") and "src/later.py" in p for p in result["problems"]), result["problems"])
+
+    def test_base_needs_green_on_base_commit(self) -> None:
+        """基準(label green 的 regression 記錄)不見時判不過。"""
+        refactor = self.refactor_round("src/core.py")
+        manifest = self.dir / "manifest.jsonl"
+        rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
+        rows = [r for r in rows if r["label"] != "green"]
+        manifest.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        code, result = self.check(refactor)
+        self.assertEqual(code, 1)
+        self.assertTrue(any(p.startswith("green 的 regression[E2]") and "沒有存檔" in p for p in result["problems"]), result["problems"])
+
+    def test_spot_round_and_summary(self) -> None:
+        self.refactor_round("src/core.py")
+        self.regression("spot")
+        code, result = call(CHECK, "--dir", str(self.dir), "--spot-round", "1")
+        self.assertEqual(code, 0, result)
+        self.assertEqual({r["stored"]["label"] for r in result["compared"]}, {"refactor"})
+        self.write("out.txt", THREE)
+        self.regression("spot")
+        code, result = call(CHECK, "--dir", str(self.dir), "--spot-round", "1", "--rebased")
+        self.assertEqual(code, 1)
+        self.assertTrue(any(p.startswith("regression[E2]") and "不一致" in p for p in result["problems"]), result["problems"])
+        code, result = call(CHECK, "--dir", str(self.dir), "--summary")
+        self.assertEqual(code, 0, result)
+        self.assertEqual((result["kind"], result["round"], result["model"]), ("round", 1, "opus"))
+        self.assertEqual([(r["round"], r["model"], r["runs"]) for r in result["rounds"]], [(1, "opus", 5)])  # green 2、step 1、refactor 2
+        self.assertEqual(result["rounds"][0]["by_label"]["spot"]["runs"], 4)
+
+    def test_spot_round_without_refactor_uses_green(self) -> None:
+        self.regression("spot")
+        code, result = call(CHECK, "--dir", str(self.dir), "--spot-round", "1")
+        self.assertEqual(code, 0, result)
+        self.assertEqual({r["stored"]["label"] for r in result["compared"]}, {"green"})
 
 
 if __name__ == "__main__":

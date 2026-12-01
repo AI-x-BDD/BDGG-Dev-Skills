@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["gherkin-official>=43.0.0,<44"]
 # ///
-"""核對 run_evidence.py 存下的證據,不重跑測試:一個 phase 的 commit 是不是在全綠的那一份程式碼上、該有的執行與突變齊不齊。
+"""核對 run_evidence.py 存下的證據,不重跑測試:一個 phase(或一輪架構修正)的 commit 是不是在全綠的那一份程式碼上、該有的執行與突變齊不齊。
 
 核對一個 phase(--phase):
   全綠  🟢 的 commit(--green-commit)的 tree,要等於 label 是 green 的存檔裡,此刻應綠範圍每一條指令與每個被波及檔各自最後一次執行的 tree;
@@ -38,7 +38,26 @@
 抽查(--spot):主 agent 以 `run_evidence.py --label spot --run green_scope` 重跑之後,比對每一條指令的計數和存檔裡最後被採用的那一次
         (refactor,沒有時 green,再沒有時 remove)完全相同;沒有加 --rebased 時 tree 也要相同
 量測(--summary):每個 phase 的測試執行次數、秒數(依 label 分)、第一次到最後一次執行的間隔,以及 segment.json 記的車道與模型;
-        warnings 列出每個 phase 和 --phase 同樣的長指令警告(多一個 phase 欄)
+        warnings 列出每個 phase 和 --phase 同樣的長指令警告(多一個 phase 欄)。
+        架構修正輪的證據資料夾(segment.json 的 kind 是 round)改成 rounds,每一輪一列:round、model、測試次數、秒數(含依 label 分)
+        與間隔;warnings 多的是 round 欄。segment.json 沒有 kind 的舊檔當成 phase 段
+核對一輪架構修正(--round N,跨 phase 的 bdd Refactor,不屬於任何 phase;segment.json 要是 run_evidence.py --init --round N 開的):
+  端點  --tasks 的 `## 端點` 表每一列有回歸指令的(解析方式和 check_regression.py 相同),target 是 `regression[<Endpoint 開頭的 E<序號>>]`;
+        寫「無」或沒有指令的列在 skipped。Scenario 數:`<--repo>/specs/truth/features/<資料夾>/` 底下全部 .feature 的 pickle 數
+        (回歸指令不排除 @人工,所以是整個資料夾;和 check_regression.py 一樣,通過數等於 total − @人工 也算,那時 manual_excluded 列出那個端點)
+  基準  label green 的 regression 記錄,tree 等於 --base-commit 的 tree,每個端點都有、全綠、通過數等於 Scenario 數;
+        --base-commit 和 segment.json 的 base(開輪時的 HEAD)不同也不過
+  重構後  tree_changed:--refactor-commit 的 tree 和 --base-commit 的是否不同(這一輪有沒有任何變化)。不同時要有 label refactor 的
+        regression 記錄,tree 等於 --refactor-commit 的 tree,每個端點都有、全綠,通過數等於基準的,也等於 Scenario 數;
+        相同時不要求 refactor 記錄(沿用基準),notes 寫明
+  改到的檔  base..refactor 改到的檔(changed_files)不能有 `*.feature`、`dsl.md`、specs/truth/ 與 specs/plans/ 底下的檔,也不能有 runner 設定
+        (只判檔名:behave.ini、cucumber.js、cucumber.cjs、cucumber.mjs、cucumber.yaml、cucumber.yml、cucumber.json、playwright*.config.*、
+        pytest.ini;setup.cfg 的 behave 段不判),這些寫進 problems
+  點名  驗收報告(segment.json 的 report)裡沒有以反引號寫到的改到的檔(含 Step Definition;寫到目錄、以 / 結尾的,算點名了它底下的每個檔;
+        `檔:行` 或 `檔:函式` 也算點名那個檔),列在 unnamed_product_files,不算不過(拆委派殼、改 import 一定會動到呼叫方)
+  ok = problems 為空
+抽查一輪(--spot-round N):label spot 的 regression 記錄,每個端點和最後採用的那一次(refactor,沒有時 green)比對,
+        計數與結束碼完全相同、tree 也相同(rebase 過加 --rebased 才不比 tree)
 結果以 JSON 寫到 stdout。核對或抽查通過時 exit code 是 0,有不過的是 1,參數、檔案或 git 有問題時是 2。
 """
 
@@ -48,7 +67,8 @@ import re
 import subprocess
 import sys
 from datetime import datetime
-from pathlib import Path
+from fnmatch import fnmatch
+from pathlib import Path, PurePosixPath
 
 from gherkin.parser import Parser
 from gherkin.pickles.compiler import Compiler
@@ -58,6 +78,12 @@ MANUAL = "@人工"
 BASE = re.compile(r"^\*\*分支起點\*\*:`([0-9a-f]{7,40})`\s*$")
 ENDPOINT_ID = re.compile(r"^(E\d+)\b")
 WHOLE_FOLDER = re.compile(r"""(?:^|[\s/"'])specs/truth/features(?:/[^/\s"']+)?/?["']?$""")
+CODE = re.compile(r"`([^`]+)`")
+ENDPOINT_HEADING = re.compile(r"^## 端點\s*$")
+ENDPOINT_ROW = re.compile(r"^(?:E\d+|跨端點)")
+CELL_SPLIT = re.compile(r"(?<!\\)\|")
+RUNNER_CONFIGS = ("behave.ini", "cucumber.js", "cucumber.cjs", "cucumber.mjs", "cucumber.yaml", "cucumber.yml", "cucumber.json",
+                  "playwright*.config.*", "pytest.ini")
 LONG_SECONDS = 120
 COMMAND_CHARS = 160
 
@@ -187,7 +213,7 @@ def check_phase(args: argparse.Namespace) -> int:
     phase = next((p for p in scope.get("phases", []) if p["number"] == args.phase), None)
     if phase is None:
         fail(f"--scope-file 裡沒有 Phase {args.phase}。")
-    records = [r for r in load_manifest(args.dir) if r["phase"] == args.phase]
+    records = [r for r in load_manifest(args.dir) if r.get("phase") == args.phase]
     steps = {t["step"] for t in phase["tasks"]}
     problems: list[str] = []
     notes: list[str] = []
@@ -316,7 +342,7 @@ def check_phase(args: argparse.Namespace) -> int:
 
 
 def spot(args: argparse.Namespace) -> int:
-    records = [r for r in load_manifest(args.dir) if r["phase"] == args.spot]
+    records = [r for r in load_manifest(args.dir) if r.get("phase") == args.spot]
     targets = list(dict.fromkeys(r["target"] for r in records if r["label"] == "spot"))
     if not targets:
         fail(f"Phase {args.spot} 沒有 label 是 spot 的存檔;先以 run_evidence.py --phase {args.spot} --run green_scope --label spot 重跑。")
@@ -344,6 +370,8 @@ def spot(args: argparse.Namespace) -> int:
 def summary(args: argparse.Namespace) -> int:
     records = load_manifest(args.dir)
     segment = load_json(args.dir / "segment.json", "證據資料夾要先以 run_evidence.py --init 開好。")
+    if segment.get("kind") == "round":
+        return summary_round(records, segment)
     phases = []
     warnings: list[dict] = []
     for number in sorted({r["phase"] for r in records}):
@@ -369,29 +397,253 @@ def summary(args: argparse.Namespace) -> int:
     return 0
 
 
+def measure(mine: list[dict]) -> dict:
+    """一組記錄的量測:runs(抽查不算)、test_seconds、span_seconds(第一次到最後一次執行的間隔)與 by_label。"""
+    by_label: dict[str, dict] = {}
+    for r in mine:
+        entry = by_label.setdefault(r["label"], {"runs": 0, "seconds": 0.0})
+        entry["runs"] += 1
+        entry["seconds"] = round(entry["seconds"] + r["seconds"], 1)
+    own = [r for r in mine if r["label"] != "spot"]
+    span = None
+    if own:
+        first, last = datetime.fromisoformat(own[0]["started"]), datetime.fromisoformat(own[-1]["started"])
+        span = round((last - first).total_seconds() + own[-1]["seconds"], 1)
+    return {"runs": len(own), "test_seconds": round(sum(r["seconds"] for r in own), 1), "span_seconds": span, "by_label": by_label}
+
+
+def summary_round(records: list[dict], segment: dict) -> int:
+    """架構修正輪的量測:每一輪一列(round、model、測試次數、秒數)。"""
+    rounds = []
+    warnings: list[dict] = []
+    numbers = sorted({r["round"] for r in records if r.get("round") is not None} | {segment["round"]})
+    for number in numbers:
+        mine = [r for r in records if r.get("round") == number]
+        rounds.append({"round": number, "model": segment.get("model"), **measure(mine)})
+        warnings.extend({"round": number, **w} for w in long_runs(mine))
+    result = {"kind": "round", "round": segment["round"], "model": segment.get("model"), "started": segment["started"],
+              "report": segment.get("report"), "rounds": rounds, "warnings": warnings,
+              "total": {"runs": sum(r["runs"] for r in rounds), "test_seconds": round(sum(r["test_seconds"] for r in rounds), 1),
+                        "spot_seconds": round(sum(r["seconds"] for r in records if r["label"] == "spot"), 1)}}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def parse_endpoints(text: str) -> list[dict]:
+    """讀 `## 端點` 表(和 check_regression.py 相同:到下一個 `#` 開頭的標題為止,`### 依賴矩陣` 不算進來;只收第一欄是 `E<數字>…`
+    或以「跨端點」開頭的列):第一欄 Endpoint、第二欄資料夾、回歸欄的第一段反引號指令(以「無」開頭或沒有指令時是 None)。"""
+    rows: list[dict] = []
+    inside = False
+    regression_index = 3
+    for line in text.splitlines():
+        if ENDPOINT_HEADING.match(line):
+            inside = True
+            continue
+        if inside and line.startswith("#"):  # 下一個標題(含 `### 依賴矩陣`)就是表的結尾
+            break
+        if not inside or not line.strip().startswith("|"):
+            continue
+        cells = [c.strip() for c in CELL_SPLIT.split(line.strip().strip("|"))]
+        if all(set(c) <= set("-: ") for c in cells):
+            continue
+        if cells[0] == "Endpoint":
+            regression_index = next((i for i, c in enumerate(cells) if "回歸" in c), 3)
+            continue
+        if not ENDPOINT_ROW.match(cells[0]) or len(cells) <= regression_index:
+            continue
+        cell = cells[regression_index]
+        codes = CODE.findall(cell)
+        command = None if cell.startswith("無") or not codes else codes[0]
+        rows.append({"endpoint": cells[0], "folder": cells[1].strip("`").rstrip("/"), "command": command})
+    return rows
+
+
+def endpoint_key(endpoint: str) -> str:
+    """Endpoint 欄開頭的 E<序號>;沒有時(跨端點)用整格原文(和 run_evidence.py 的 target 相同)。"""
+    match = ENDPOINT_ID.match(endpoint.strip())
+    return match.group(1) if match else endpoint.strip()
+
+
+def count_pickles(folder: Path) -> tuple[int, int]:
+    """資料夾底下全部 .feature 的 (pickle 數, 其中帶 @人工 的數);Scenario Outline 每個 Examples 列一個。"""
+    total = manual = 0
+    for path in sorted(folder.rglob("*.feature")):
+        try:
+            document = Parser().parse(path.read_text(encoding="utf-8"))
+        except Exception as error:  # gherkin 的語法錯誤有好幾種類別,一律回報檔名與原因
+            fail(f"{path} 不是合法的 Gherkin:{error}。")
+        for pickle in Compiler().compile({**document, "uri": str(path)}):
+            total += 1
+            manual += any(t["name"] == MANUAL for t in pickle["tags"])
+    return total, manual
+
+
+def forbidden_reason(name: str) -> str | None:
+    """架構修正輪不能改的檔:回傳原因;可以改時回傳 None。"""
+    base = PurePosixPath(name).name
+    if name.startswith("specs/truth/") or name.startswith("specs/plans/"):
+        return "specs/truth/ 與 specs/plans/ 底下的規格檔"
+    if base.endswith(".feature"):
+        return "Feature File"
+    if base == "dsl.md":
+        return "dsl.md"
+    if any(fnmatch(base, pattern) for pattern in RUNNER_CONFIGS):
+        return "runner 設定"
+    return None
+
+
+def named_in(name: str, codes: list[str]) -> bool:
+    """name 是否被報告的某段反引號點名:全文相同、`檔:行`/`檔:函式`/`檔#…` 指到它,或是以 / 結尾的目錄包含它。"""
+    for code in codes:
+        code = code.strip().removeprefix("./")
+        if not code:
+            continue
+        if code == name or code.startswith(name + ":") or code.startswith(name + "#"):
+            return True
+        if code.endswith("/") and code.strip("/") and name.startswith(code):
+            return True
+    return False
+
+
+def check_passed(label: str, target: str, record: dict, total: int, manual: int, problems: list[str], excluded: set[str]) -> None:
+    passed = record["counts"].get("passed")
+    if passed == total:
+        return
+    if manual and passed == total - manual:
+        excluded.add(target)
+        return
+    problems.append(f"{label} 的 {target}:通過 {passed} 個 Scenario,那個端點資料夾有 {total} 個(其中 @人工 {manual} 個),{record['log']}")
+
+
+def check_round(args: argparse.Namespace) -> int:
+    repo = args.repo.resolve()
+    segment = load_json(args.dir / "segment.json", "證據資料夾要先以 run_evidence.py --init --round 開好。")
+    if segment.get("kind") != "round" or segment.get("round") != args.round:
+        fail(f"{args.dir}/segment.json 不是 round {args.round} 的證據資料夾(kind {segment.get('kind', 'segment')}、round {segment.get('round')});"
+             "--dir 要給 run_evidence.py --init --round 開的那一個。")
+    if not args.tasks.is_file():
+        fail(f"--tasks 收到 {args.tasks},找不到這個檔。")
+    report = Path(segment.get("report") or "")
+    if not report.is_file():
+        fail(f"segment.json 記的驗收報告 {report} 找不到;它是 run_evidence.py --init --round --report 給的檔。")
+    records = [r for r in load_manifest(args.dir) if r.get("round") == args.round]
+    problems: list[str] = []
+    notes: list[str] = []
+    excluded: set[str] = set()
+    truth = repo / "specs" / "truth" / "features"
+    targets: list[tuple[str, int, int]] = []
+    skipped: list[dict] = []
+    for row in parse_endpoints(args.tasks.read_text(encoding="utf-8")):
+        if row["command"] is None:
+            skipped.append({"endpoint": row["endpoint"], "folder": row["folder"], "reason": "〈端點〉表的回歸欄寫「無」或沒有指令"})
+            continue
+        folder = truth / row["folder"]
+        if not folder.is_dir():
+            fail(f"〈端點〉表的 {row['endpoint']} 寫資料夾 `{row['folder']}/`,但 {folder} 不存在。--repo 要給專案根目錄或 worktree。")
+        total, manual = count_pickles(folder)
+        targets.append((f"regression[{endpoint_key(row['endpoint'])}]", total, manual))
+    if not targets:
+        fail(f"{args.tasks} 的 `## 端點` 表沒有任何一列寫了回歸指令;--tasks 要給 tasks skill 產出的 tasks.md。")
+    base_full = git(repo, "rev-parse", f"{args.base_commit}^{{commit}}")
+    if segment.get("base") and segment["base"] != base_full:
+        problems.append(f"--base-commit {args.base_commit[:8]} 不是開輪時的 HEAD(segment.json 的 base {segment['base'][:8]});基準要在起點 commit 上跑")
+
+    before = final_set(records, "green", [(t, None) for t, _, _ in targets], args.base_commit, repo, problems)
+    for target, total, manual in targets:
+        if target in before and green(before[target]):
+            check_passed("green", target, before[target], total, manual, problems, excluded)
+    result: dict = {"round": args.round, "base_commit": base_full, "refactor_commit": git(repo, "rev-parse", f"{args.refactor_commit}^{{commit}}"),
+                    "green": {t: {"log": r["log"], "counts": r["counts"]} for t, r in before.items()}}
+    base_tree = git(repo, "rev-parse", f"{args.base_commit}^{{tree}}")
+    tree_changed = git(repo, "rev-parse", f"{args.refactor_commit}^{{tree}}") != base_tree
+    if tree_changed:
+        after = final_set(records, "refactor", [(t, None) for t, _, _ in targets], args.refactor_commit, repo, problems)
+        result["refactor"] = {t: {"log": r["log"], "counts": r["counts"]} for t, r in after.items()}
+        for target, total, manual in targets:
+            record = after.get(target)
+            if record is None or not green(record):
+                continue
+            check_passed("refactor", target, record, total, manual, problems, excluded)
+            old = before.get(target)
+            if old and green(old) and record["counts"].get("passed") != old["counts"].get("passed"):
+                problems.append(f"refactor 的 {target}:重構後通過 {record['counts'].get('passed')} 個,基準 {old['counts'].get('passed')} 個,要一樣多")
+    else:
+        notes.append("refactor-commit 的 tree 和 base-commit 的相同,這一輪沒有任何變化;不要求 refactor 的記錄,沿用基準(green)的結果")
+
+    changed = [n for n in git(repo, "diff", "--name-only", args.base_commit, args.refactor_commit).splitlines() if n]
+    for name in changed:
+        reason = forbidden_reason(name)
+        if reason:
+            problems.append(f"改到 `{name}`({reason});架構修正輪只在綠燈下改產品碼與 Step Definition,不能改規格、Feature File、dsl.md 與 runner 設定")
+    codes = CODE.findall(report.read_text(encoding="utf-8"))
+    unnamed = [n for n in changed if not forbidden_reason(n) and not named_in(n, codes)]
+    if unnamed:
+        notes.append("unnamed_product_files 是驗收報告沒有以反引號寫到、這一輪卻改到的檔;拆委派殼、改 import 會動到呼叫方,只列出、不算不過")
+    result.update({"tree_changed": tree_changed, "ok": not problems, "problems": problems, "notes": notes, "warnings": long_runs(records),
+                   "changed_files": changed, "unnamed_product_files": unnamed, "manual_excluded": sorted(excluded), "skipped": skipped})
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if not problems else 1
+
+
+def spot_round(args: argparse.Namespace) -> int:
+    records = [r for r in load_manifest(args.dir) if r.get("round") == args.spot_round]
+    regression = [r for r in records if r["target"].startswith("regression[")]
+    targets = list(dict.fromkeys(r["target"] for r in regression if r["label"] == "spot"))
+    if not targets:
+        fail(f"round {args.spot_round} 沒有 label 是 spot 的 regression 存檔;先以 run_evidence.py --run regression --label spot 重跑。")
+    problems, rows = [], []
+    stored_targets = {r["target"] for r in regression if r["label"] in ("refactor", "green")}
+    for target in sorted(stored_targets | set(targets)):
+        mine = [r for r in regression if r["label"] == "spot" and r["target"] == target]
+        stored = next((s[-1] for label in ("refactor", "green") if (s := [r for r in regression if r["label"] == label and r["target"] == target])), None)
+        if not mine or stored is None:
+            problems.append(f"{target}:{'抽查沒有跑這一條' if not mine else '存檔裡沒有可以比對的執行'}")
+            continue
+        again = mine[-1]
+        rows.append({"target": target, "stored": {"log": stored["log"], "label": stored["label"], "counts": stored["counts"], "seconds": stored["seconds"]},
+                     "spot": {"log": again["log"], "counts": again["counts"], "seconds": again["seconds"]}})
+        if again["counts"] != stored["counts"] or again["exit_code"] != stored["exit_code"]:
+            problems.append(f"{target}:抽查的計數 {json.dumps(again['counts'], ensure_ascii=False)}(結束碼 {again['exit_code']})和存檔 {stored['log']} 的 "
+                            f"{json.dumps(stored['counts'], ensure_ascii=False)}(結束碼 {stored['exit_code']})不一致")
+        elif not args.rebased and again["tree"] != stored["tree"]:
+            problems.append(f"{target}:抽查時的程式碼和存檔那次不同;確認在這一輪的 commit 的內容上重跑,rebase 過就加 --rebased")
+    print(json.dumps({"round": args.spot_round, "ok": not problems, "problems": problems, "compared": rows}, ensure_ascii=False, indent=2))
+    return 0 if not problems else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dir", required=True, type=Path, help="這一段的證據資料夾(run_evidence.py 的 --dir)")
     parser.add_argument("--phase", type=int, help="要核對的 phase 序號")
     parser.add_argument("--spot", type=int, metavar="PHASE", help="比對這個 phase 的抽查(label 是 spot)與存檔的計數")
-    parser.add_argument("--rebased", action="store_true", help="--spot 用:抽查是在 rebase 之後跑的,不要求 tree 和存檔相同")
+    parser.add_argument("--round", type=int, help="要核對的架構修正輪(run_evidence.py --init --round 開的那一輪)")
+    parser.add_argument("--spot-round", type=int, metavar="ROUND", help="比對這一輪的抽查(label 是 spot 的 regression)與最後採用的那一次的計數與 tree")
+    parser.add_argument("--rebased", action="store_true", help="--spot、--spot-round 用:抽查是在 rebase 之後跑的,不要求 tree 和存檔相同")
     parser.add_argument("--summary", action="store_true", help="印出這一段每個 phase 的測試次數、秒數與模型")
     parser.add_argument("--scope-file", type=Path, help="--phase 用:plan_scope.py 的輸出存成的檔(和 run_evidence.py 用的同一份)")
-    parser.add_argument("--repo", type=Path, help="--phase 用:有這些 commit 的 worktree 或專案根目錄")
+    parser.add_argument("--repo", type=Path, help="--phase、--round 用:有這些 commit 的 worktree 或專案根目錄")
     parser.add_argument("--plan", type=Path, help="--phase 用:Plan 資料夾的路徑(--repo 底下的那一個)")
     parser.add_argument("--green-commit", help="--phase 用:這個 phase 🔴🟢 那一筆 commit")
-    parser.add_argument("--refactor-commit", help="--phase 用:這個 phase 🔵 那一筆 commit;沒有重構就不給")
+    parser.add_argument("--refactor-commit", help="--phase 用:這個 phase 🔵 那一筆 commit,沒有重構就不給;--round 用:這一輪的那一筆 commit(必給)")
+    parser.add_argument("--base-commit", help="--round 用:開輪時的 HEAD(run_evidence.py --init --round 記在 segment.json 的 base)")
+    parser.add_argument("--tasks", type=Path, help="--round 用:tasks.md 的路徑,從 `## 端點` 表取每個端點的回歸指令與資料夾")
     parser.add_argument("--remove-commit", help="--phase 用:這個 phase 🗑 那一筆 commit;phase 有 🗑 移除任務時要給")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
-    chosen = [args.phase is not None, args.spot is not None, args.summary]
+    chosen = [args.phase is not None, args.spot is not None, args.summary, args.round is not None, args.spot_round is not None]
     if sum(chosen) != 1:
-        fail("--phase、--spot、--summary 要給剛好一個。")
+        fail("--phase、--spot、--summary、--round、--spot-round 要給剛好一個。")
     if args.summary:
         return summary(args)
     if args.spot is not None:
         return spot(args)
+    if args.spot_round is not None:
+        return spot_round(args)
+    if args.round is not None:
+        if not (args.base_commit and args.refactor_commit and args.tasks and args.repo):
+            fail("--round 要一起給 --base-commit、--refactor-commit、--tasks 與 --repo。")
+        return check_round(args)
     if not (args.scope_file and args.repo and args.plan):
         fail("--phase 要一起給 --scope-file、--repo 與 --plan。")
     return check_phase(args)
