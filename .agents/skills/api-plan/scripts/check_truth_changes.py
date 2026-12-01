@@ -5,7 +5,7 @@
 """核對一個 Plan 的 truth-changes.md(這次迭代對 specs/truth 的變更清單)和實際的改動、和 spec.md 的 CH 對得上。
 
 檢查項目:清單的每一列欄位齊全、動作只用 ADD / MODIFY / DELETE;依據引用的 CH、FR、NFR、SC 在 spec.md 裡有定義,研究項 R<n> 在 research.md 裡有定義(Plan 裡有 research.md 時才查);
-刪除與「修改既有 Rule」的列有 CH 當依據(techstack.md 的刪除不對應到行為,改成要有研究項當依據);清單列到的 Truth 檔和 `git diff <分支起點> -- specs/truth`(含還沒 commit 與未追蹤的檔)兩邊一致,
+刪除與「修改既有 Rule」的列有 CH 當依據(techstack.md 的刪除不對應到行為,改成要有研究項當依據;design/ 底下設計文件的列是端點的內部結構,不要求 CH);清單列到的 Truth 檔和 `git diff <分支起點> -- specs/truth`(含還沒 commit 與未追蹤的檔)兩邊一致,
 新增的檔只有 ADD、刪掉的檔有一列整個檔的 DELETE;符號連結(git 的 mode 120000,例如替 behave 連進端點資料夾的 steps、environment.py)不是 Truth 檔,不比對、不必登記;給 --require-ch-coverage 時,spec.md 的每一條 CH 都要有一列登記在它指到的 Feature File 上。
 分支起點讀自 spec.md 檔頭的 `**分支起點**`。任何 Truth 檔整份新增或刪除時,元素都寫 `(整個檔)`。
 比對只到「檔」的層級:一個已經登記過的檔裡再多改一個元素而沒有補列,這支腳本看不出來。
@@ -34,6 +34,7 @@ R_BASIS = "依據引用的編號都存在"
 R_CH = "刪除與修改既有 Rule 的列有 CH 當依據"
 RESEARCH_ITEM = re.compile(r"^## R(\d+)[.\s]")
 TECHSTACK = "techstack.md"
+DESIGN_PREFIX = "design/"
 R_DIFF = "清單和實際改到的 Truth 檔一致"
 R_COVERAGE = "每一條 CH 都登記在它指到的 Feature File 上"
 
@@ -117,6 +118,8 @@ def main() -> int:
     for row in rows:
         has_ch = any(part.startswith("CH-") for part in row["basis"])
         is_rule = row["path"].endswith(".feature") and (row["element"].startswith("Rule「") or row["element"] == WHOLE_FILE)
+        if row["path"].startswith(DESIGN_PREFIX):
+            continue  # 設計文件是端點的內部結構,不是對外行為;spec.md 的 CH 只指到 Feature File 的 Rule,刪除內部類別與模式不需要 CH
         if row["path"] == TECHSTACK:
             if row["action"] == "DELETE" and not any(re.fullmatch(r"R\d+", part) for part in row["basis"]):
                 bad(R_CH, row["line"], row["text"], "techstack.md 的 DELETE 要有這次的研究項(R<n>)當依據,理由寫在 research.md;它牽涉到行為變更時再加上 CH")
