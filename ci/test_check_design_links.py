@@ -5,6 +5,7 @@
   - 設計文件新增一個模式、一個類別卻沒登記 → 不過;補上 ADD 列 → 過
   - 模式對照表只改後兩欄(待驗收 → 架構驗收回寫的值)→ 不算修改,過
   - 流程那一列改了內容卻沒登記 → 不過
+  - 既有類別新增成員卻沒登記 `類別 X` → 不過;登記 MODIFY → 過;只改 <<既有>> 標記不算修改
   - 清單沒有 design/ 的列 → 兩項都過,不讀 tasks.md
   - 分支起點的正則和 shared/scripts/check_truth_changes.py 的 BASE 逐字相同
 fixture 是暫存目錄裡的小 git repo,分支起點有一份設計文件,之後各自改一點。
@@ -176,6 +177,21 @@ class CheckDesignLinksTest(unittest.TestCase):
         doc = design().replace("<<既有>>", "<<刪除>>")
         found = self.run_with(doc, [ANCHOR], [])
         self.assertEqual(found[R_REGISTERED], ["design/cli.md § 類別 QuotaClient"])
+
+    def test_existing_class_gains_member_unregistered_fails(self) -> None:
+        doc = design().replace("<<既有>>", "<<修改>>\n        +reset()")
+        found = self.run_with(doc, ["| `design/cli.md` | 模式 候1 | MODIFY | design-plan | FR-001 |"], [])
+        self.assertEqual(found[R_REGISTERED], ["design/cli.md § 類別 QuotaClient"])
+
+    def test_existing_class_gains_member_registered_passes(self) -> None:
+        doc = design().replace("<<既有>>", "<<修改>>\n        +reset()")
+        found = self.run_with(doc, [ANCHOR], [])
+        self.assertEqual(found[R_REGISTERED], [])
+
+    def test_class_stereotype_only_change_is_not_a_modify(self) -> None:
+        doc = design().replace("<<既有>>", "<<修改>>")
+        found = self.run_with(doc, ["| `design/cli.md` | 模式 候1 | MODIFY | design-plan | FR-001 |"], [])
+        self.assertEqual(found[R_REGISTERED], [])
 
     def test_verified_columns_change_is_not_a_modify(self) -> None:
         doc = design().replace("| 001-NFR-001 | 待驗收 | 待驗收 |", "| 001-NFR-001 | 2 | FileQuota 3 個、HttpQuota 1 個 |")

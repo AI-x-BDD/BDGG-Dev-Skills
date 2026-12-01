@@ -16,7 +16,8 @@
    現在有、起點沒有的要有那個元素的 ADD 列;起點有、現在沒有的要有 DELETE 列;
    流程、模組、模式兩邊都有但內容變了的要有 MODIFY 或 ADD 列。比的內容:
    流程是 §1.1 那一列加 §1.2 的 `#### 流N` 段落;模組是 §5.1 那一列;模式是模式對照表那一列的前三欄加 §6 的 `### 候N` 段落
-   (不比後兩欄,實作前的「待驗收」與架構驗收回寫的值不算修改)。類別只比有沒有,不比內容。
+   (不比後兩欄,實作前的「待驗收」與架構驗收回寫的值不算修改)。類別是 classDiagram 裡該類別的成員(大括號內或 `X : 成員` 寫的行,排序後比),
+   `<<既有>>`、`<<修改>>`、`<<新增>>` 這類標記不比,所以只改標記不算修改;成員變了要有 `類別 X` 的 MODIFY 或 ADD 列。
    起點沒有這份設計文件(整份新寫)時,只要有一列 `(整個檔)` ADD 就過。登記了卻沒改的列不查,依據要不要 CH 也不查。
 分支起點的取法和 check_truth_changes.py 的 BASE 相同(spec.md 裡 `**分支起點**:`<commit>`` 那一行),正則逐字一樣。
 結果以 JSON 寫到 stdout(plan、designs、passed、checks);有任何一項不過時 exit code 是 1,全過是 0,參數、檔案或 git 錯誤是 2。
@@ -37,6 +38,7 @@ WHOLE_FILE = "(整個檔)"
 ELEMENT = re.compile(r"^(流程|模組|模式|類別)\s+(\S+)$")
 CITATION = re.compile(r"`(specs/truth/design/[^`]+)`\s*§\s*([^;;]+)")
 CLASS = re.compile(r"^\s*class\s+([A-Za-z_]\w*)")
+MEMBER = re.compile(r"^\s*([A-Za-z_]\w*)\s*:\s*(\S.*)$")
 KINDS = {"流": "流程", "模": "模組", "候": "模式"}
 
 R_CITED = "這次登記的流程與模組有 📎 引用"
@@ -111,7 +113,7 @@ def sections(text: str) -> dict[str, str]:
         if pattern:
             add(pattern.group(1), block(index, lambda l: re.match(r"^#{1,3} ", l) is not None))
 
-    classes = set()
+    classes: dict[str, list[str]] = {}
     in_diagram = False
     current = None
     for line in lines:
@@ -128,27 +130,35 @@ def sections(text: str) -> dict[str, str]:
         declared = CLASS.match(line)
         if declared:
             current = declared.group(1)
-            classes.add(current)
+            classes[current] = []
             if "<<刪除>>" in line:
-                classes.discard(current)
+                del classes[current]
+                current = None
         elif current and stripped == "<<刪除>>":
-            classes.discard(current)
+            del classes[current]
+            current = None
         elif stripped == "}":
             current = None
+        elif current and stripped and not stripped.startswith("<<"):
+            classes[current].append(stripped)  # 成員;<<既有>>、<<新增>> 這類標記不算內容
+        else:
+            member = MEMBER.match(line)
+            if member and member.group(1) in classes:
+                classes[member.group(1)].append(member.group(2).strip())  # `X : +reset()` 寫在大括號外的成員
     result = {key: "\n".join(parts) for key, parts in found.items()}
-    result["_classes"] = "\n".join(sorted(classes))
+    result["_classes"] = {name: "\n".join(sorted(members)) for name, members in classes.items()}
     return result
 
 
-def elements(snapshot: dict[str, str]) -> dict[str, str | None]:
-    """元素名稱(照清單的寫法)→ 比對內容;類別的內容是 None(只比有沒有)。"""
-    result: dict[str, str | None] = {}
+def elements(snapshot: dict) -> dict[str, str]:
+    """元素名稱(照清單的寫法)→ 比對內容;類別的內容是它的成員(排序後,不含 <<...>> 標記)。"""
+    result: dict[str, str] = {}
     for key, body in snapshot.items():
         if key == "_classes":
             continue
         result[f"{KINDS[key[0]]} {key}"] = body
-    for name in filter(None, snapshot["_classes"].split("\n")):
-        result[f"類別 {name}"] = None
+    for name, body in snapshot["_classes"].items():
+        result[f"類別 {name}"] = body
     return result
 
 
@@ -234,7 +244,7 @@ def main() -> int:
             for name in sorted(set(before) - set(now)):
                 expected.append((name, {"DELETE"}, "分支起點有、現在沒有"))
             for name in sorted(set(now) & set(before)):
-                if now[name] is not None and now[name] != before[name]:
+                if now[name] != before[name]:
                     expected.append((name, {"MODIFY", "ADD"}, "兩邊都有但內容變了"))
             for name, actions, why in expected:
                 if not registered.get(name, set()) & actions:
