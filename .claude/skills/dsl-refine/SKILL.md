@@ -21,6 +21,9 @@ description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成
 5. Delegate 轉交 `clarify`,**問要不要改沒有 CH 的既有 Rule**:列出這次需求會讓它不再成立、spec.md 卻沒有對應 CH 的每一條,以及判成意思會變的命中和影響表;若沒有這種 Rule → 跳至 Phase 2 Step 7。
 6. Delegate 把使用者同意修改或刪除的既有 Rule 轉交 specify **補上對應的 CH**,補完重讀 spec.md 的「對既有行為的變更」;使用者不同意的維持原樣,留到交付時回報;若補上了 CH → 跳至 Phase 2 Step 2。
 7. Write 依 `rules/憲法-規範.md`、骨架 `templates/端點功能.feature` 與範例 `templates/端點功能.example.feature` 在 `specs/truth/features/<端點>/` **就地新增、修改、刪除 Rule**。
+8. Write 依骨架 `templates/介面欄位盤點.md` 與範例 `templates/介面欄位盤點.example.md` **把每種 When 跟著變的欄位寫成盤點表**:照〈展開 Then 時對照介面依據列出跟著變的欄位〉逐一打開每個端點的介面依據,放進 Plan 的 `features/介面欄位盤點.md`。
+9. Delegate 執行 `uv run scripts/check_field_inventory.py --features <Truth 的端點資料夾> --plan <Plan 編號> --inventory <盤點表的路徑>` **取得盤點表的核對結果**;若有不過 → 跳至 Phase 2 Step 8。
+10. Delegate 執行 `uv run scripts/list_shared_steps.py --features <Truth 的端點資料夾> --plan <Plan 編號>` **取得各端點一字不差的句子**:這次 Plan 的 Example 裡,同一句出現在兩個以上端點的每一句與它的行號;若有句子在不同端點驗的面向不同卻一字不差 → 跳至 Phase 2 Step 7。
 
 ## Phase 3: 寫出各端點的 dsl.md
 1. Think 依 `rules/dsl-規範.md` 逐項**判讀依賴的定義還成立嗎**:Phase 2 Step 3 輸出的每一項 depends_on,加上用不成立的那句話在同一份 dsl.md 搜出的定義;不成立的列為這次要 MODIFY 的定義。
@@ -65,6 +68,11 @@ flowchart TD
         P2S6["6. Delegate：補上對應的 CH"]
         G_P2S6_1{"補上了 CH？"}
         P2S7["7. Write：就地新增、修改、刪除 Rule"]
+        P2S8["8. Write：把每種 When<br/>跟著變的欄位寫成盤點表"]
+        P2S9["9. Delegate：取得盤點表的核對結果"]
+        G_P2S9_1{"有不過？"}
+        P2S10["10. Delegate：取得各<br/>端點一字不差的句子"]
+        G_P2S10_1{"有句子在不同端點驗的<br/>面向不同卻一字不差？"}
     end
     subgraph P3["Phase 3: 寫出各端點的 dsl.md"]
         P3S1["1. Think：判讀依賴的定義還成立嗎"]
@@ -112,7 +120,14 @@ flowchart TD
     P2S6 --> G_P2S6_1
     G_P2S6_1 -->|是| P2S2
     G_P2S6_1 -->|否| P2S7
-    P2S7 --> P3S1
+    P2S7 --> P2S8
+    P2S8 --> P2S9
+    P2S9 --> G_P2S9_1
+    G_P2S9_1 -->|是| P2S8
+    G_P2S9_1 -->|否| P2S10
+    P2S10 --> G_P2S10_1
+    G_P2S10_1 -->|是| P2S7
+    G_P2S10_1 -->|否| P3S1
     P3S1 --> P3S2
     P3S2 --> P3S3
     P3S3 --> P3S4
