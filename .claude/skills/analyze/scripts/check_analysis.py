@@ -13,6 +13,8 @@
   上一輪列齊    第 2 輪起,前幾輪還沒解決的問題都列在「上一輪的問題」表,表上的編號都存在
   判定一致      判定寫的是最後一輪;✅ / ⛔ 與算出來的未解決 CRITICAL、HIGH 一致
   空段落省略    每一輪裡的表格段落至少有一列內容;沒有內容的段落整節省略,不寫空表或「無」
+另外回報 trend(不算檢查項,不影響 exit code):每一輪新的 CRITICAL、HIGH 數量;最近 --window 輪(預設 3)每輪都有,
+而且數量都沒有比前一輪少時判「不收斂」,表示再派回某一支 Skill 修大概也收不了,要停下交給使用者決定。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 """
 
@@ -104,6 +106,7 @@ def main() -> int:
         type=Path,
         help="專案根目錄,也就是 constitution/ 與 specs/ 所在的那一層;預設是 analysis.md 往上三層(specs/plans/<NNN>-<簡稱>/ 的上兩層)",
     )
+    parser.add_argument("--window", type=int, default=3, help="判斷不收斂要看最近幾輪,預設 3;這幾輪每輪都有新的 CRITICAL、HIGH 而且數量沒有比前一輪少,就判不收斂")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
@@ -222,6 +225,27 @@ def main() -> int:
             expected = f"⛔ 不能進(未解決:{'、'.join(blocking)})" if blocking else "✅ 可以進(沒有未解決的 CRITICAL、HIGH)"
             bad(R_VERDICT, verdict["line"], verdict["text"], f"判定和問題表對不上,應該是 {expected}")
 
+    per_round = []
+    for block in rounds:
+        new_blocking = [row["cells"][0] for row in block["issues"] if len(row["cells"]) > 2 and row["cells"][2] in BLOCKING]
+        per_round.append({"round": block["round"], "new_blocking": len(new_blocking), "ids": new_blocking})
+    recent = per_round[-args.window:] if args.window > 0 else []
+    diverging = (
+        len(recent) == args.window
+        and all(r["new_blocking"] > 0 for r in recent)
+        and all(later["new_blocking"] >= earlier["new_blocking"] for earlier, later in zip(recent, recent[1:]))
+    )
+    trend = {
+        "converging": not diverging,
+        "verdict": "不收斂" if diverging else "收斂中",
+        "reason": (
+            f"最近 {args.window} 輪(第 {recent[0]['round']} 到 {recent[-1]['round']} 輪)每輪都有新的 CRITICAL 或 HIGH,數量 {'、'.join(str(r['new_blocking']) for r in recent)} 沒有減少;停下交給使用者決定,不再派回任何一支 Skill"
+            if diverging
+            else f"最近 {len(recent)} 輪新的 CRITICAL、HIGH 數量 {'、'.join(str(r['new_blocking']) for r in recent) or '無'},沒有連續 {args.window} 輪不減"
+        ),
+        "per_round": per_round,
+    }
+
     checks = [{"rule": rule, "result": "不過" if violations[rule] else "過", "violations": violations[rule]} for rule in RULES]
     passed = not any(violations.values())
     report = {
@@ -234,6 +258,7 @@ def main() -> int:
             "open_blocking": [item for item in open_ids if severity.get(item) in BLOCKING],
         },
         "checks": checks,
+        "trend": trend,
     }
     print(f"檢查了 {len(rounds)} 輪、{len(severity)} 個問題,{sum(len(v) for v in violations.values())} 個不符項", file=sys.stderr)
     json.dump(report, sys.stdout, ensure_ascii=False, indent=2)

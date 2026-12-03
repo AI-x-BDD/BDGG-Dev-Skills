@@ -16,7 +16,7 @@ description: /tasks 交出 tasks.md 之後、開始實作之前,要交叉檢查�
 ## Phase 3: 交出 analysis.md
 1. Write 依骨架 `templates/analysis.md` 與範例 `templates/analysis.example.md` 在 Plan 資料夾**追加這一輪並更新判定**:沒有 analysis.md 時建立,其他產出物(含 Truth)一律不改。
 2. Delegate 執行 `uv run scripts/check_analysis.py --analysis <analysis.md 的路徑>` **取得 analysis.md 的檢查結果**;若有不過 → 跳至 Phase 3 Step 1。
-3. Report **交出判定與下一步**:analysis.md 的路徑、這一輪的問題數、能不能進 `/implement`、要先回哪一支 Skill;前置檢查沒過時,改交出沒過的檢查與要退回的步驟(變更清單沒過時回登記那一列的 Skill,CH 還沒落實回 `/dsl-refine`,要改的既有行為沒有 CH 回 `/specify`,設計文件的結構、入口操作、需求出處或逐項登記沒過回 `/design-plan`,📎 指不到或這次登記的流程、模組沒有被引用回 `/tasks`)。
+3. Report **交出判定與下一步**:analysis.md 的路徑、這一輪的問題數、能不能進 `/implement`、要先回哪一支 Skill;前置檢查沒過時,改交出沒過的檢查與要退回的步驟(變更清單沒過時回登記那一列的 Skill,CH 還沒落實回 `/dsl-refine`,要改的既有行為沒有 CH 回 `/specify`,設計文件的結構、入口操作、需求出處或逐項登記沒過回 `/design-plan`,📎 指不到或這次登記的流程、模組沒有被引用回 `/tasks`);`check_analysis.py` 的 `trend` 判定不收斂時,下一步改成停下交給使用者決定,附上最近幾輪的新問題,不派回任何一支 Skill。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
