@@ -27,7 +27,7 @@ description: 要依功能規格與技術研究規劃並執行系統分析時,用
 6. Write 依 `rules/決定-規範.md` **把使用者的決定寫回 plan.md**;若決定和 spec.md、規格檔或先前的決定矛盾 → 跳至 Phase 3 Step 5。
 7. Delegate 轉交 `specify`,**替使用者同意的變更補上 CH**:使用者同意修改或刪除、spec.md 卻沒有對應 CH 的每一題,補上的 CH 編號寫回那一題的「決定」欄;若決定要改已經完成的產出,或還有下一波 → 跳至 Phase 3 Step 1。
 8. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得 Truth 變更清單的核對結果**;若有某一步的 planner 改的檔或登記的列不過 → 跳至 Phase 3 Step 1。
-9. Report **交出所有產出**:每個檔的路徑、打開原型的方式、沒有規格檔的端點(介面只記在〈端點盤點〉,dsl-refine 標「假設」、tasks 寫 `⚙ 無`),以及清單核對仍不過、要回登記它的 Skill 修的項目。
+9. Report **交出所有產出**:每個檔的路徑、打開原型的方式、沒有規格檔的端點(介面只記在〈端點盤點〉,dsl-refine 標「假設」、tasks 寫 `⚙ 無`),以及清單核對仍不過、要回登記它的 Skill 修的項目,以及下一步:接著做 dsl-refine。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>

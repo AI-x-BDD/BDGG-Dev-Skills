@@ -28,7 +28,7 @@ description: 要把一段功能描述寫成功能規格、開始做一個新功�
 2. Think **逐條對照腳本沒有判的 Rule**;若有不過 → 跳至 Phase 3 Step 3。
 3. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 3 Step 4。
 4. Ask **提出規格摘要**,附上對既有行為的變更與憲法的對照結果,問使用者是否同意;若出現新的不確定處 → 跳至 Phase 2 Step 4;若使用者要修改 → 跳至 Phase 3 Step 2。
-5. Report **交出 spec.md 的路徑與可選的下一步**:要先把規格裡的缺口問清楚就用 clarify-over-specs,否則接著做 technical-research。
+5. Report **交出 spec.md 的路徑與可選的下一步**:要先把規格裡的缺口問清楚就用 clarify-over-specs,否則接著做 spec-by-example。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>

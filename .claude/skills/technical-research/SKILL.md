@@ -29,6 +29,7 @@ description: 要依功能規格開始規劃實作、需要先研究技術選型�
 3. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得變更清單的核對結果**;若有不過 → 跳至 Phase 2 Step 9。
 4. Think **逐條對照憲法的條文**:techstack.md 只對照這次新增與修改的列,既有的違反列成清單;若有不過 → 跳至 Phase 2 Step 5。
 5. Ask **提出研究摘要**,附上憲法的對照結果、既有違反清單與影響範圍的影響表,問使用者是否同意;若使用者要修改 → 跳至 Phase 2 Step 4。
+6. Report **交出研究產出的路徑與下一步**:research.md 與 techstack.md 的路徑,下一步接著做 system-analysis。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
@@ -68,6 +69,7 @@ flowchart TD
         G_P3S4_1{"有不過？"}
         P3S5["5. Ask：提出研究摘要"]
         G_P3S5_1{"使用者要修改？"}
+        P3S6["6. Report：交出研究<br/>產出的路徑與下一步"]
     end
     End["結束"]
     P1S1 --> P1S2
@@ -106,7 +108,8 @@ flowchart TD
     G_P3S4_1 -->|否| P3S5
     P3S5 --> G_P3S5_1
     G_P3S5_1 -->|是| P2S4
-    G_P3S5_1 -->|否| End
+    G_P3S5_1 -->|否| P3S6
+    P3S6 --> End
 ```
 
 ```mermaid
@@ -125,5 +128,6 @@ sequenceDiagram
     Note over User,Sub_1: Phase 3: 驗收 research.md、techstack.md 與變更清單
     Main->>User: 5. Ask：提出研究摘要
     User-->>Main: 回覆確認
+    Main->>User: 6. Report：交出研究產出的路徑與下一步
 ```
 </details>
