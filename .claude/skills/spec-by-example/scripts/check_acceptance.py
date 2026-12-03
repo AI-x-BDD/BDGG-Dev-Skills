@@ -8,7 +8,9 @@
 以及 spec.md「對既有行為的變更」的每條 CH 在檔頭 `# 變更:` 底下都有一行、MODIFY 的 CH 有旅程標 `@CH-<編號>`、DELETE 的 CH 沒有旅程標。
 
 判 Gherkin-規範.md 與 旅程-規範.md 裡結果只由檔案內容決定的部分,結果以 JSON 寫到 stdout;
-有任何一項不過時 exit code 是 1。步驟裡出現技術字眼只列為候選,Example 數量與步驟數只回報、不判定。
+有任何一項不過時 exit code 是 1。步驟裡出現技術字眼只列為候選。
+旅程的上限也在這裡判:主流程與變種各自的步數(只算 Example 自己的步驟,不含 Background)、Example 標題的字數、
+主流程不能有「前一個動作被拒絕」、每條變種最多一次;上限可用參數調整。
 """
 
 import argparse
@@ -59,6 +61,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--feature", required=True, type=Path, help="要檢查的總驗收 Feature File 的路徑(.feature 檔)")
     parser.add_argument("--spec", required=True, type=Path, help="這個功能的 spec.md 的路徑,用來對照使用者故事的追溯 tag")
+    parser.add_argument("--max-main-steps", type=int, default=30, help="主流程最多幾步(只算 Example 自己的步驟,不含 Background),預設 30")
+    parser.add_argument("--max-variant-steps", type=int, default=20, help="每條變種最多幾步(只算 Example 自己的步驟,不含 Background),預設 20")
+    parser.add_argument("--max-title", type=int, default=50, help="Example 標題最多幾個字,預設 50")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
@@ -205,6 +210,34 @@ def main() -> int:
             "旅程-規範.md",
             change_violations,
             f"MODIFY 的 {['CH-' + c for c in modify]} 都有旅程標到,DELETE 的 {['CH-' + c for c in delete]} 沒有旅程標" if spec_changes else "spec.md 沒有 CH",
+        )
+    )
+
+    limit_violations = []
+    for example in examples:
+        names = [t["name"] for t in example["tags"]]
+        line = example["location"]["line"]
+        journey = next((n for n in names if re.fullmatch(r"@旅程\d+", n)), "(沒有 @旅程N)")
+        is_main = "@主流程" in names
+        kind = "主流程" if is_main else "變種"
+        steps = len(example["steps"])
+        max_steps = args.max_main_steps if is_main else args.max_variant_steps
+        if steps > max_steps:
+            limit_violations.append({"line": line, "reason": f"第 {line} 行 {journey} 的{kind}有 {steps} 步,上限是 {max_steps} 步;回到旅程規劃,把擋下的情況移到變種或拆成另一條變種"})
+        title = len(example["name"])
+        if title > args.max_title:
+            limit_violations.append({"line": line, "reason": f"第 {line} 行 {journey} 的標題有 {title} 字,上限是 {args.max_title} 字;標題只寫誰、什麼資料、走到哪裡"})
+        rejected = [s["location"]["line"] for s in example["steps"] if s["text"].startswith("前一個動作被拒絕")]
+        max_rejected = 0 if is_main else 1
+        if len(rejected) > max_rejected:
+            where = "、".join(str(n) for n in rejected)
+            limit_violations.append({"line": line, "reason": f"第 {line} 行 {journey} 的{kind}有 {len(rejected)} 個「前一個動作被拒絕」(第 {where} 行),上限是 {max_rejected} 個;被擋下的情況放進變種,每條變種只帶一個分歧"})
+    checks.append(
+        check(
+            "旅程的步數、標題字數與被拒絕次數在上限內",
+            "旅程-規範.md",
+            limit_violations,
+            f"主流程 ≤ {args.max_main_steps} 步且沒有被拒絕,變種 ≤ {args.max_variant_steps} 步且最多被拒絕 1 次,標題 ≤ {args.max_title} 字",
         )
     )
 

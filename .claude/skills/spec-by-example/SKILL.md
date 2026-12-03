@@ -11,7 +11,7 @@ description: specify 交出 spec.md 之後、系統分析之前,要讓 PM 把驗
 3. Think 依 `rules/旅程-規範.md` **規劃旅程**:1 條主流程與少數變種,排出每條 CH 由哪一條旅程走到,並列出 spec.md 沒寫、需要自擬才走得通的規則。
 4. Think 依 `rules/憲法-規範.md` **定出每條條文怎麼套用**:哪幾條 Rule 被 waive 改照條文、有沒有沒點名取代的衝突。
 5. Write 依 `rules/Gherkin-規範.md`、骨架 `templates/acceptance.feature` 與範例 `templates/acceptance.example.feature` **寫出驗收 Gherkin**,放在 Plan 資料夾的 `features/acceptance/` 底下。
-6. Delegate 執行 `uv run scripts/check_acceptance.py --feature <feature 的路徑> --spec <spec.md 的路徑>` **取得驗收 Gherkin 的結構檢查結果**;若有不過 → 跳至 Phase 1 Step 5。
+6. Delegate 執行 `uv run scripts/check_acceptance.py --feature <feature 的路徑> --spec <spec.md 的路徑>` **取得驗收 Gherkin 的結構檢查結果**;若旅程的步數、標題字數或被拒絕的次數超過上限 → 跳至 Phase 1 Step 3;若有其他不過 → 跳至 Phase 1 Step 5。
 7. Think **照字面逐步走一遍每條旅程**:從 Background 起記下每一步做完之後的狀態,對照〈Then 只驗前面的步驟建立得到的狀態〉、〈同一條旅程前後的狀態不互相矛盾〉與〈中斷寫成旅程裡執行得到的動作〉,waive 列的那幾條改對照取代它的條文;若有不過 → 跳至 Phase 1 Step 3。
 8. Think **逐條對照腳本沒有判的 Rule**與憲法的條文:waive 列的 Rule 改對照取代它的條文;若有不過 → 跳至 Phase 1 Step 3。
 
@@ -35,7 +35,8 @@ flowchart TD
         P1S4["4. Think：定出每條條文怎麼套用"]
         P1S5["5. Write：寫出驗收 Gherkin"]
         P1S6["6. Delegate：取得驗收<br/>Gherkin 的結構檢查結果"]
-        G_P1S6_1{"有不過？"}
+        G_P1S6_1{"旅程的步數、標題字數或<br/>被拒絕的次數超過上限？"}
+        G_P1S6_2{"有其他不過？"}
         P1S7["7. Think：照字面逐步走一遍每條旅程"]
         G_P1S7_1{"有不過？"}
         P1S8["8. Think：逐條對照腳本沒有判的 Rule"]
@@ -59,8 +60,10 @@ flowchart TD
     P1S4 --> P1S5
     P1S5 --> P1S6
     P1S6 --> G_P1S6_1
-    G_P1S6_1 -->|是| P1S5
-    G_P1S6_1 -->|否| P1S7
+    G_P1S6_1 -->|是| P1S3
+    G_P1S6_1 -->|否| G_P1S6_2
+    G_P1S6_2 -->|是| P1S5
+    G_P1S6_2 -->|否| P1S7
     P1S7 --> G_P1S7_1
     G_P1S7_1 -->|是| P1S3
     G_P1S7_1 -->|否| P1S8
