@@ -7,7 +7,7 @@
 沒給 --compose 時,依序找 <repo>/deploy/compose.yaml、deploy/compose.yml、deploy/docker-compose.yml、compose.yaml、compose.yml、docker-compose.yml;
 都找不到就回報「沒有部署產出,跳過」並以 exit code 0 結束。
 找到時以獨立的 project 名稱執行 `docker compose up -d --build --wait`,容器不會和正在跑的同一套服務共用;資料卷一律以覆寫檔改名為 `<project>_<卷名>`(連 compose 寫死 `name:` 的卷也換掉),
-可寫入的 bind mount 改掛成煙霧自己的卷(唯讀的 bind mount 照舊),`external` 的卷無法隔離,直接回報錯誤,所以結束時的 `down -v` 只會刪到煙霧建立的資源;
+可寫入的資料夾 bind mount 改掛成煙霧自己的卷、可寫入的檔案 bind mount 複製一份到暫存資料夾再掛(維持檔案型態與內容,結束時刪掉副本),唯讀的 bind mount 照舊,`external` 的卷與帶 `driver_opts` 的卷(可能指向正式儲存)無法隔離,直接回報錯誤,所以結束時的 `down -v` 只會刪到煙霧建立的資源;
 有 `build:` 的服務另外以覆寫檔改成 `<project>-<服務>:smoke` 的映像名稱(引用同一個映像名稱的服務一起換),
 不會把 compose 檔寫死的標籤(例如正在跑的 `app:1.0`)改指到這次建出的映像,結束時刪掉這些煙霧映像;
 收集每個容器的狀態、健康與重啟情形(一次性的容器以結束碼 0 結束算正常),沒有健康或還在重啟的附上最後幾行 log,再對每個 --url 發一次請求,結束時一律 `down -v`。
@@ -129,15 +129,28 @@ def main() -> int:
     external = sorted(key for key, spec in declared_volumes.items() if (spec or {}).get("external"))
     if external:
         return fail(f"compose 檔的卷 {'、'.join(external)} 是 external,無法和正式資料隔離;請在煙霧用的 compose 或 --compose 另給的檔案裡改成一般的卷。")
+    # driver_opts 會和覆寫檔合併保留(例如 local driver 的 o: bind、device: 指向正式資料夾),只改卷名擋不住,所以直接拒絕
+    redirected = sorted(key for key, spec in declared_volumes.items() if (spec or {}).get("driver_opts"))
+    if redirected:
+        return fail(f"compose 檔的卷 {'、'.join(redirected)} 帶有 driver_opts,可能指向正式儲存,無法和正式資料隔離;請在煙霧用的 compose 或 --compose 另給的檔案裡改成一般的卷。")
     override_volumes = {key: {"name": f"{name}_{key}"} for key in declared_volumes}
     isolated_binds = []
+    bind_copies = tempfile.mkdtemp(prefix="smoke-binds-")
     for service, spec in services.items():
         mounts = []
         for index, mount in enumerate(spec.get("volumes") or []):
             if mount.get("type") == "bind" and not mount.get("read_only"):
-                volume = f"smokebind_{service}_{index}"
-                override_volumes[volume] = {"name": f"{name}_{volume}"}
-                mounts.append({"type": "volume", "source": volume, "target": mount["target"]})
+                source = Path(mount.get("source") or "")
+                if source.is_file():
+                    # 檔案掛載要維持檔案型態與內容:複製一份到暫存資料夾再掛,服務改寫的是副本
+                    copy = Path(bind_copies) / f"{service}_{index}" / source.name
+                    copy.parent.mkdir(parents=True)
+                    shutil.copy2(source, copy)
+                    mounts.append({"type": "bind", "source": str(copy), "target": mount["target"]})
+                else:
+                    volume = f"smokebind_{service}_{index}"
+                    override_volumes[volume] = {"name": f"{name}_{volume}"}
+                    mounts.append({"type": "volume", "source": volume, "target": mount["target"]})
                 isolated_binds.append(f"{service}:{mount.get('source')} -> {mount['target']}")
         if mounts:
             override_services.setdefault(service, {})["volumes"] = mounts
@@ -180,6 +193,7 @@ def main() -> int:
             run(["docker", "image", "rm", *sorted(set(renamed.values()))], env, 120)
     if override is not None:
         Path(override.name).unlink(missing_ok=True)
+    shutil.rmtree(bind_copies, ignore_errors=True)
 
     problems = []
     if up.returncode != 0:
