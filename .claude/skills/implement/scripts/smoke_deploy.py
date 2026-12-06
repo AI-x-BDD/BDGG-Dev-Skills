@@ -6,7 +6,8 @@
 
 沒給 --compose 時,依序找 <repo>/deploy/compose.yaml、deploy/compose.yml、deploy/docker-compose.yml、compose.yaml、compose.yml、docker-compose.yml;
 都找不到就回報「沒有部署產出,跳過」並以 exit code 0 結束。
-找到時以獨立的 project 名稱執行 `docker compose up -d --build --wait`,資料卷與容器都不會和正在跑的同一套服務共用;
+找到時以獨立的 project 名稱執行 `docker compose up -d --build --wait`,容器不會和正在跑的同一套服務共用;資料卷一律以覆寫檔改名為 `<project>_<卷名>`(連 compose 寫死 `name:` 的卷也換掉),
+可寫入的 bind mount 改掛成煙霧自己的卷(唯讀的 bind mount 照舊),`external` 的卷無法隔離,直接回報錯誤,所以結束時的 `down -v` 只會刪到煙霧建立的資源;
 有 `build:` 的服務另外以覆寫檔改成 `<project>-<服務>:smoke` 的映像名稱(引用同一個映像名稱的服務一起換),
 不會把 compose 檔寫死的標籤(例如正在跑的 `app:1.0`)改指到這次建出的映像,結束時刪掉這些煙霧映像;
 收集每個容器的狀態、健康與重啟情形(一次性的容器以結束碼 0 結束算正常),沒有健康或還在重啟的附上最後幾行 log,再對每個 --url 發一次請求,結束時一律 `down -v`。
@@ -122,10 +123,28 @@ def main() -> int:
         original = spec.get("image") or (service if "build" in spec else None)
         if original in renamed:
             override_services[service] = {"image": renamed[original]}
+
+    # 持久化儲存一律隔離:明確命名的卷(name:)不受 -p 影響,bind mount 指向正式資料夾,down -v 與煙霧寫入都會動到正式資料
+    declared_volumes = json.loads(config.stdout).get("volumes") or {}
+    external = sorted(key for key, spec in declared_volumes.items() if (spec or {}).get("external"))
+    if external:
+        return fail(f"compose 檔的卷 {'、'.join(external)} 是 external,無法和正式資料隔離;請在煙霧用的 compose 或 --compose 另給的檔案裡改成一般的卷。")
+    override_volumes = {key: {"name": f"{name}_{key}"} for key in declared_volumes}
+    isolated_binds = []
+    for service, spec in services.items():
+        mounts = []
+        for index, mount in enumerate(spec.get("volumes") or []):
+            if mount.get("type") == "bind" and not mount.get("read_only"):
+                volume = f"smokebind_{service}_{index}"
+                override_volumes[volume] = {"name": f"{name}_{volume}"}
+                mounts.append({"type": "volume", "source": volume, "target": mount["target"]})
+                isolated_binds.append(f"{service}:{mount.get('source')} -> {mount['target']}")
+        if mounts:
+            override_services.setdefault(service, {})["volumes"] = mounts
     override = None
-    if override_services:
+    if override_services or override_volumes:
         override = tempfile.NamedTemporaryFile("w", suffix=".json", prefix="smoke-override-", delete=False, encoding="utf-8")
-        json.dump({"services": override_services}, override)
+        json.dump({"services": override_services, "volumes": override_volumes}, override)
         override.close()
         base += ["-f", override.name]
 
@@ -176,6 +195,8 @@ def main() -> int:
         "compose": str(compose),
         "project": name,
         "smoke_images": sorted(set(renamed.values())),
+        "isolated_volumes": sorted(f"{name}_{key}" for key in override_volumes),
+        "isolated_binds": isolated_binds,
         "problems": problems,
         "up": {"exit_code": up.returncode, "tail": tail(up.stdout + up.stderr)},
         "containers": containers,
