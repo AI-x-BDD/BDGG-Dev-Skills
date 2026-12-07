@@ -41,6 +41,7 @@
 - 後端 runtime(5 個):`fastify`(001-R5)、`@fastify/static`(001-R5)、`mysql2`(001-R4)、`sharp`(001-R1)、`exiftool-vendored`(001-R3)
 - 前端 runtime(0 個):無(001-R6)
 - 開發(9 個):`vite`(001-R6)、`vitest`(001-R11)、`jsdom`(001-R11)、`@playwright/test`(001-R11)、`@axe-core/playwright`(001-R11)、`eslint`(001-R6)、`prettier`(001-R6)、`typescript`(001-R6)、`autocannon`(001-R11)
+- 私有開發(1 個):`@photo-lab/e2e-fixtures`(001-R11)
 - 系統套件(apt,4 個):`heif-thumbnailer`(001-R12)、`libheif-examples`(001-R12)、`libheif-plugin-libde265`(001-R12)、`perl`(001-R12)
 
 ## 自寫取代套件

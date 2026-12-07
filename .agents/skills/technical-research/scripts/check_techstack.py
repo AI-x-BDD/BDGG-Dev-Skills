@@ -5,7 +5,7 @@
 """檢查專案唯一的一份 specs/truth/techstack.md 的結構是否符合本 skill 的骨架 templates/techstack.template.md,並對照這次 Plan 的 research.md 與 truth-changes.md。
 
 檢查項目:檔頭寫出最後更新的日期與迭代、五節齊全且順序正確、一覽表每一列的層只用七類且一列一個技術、
-依賴四類齊全且個數和列出的一致、量測護欄有恰好一行判定者與從 P1 起編號遞增的護欄、每一項的出處都帶 plan 前綴且指回那次迭代存在的研究項、
+依賴各類依序齊全(「私有開發」沒有時可省略)且個數和列出的一致、量測護欄有恰好一行判定者與從 P1 起編號遞增的護欄、每一項的出處都帶 plan 前綴且指回那次迭代存在的研究項、
 這次 research.md 的每個研究項都有去處(被 techstack.md 引用,或在 research.md「對技術堆疊的變更」列為推翻既有決定或不改變技術堆疊)、
 這次動到的每一項都登記在 truth-changes.md(登記為 DELETE 的已經不在 techstack.md)。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
@@ -21,7 +21,8 @@ SECTIONS = ["一覽", "依賴", "自寫取代套件", "刻意不用", "量測護
 GUARD = "量測護欄"
 GUARD_ITEM = re.compile(r"^- (判定者|P(\d+))[::]\s*\S")
 LAYERS = ["前端", "後端", "資料", "領域", "測試", "交付", "部署"]
-DEPENDENCY_KINDS = ["後端 runtime", "前端 runtime", "開發", "系統套件"]
+DEPENDENCY_KINDS = ["後端 runtime", "前端 runtime", "開發", "私有開發", "系統套件"]
+OPTIONAL_KINDS = {"私有開發"}  # 加這一類之前寫的 techstack.md 沒有這一行,沒有就當 0 個
 OWNER = "technical-research"
 TRUTH_FILE = "techstack.md"
 WHOLE_FILE = "(整個檔)"
@@ -34,7 +35,7 @@ REFERENCES = r"\d{3}-R\d+(?:、\d{3}-R\d+)*"
 DECISION_CELL = re.compile(rf"^{REFERENCES}$")
 TRAILING_REFERENCE = re.compile(rf"[((]{REFERENCES}[))]$")
 UPDATED = re.compile(r"^\*\*最後更新\*\*[::]\s*\d{4}-\d{2}-\d{2}[((](\d{3}) .+[))]$")
-DEPENDENCY_LINE = re.compile(r"^- (後端 runtime|前端 runtime|開發|系統套件)[((](?:[^,,))]+[,,])?(\d+) 個[))][::](.*)$")
+DEPENDENCY_LINE = re.compile(r"^- (後端 runtime|前端 runtime|開發|私有開發|系統套件)[((](?:[^,,))]+[,,])?(\d+) 個[))][::](.*)$")
 PACKAGE = re.compile(rf"`([^`]+)`[((]({REFERENCES})[))]")
 STACK_ITEM = re.compile(r"^- (新引入|推翻既有決定|不改變技術堆疊)[::](.*)$")
 ELEMENT = re.compile(r"^(一覽列|依賴|自寫取代套件|刻意不用|量測護欄)「(.+)」$")
@@ -44,7 +45,7 @@ CELL_SPLIT = re.compile(r"(?<!\\)\|")  # Markdown 表格裡跳脫的 \| 是內�
 R_HEADER = "檔頭寫出最後更新的日期與迭代"
 R_SECTIONS = "五節齊全且順序正確"
 R_TABLE = "一覽表的層只用七類且一列一個技術"
-R_DEPENDENCY = "依賴四類齊全且個數和列出的一致"
+R_DEPENDENCY = "依賴各類依序齊全且個數和列出的一致"
 R_GUARD = "量測護欄有恰好一行判定者與從 P1 起編號遞增的護欄"
 R_REFERENCE_EXISTS = "每一項的出處都帶 plan 前綴且指回存在的研究項"
 R_COVERED = "這次的每個研究項都有去處"
@@ -180,8 +181,9 @@ def main() -> int:
         check_references(n, text, body)
         for package, refs in listed:
             elements.append(("依賴", plain(package), n, text, [(p, int(v)) for p, v in REFERENCE.findall(refs)]))
-    if found_kinds != DEPENDENCY_KINDS:
-        bad(R_DEPENDENCY, 0, "", f"依賴要依序列出 {'、'.join(DEPENDENCY_KINDS)} 四類;實際是 {'、'.join(found_kinds) or '都沒有'}")
+    required = [kind for kind in DEPENDENCY_KINDS if kind not in OPTIONAL_KINDS]
+    if found_kinds not in (DEPENDENCY_KINDS, required):
+        bad(R_DEPENDENCY, 0, "", f"依賴要依序列出 {'、'.join(DEPENDENCY_KINDS)} 五類(沒有私有開發依賴時「私有開發」可省略);實際是 {'、'.join(found_kinds) or '都沒有'}")
 
     for section in SECTIONS[2:]:
         for n, text in sections.get(section, []):
