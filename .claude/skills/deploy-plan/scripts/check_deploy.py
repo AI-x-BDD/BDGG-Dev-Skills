@@ -8,7 +8,9 @@
 compose 用到的每個 ${變數} 都列在同一個資料夾的 .env.example 而且沒有值、名稱像機密的環境變數都寫成 ${變數}、
 有 build 的服務找得到 Dockerfile、bind mount 指到的設定檔存在、
 這台機器有 docker compose 時 `docker compose config -q` 通過(沒有就標成略過)、
-plan.md 這一步端點的需求出處都對得到服務、x-requirements 的需求編號都在 spec.md 裡。
+plan.md 這一步端點的需求出處都對得到服務、x-requirements 的需求編號都在 spec.md 裡;
+.env.example 有名稱像機密的變數時,同一個資料夾的 set-secrets.sh 存在、`bash -n` 通過、每個機密名稱都以完整的詞出現在腳本的程式行(註解不算)裡、部署手冊提到 set-secrets.sh;
+同一個資料夾的 部署手冊.md 依序有〈前置〉〈第一次部署〉〈確認〉〈改設定之後〉〈已知的平台行為〉五段,〈確認〉的表有「執行中的實例」與「對外入口」兩列。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 """
 
@@ -38,7 +40,11 @@ R_FILES = "Dockerfile 與 bind mount 的設定檔都存在"
 R_COMPOSE = "docker compose config -q 通過"
 R_COVERAGE = "plan.md 這一步的需求出處都對得到服務"
 R_SOURCES = "x-requirements 的需求編號都在 spec.md 裡"
-RULES = [R_PARSE, R_TAGGED, R_ENV, R_FILES, R_COMPOSE, R_COVERAGE, R_SOURCES]
+R_SECRETS = "設定 secret 的腳本涵蓋每一個機密且語法正確"
+R_RUNBOOK = "部署手冊照樣板的段落寫出"
+RUNBOOK_SECTIONS = ["前置", "第一次部署", "確認", "改設定之後", "已知的平台行為"]
+RUNBOOK_CHECKS = ["執行中的實例", "對外入口"]
+RULES = [R_PARSE, R_TAGGED, R_ENV, R_FILES, R_COMPOSE, R_COVERAGE, R_SOURCES, R_SECRETS, R_RUNBOOK]
 
 
 def section(lines: list[str], heading: str) -> list[str]:
@@ -175,6 +181,42 @@ def main() -> int:
     for rid in sorted(tagged - defined):
         bad(R_SOURCES, rid, f"{rid} 在 spec.md 裡沒有定義")
 
+    # 部署手冊:五段依序齊全,〈確認〉有實例與對外入口兩列
+    runbook = deploy_dir / "部署手冊.md"
+    runbook_text = runbook.read_text(encoding="utf-8") if runbook.is_file() else ""
+    if not runbook.is_file():
+        bad(R_RUNBOOK, "部署手冊.md", f"{runbook} 不存在")
+    else:
+        runbook_lines = runbook_text.splitlines()
+        found = [line[3:].strip() for line in runbook_lines if line.startswith("## ")]
+        if [h for h in found if h in RUNBOOK_SECTIONS] != RUNBOOK_SECTIONS:
+            bad(R_RUNBOOK, "部署手冊.md", f"段落要依序是 {'、'.join(RUNBOOK_SECTIONS)},實際是 {'、'.join(found) or '沒有段落'}")
+        first_cells = {CELL_SPLIT.split(line.strip())[1].strip() for line in section(runbook_lines, "## 確認") if line.strip().startswith("|") and len(CELL_SPLIT.split(line.strip())) > 2}
+        for name in RUNBOOK_CHECKS:
+            if name not in first_cells:
+                bad(R_RUNBOOK, "部署手冊.md〈確認〉", f"表裡沒有「{name}」這一列")
+
+    # 設定 secret 的腳本:.env.example 的每一個機密都由它設定
+    secrets = sorted(name for name in listed if SECRET_NAME.search(name))
+    script = deploy_dir / "set-secrets.sh"
+    if secrets:
+        if not script.is_file():
+            bad(R_SECRETS, "set-secrets.sh", f".env.example 有 {len(secrets)} 個機密,但 {script} 不存在")
+        else:
+            # 只看程式行:名稱只出現在註解裡,腳本並沒有設定它
+            body = "\n".join(line for line in script.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#"))
+            if shutil.which("bash"):
+                syntax = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+                if syntax.returncode != 0:
+                    bad(R_SECRETS, "set-secrets.sh", "bash -n 不過:" + (syntax.stderr.strip().splitlines() or [f"exit code {syntax.returncode}"])[-1])
+            else:
+                print("提示: 這台機器沒有 bash,set-secrets.sh 的語法檢查略過。", file=sys.stderr)
+            for name in secrets:
+                if not re.search(rf"(?<![A-Za-z0-9_]){name}(?![A-Za-z0-9_])", body):
+                    bad(R_SECRETS, "set-secrets.sh", f".env.example 的機密 {name} 沒有出現在腳本裡")
+            if runbook.is_file() and "set-secrets.sh" not in runbook_text:
+                bad(R_SECRETS, "部署手冊.md", "部署手冊沒有提到 set-secrets.sh;機密要照腳本設定")
+
     passed_evidence = {
         R_PARSE: f"解析出 {len(services)} 個服務",
         R_TAGGED: f"{len(services)} 個服務都有 x-requirements",
@@ -183,6 +225,8 @@ def main() -> int:
         R_COMPOSE: "docker compose config -q 通過",
         R_COVERAGE: f"S{step}(E{endpoint})的 {len(needed)} 個需求出處都對得到服務",
         R_SOURCES: f"x-requirements 的 {len(tagged)} 個需求編號都在 spec.md 裡",
+        R_SECRETS: f".env.example 的 {len(secrets)} 個機密都由 set-secrets.sh 設定,語法正確" if secrets else ".env.example 沒有機密,不需要 set-secrets.sh",
+        R_RUNBOOK: f"部署手冊的 {len(RUNBOOK_SECTIONS)} 段依序齊全,〈確認〉有實例與對外入口",
     }
     checks = []
     for rule in RULES:
