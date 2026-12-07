@@ -12,10 +12,10 @@ description: 給定一支已經寫好的 SOP skill,使用者想針對其中某�
 4. Ask **提出委派後的樣子**,問使用者是否可以寫入;若使用者要修改 → 跳至 Phase 1 Step 3。
 
 ## Phase 2: 寫出腳本
-1. Delegate 轉交 skill-form-script,**把那一步的職責寫成腳本**;若指定那一步的寫法不變 → 結束。
+1. Delegate 用 Skill 工具轉交 skill-form-script,**把那一步的職責寫成腳本**;若指定那一步的寫法不變 → 結束。
 
 ## Phase 3: 改寫指定步驟
-1. Delegate 轉交 skill-form-sop,**把指定那一步改成委派後的寫法**。
+1. Delegate 用 Skill 工具轉交 skill-form-sop,**把指定那一步改成委派後的寫法**。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>

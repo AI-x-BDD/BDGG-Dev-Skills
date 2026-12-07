@@ -23,9 +23,9 @@ description: 要依功能規格與技術研究規劃並執行系統分析時,用
 2. Read **這一輪交回的產出與待決問題**,加讀 truth-changes.md 這一輪新登記的列。
 3. Write 依 `rules/待決問題-規範.md` 在 plan.md **登記待決問題**:每一題標出它擋住哪幾步。
 4. Delegate 執行 `uv run scripts/check_plan.py --plan <plan.md 的路徑> --spec <spec.md 的路徑>` **取得規格檔引用與待決問題表的檢查結果**;若有不過 → 跳至 Phase 3 Step 3;若有問題擋住下一波 → 跳至 Phase 3 Step 5;若還有下一波,或有理由欄依賴這一輪重做的步驟、已經完成的步驟 → 跳至 Phase 3 Step 1。
-5. Delegate 轉交 `clarify`,**提出還沒決定的待決問題**,問使用者每一題怎麼決定。
+5. Delegate 用 Skill 工具轉交 `clarify`,**提出還沒決定的待決問題**,問使用者每一題怎麼決定。
 6. Write 依 `rules/決定-規範.md` **把使用者的決定寫回 plan.md**;若決定和 spec.md、規格檔或先前的決定矛盾 → 跳至 Phase 3 Step 5。
-7. Delegate 轉交 `specify`,**替使用者同意的變更補上 CH**:使用者同意修改或刪除、spec.md 卻沒有對應 CH 的每一題,補上的 CH 編號寫回那一題的「決定」欄;若決定要改已經完成的產出,或還有下一波 → 跳至 Phase 3 Step 1。
+7. Delegate 用 Skill 工具轉交 `specify`,**替使用者同意的變更補上 CH**:使用者同意修改或刪除、spec.md 卻沒有對應 CH 的每一題,補上的 CH 編號寫回那一題的「決定」欄;若決定要改已經完成的產出,或還有下一波 → 跳至 Phase 3 Step 1。
 8. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得 Truth 變更清單的核對結果**;若有某一步的 planner 改的檔或登記的列不過 → 跳至 Phase 3 Step 1。
 9. Report **交出所有產出**:每個檔的路徑、打開原型的方式、沒有規格檔的端點(介面只記在〈端點盤點〉,dsl-refine 標「假設」、tasks 寫 `⚙ 無`),以及清單核對仍不過、要回登記它的 Skill 修的項目,以及下一步:接著做 dsl-refine。
 

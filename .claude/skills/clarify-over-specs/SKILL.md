@@ -11,7 +11,7 @@ description: specify 交出 spec.md 之後、要在 spec-by-example 之前把規
 3. Think 依 `rules/缺口面向-規範.md` **列出每個面向的覆蓋狀況與缺口**;若每個面向都清楚 → 跳至 Phase 4 Step 1。
 
 ## Phase 2: 取得澄清結果
-1. Delegate 轉交 clarify **取得這一場的澄清結果**:主題是這份 spec.md,指定的提問面向是 Phase 1 列出的缺口,附上前幾場已拍板的決策,只在對話裡交還。
+1. Delegate 用 Skill 工具轉交 clarify,**取得這一場的澄清結果**:主題是這份 spec.md,指定的提問面向是 Phase 1 列出的缺口,附上前幾場已拍板的決策,只在對話裡交還。
 
 ## Phase 3: 改寫 spec.md
 1. Write 依 `rules/spec改寫-規範.md` **把澄清結果改寫進 spec.md**:決策寫進對應的章節,問答追加到釐清紀錄。
@@ -75,7 +75,7 @@ flowchart TD
 sequenceDiagram
     actor User
     participant Main as clarify-over-specs
-    participant Sub_1 as clarify 取得這一場的澄清結果:主題是這份 spec.md
+    participant Sub_1 as clarify
     Note over User,Sub_1: Phase 2: 取得澄清結果
     Main->>Sub_1: 1. Delegate：取得這一場的澄清結果
     Sub_1-->>Main: 完成並交回產出

@@ -15,7 +15,7 @@ description: 要依功能規格開始規劃實作、需要先研究技術選型�
 ## Phase 2: 寫出 research.md 並修改 techstack.md
 1. Read 依 `rules/證據-規範.md` **逐項取得證據**:照樣本分配表使用樣本,能實測的在 session 暫存區寫探針實測,不能實測的估算或查證來源,記下環境、依據或來源;若使用者沒有改需求,證據沒有推翻 spec.md 的需求,也沒有讓 spec.md 沒列成 CH 的既有行為不再成立 → 跳至 Phase 2 Step 4。
 2. Ask 依 `rules/既有行為-規範.md` **提出要改進 spec.md 的地方**:改變的需求,與這次會不再成立、spec.md 卻沒有對應 CH 的既有行為,問使用者是否同意;若使用者不同意 → 跳至 Phase 2 Step 1。
-3. Delegate 轉交 specify **把改變的需求與 CH 改進 spec.md**。
+3. Delegate 用 Skill 工具轉交 specify,**把改變的需求與 CH 改進 spec.md**。
 4. Think 依 `rules/憲法-規範.md` **決定每個研究項的方案**,以及考慮過但否決的替代方案與原因;若方案依賴 Phase 2 Step 1 沒有取得證據的技術事實(SDK 或函式庫呼叫的行為、既有程式碼做了什麼) → 跳至 Phase 2 Step 1。
 5. Write 依骨架 `templates/research.template.md` 與範例 `templates/research.template.example.md` 在 spec.md 所在的資料夾**寫出 research.md**。
 6. Think 依 `rules/變更清單-共通.md` **列出要查影響範圍的元素**:這次 techstack.md 不相容的 MODIFY 與 DELETE 的每一列與每一項。
@@ -116,7 +116,7 @@ flowchart TD
 sequenceDiagram
     actor User
     participant Main as technical-research
-    participant Sub_1 as specify 把改變的需求與 CH 改進 spec.md
+    participant Sub_1 as specify
     Note over User,Sub_1: Phase 1: 列出研究項
     Main->>User: 5. Ask：提出研究項清單
     User-->>Main: 回覆確認

@@ -18,8 +18,8 @@ description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成
 2. Think 依 `rules/既有Rule-規範.md` 對照每個端點既有的 Rule,**判定每條 Rule 是新增、修改或刪除**:新增的寫明放進哪個既有的 Feature File 或開新檔,修改與刪除的寫明依哪一條 CH。
 3. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --element "<Truth 檔>|<元素>|<動作>"` **取得每項 Rule 變更波及的既有 Rule**:每條要 MODIFY 或 DELETE 的 Rule 一個 `--element`;輸出的 depends_on 是那條 Rule 改之前依賴的 dsl.md 定義,留給 Phase 3。
 4. Think 依 `rules/變更清單-共通.md` **判讀命中的意思變不變**:「定義改變 + 超出」的命中以 Feature File × 來源元素逐列分成跟著改實作或意思會變。
-5. Delegate 轉交 `clarify`,**問要不要改沒有 CH 的既有 Rule**:列出這次需求會讓它不再成立、spec.md 卻沒有對應 CH 的每一條,以及判成意思會變的命中和影響表;若沒有這種 Rule → 跳至 Phase 2 Step 7。
-6. Delegate 把使用者同意修改或刪除的既有 Rule 轉交 specify **補上對應的 CH**,補完重讀 spec.md 的「對既有行為的變更」;使用者不同意的維持原樣,留到交付時回報;若補上了 CH → 跳至 Phase 2 Step 2。
+5. Delegate 用 Skill 工具轉交 `clarify`,**問要不要改沒有 CH 的既有 Rule**:列出這次需求會讓它不再成立、spec.md 卻沒有對應 CH 的每一條,以及判成意思會變的命中和影響表;若沒有這種 Rule → 跳至 Phase 2 Step 7。
+6. Delegate 用 Skill 工具轉交 specify,替使用者同意修改或刪除的既有 Rule **補上對應的 CH**,補完重讀 spec.md 的「對既有行為的變更」;使用者不同意的維持原樣,留到交付時回報;若補上了 CH → 跳至 Phase 2 Step 2。
 7. Write 依 `rules/憲法-規範.md`、骨架 `templates/端點功能.feature` 與範例 `templates/端點功能.example.feature` 在 `specs/truth/features/<端點>/` **就地新增、修改、刪除 Rule**。
 8. Write 依骨架 `templates/介面欄位盤點.md` 與範例 `templates/介面欄位盤點.example.md` **把每種 When 跟著變的欄位寫成盤點表**:照〈展開 Then 時對照介面依據列出跟著變的欄位〉逐一打開每個端點的介面依據,放進 Plan 的 `features/介面欄位盤點.md`。
 9. Delegate 執行 `uv run scripts/check_field_inventory.py --features <Truth 的端點資料夾> --plan <Plan 編號> --inventory <盤點表的路徑>` **取得盤點表的核對結果**;若有不過 → 跳至 Phase 2 Step 8。
@@ -163,7 +163,7 @@ sequenceDiagram
     actor User
     participant Main as dsl-refine
     participant Sub_1 as `clarify`
-    participant Sub_2 as specify 補上對應的 CH
+    participant Sub_2 as specify
     Note over User,Sub_2: Phase 1: 定出端點與介面依據
     Main->>User: 5. Ask：補問缺少的測試資訊
     User-->>Main: 回覆確認

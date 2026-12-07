@@ -33,22 +33,22 @@ description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時
 13. Delegate 執行 `uv run scripts/check_evidence.py --dir <這一段的證據資料夾> --spot <這一段最後一個 phase> [--rebased]` **取得抽查與存檔的比對結果**:rebase 過才加 `--rebased`;若計數不一致 → 跳至 Phase 2 Step 25。
 14. Write 把這一段的 commit **合併回目前的分支**並移除它的 worktree。
 15. Write 在目前的分支**勾選這一段驗收過的任務**。
-16. Delegate 依 `rules/提交-規範.md` 轉交 git-conventional-commit **commit 這一段的勾選**。
+16. Delegate 依 `rules/提交-規範.md` 用 Skill 工具轉交 git-conventional-commit,**commit 這一段的勾選**。
 17. Write 依 `rules/實作-規範.md` 照編號一次一個**做完由主 agent 做的任務**:這一輪裡 Setup、跨端點、NFR 重構、全域測試區的任務。
 18. Delegate 執行 `uv run scripts/check_constitution_table.py --articles <session 暫存區的 constitution.json> --table <主 agent 這一輪寫的對照表>` **取得主 agent 任務的對照表檢查結果**;若有不過 → 跳至 Phase 2 Step 17。
 19. Think **逐一驗收主 agent 做完的任務**;若有任務不過 → 跳至 Phase 2 Step 17。
 20. Write **勾選驗收過的主 agent 任務**。
-21. Delegate 轉交 git-conventional-commit **commit 驗收過的主 agent 任務**。
+21. Delegate 用 Skill 工具轉交 git-conventional-commit,**commit 驗收過的主 agent 任務**。
 22. Read 這一輪寫了 Checkpoint 的 phase 的 **Checkpoint 指令執行的結果**;若有和停下的任務無關的不過 → 跳至 Phase 2 Step 17。
 23. Delegate 執行 `uv run scripts/check_phase.py --tasks <tasks.md 的路徑> --phase <這一輪合併或做完的每個 phase 的序號,一次一個> --plan <Plan 資料夾的路徑>` **取得勾選與待決問題表的檢查結果**,描述開頭標 ⏸ 的延後任務列在 `paused_tasks`、不算沒勾;若有沒勾、也沒停下的任務,或待決問題表有格式不符的列 → 跳至 Phase 2 Step 1。
 24. Think 照執行計畫 **判斷要不要停下交 Checkpoint 報告**:這一輪有寫了 Checkpoint 的 phase,或有新登記的待決問題、停下的任務、未驗證的項目才停;若只要往下做而範圍內還有沒做完的 phase → 跳至 Phase 2 Step 1;若只要往下做而範圍已做完 → 跳至 Phase 3 Step 1。
 25. Ask 依骨架 `templates/Checkpoint報告.md` 與範例 `templates/Checkpoint報告.example.md` **提出 Checkpoint 報告**,問使用者要手動確認的項目過了沒有、這次登記的待決問題怎麼決定、可不可以往下做。
 26. Write 把使用者的決定**寫回 plan.md 的待決問題**。
-27. Delegate 轉交 git-conventional-commit **commit 寫回決定的 plan.md**;若這次的決定要補新行為 → 結束;若有停下的任務、手動確認沒過或範圍內還有沒做完的 phase → 跳至 Phase 2 Step 1。
+27. Delegate 用 Skill 工具轉交 git-conventional-commit,**commit 寫回決定的 plan.md**;若這次的決定要補新行為 → 結束;若有停下的任務、手動確認沒過或範圍內還有沒做完的 phase → 跳至 Phase 2 Step 1。
 
 ## Phase 3: 取得交付前的檢查結果
 1. Read tasks.md〈端點〉表與 plan.md 的端點盤點,**列出有設計文件的 Endpoint**;若沒有 → 跳至 Phase 3 Step 13。
-2. Delegate 依 `rules/修正輪-規範.md` 轉交 design-verify 以中間輪跑,交給不帶這場對話脈絡的 subagent,**取得中間輪的驗收報告**:有設計文件的 Endpoint 一個一份;若沒有架構修正項 → 跳至 Phase 3 Step 12。
+2. Delegate 依 `rules/修正輪-規範.md` 用 Skill 工具轉交 design-verify 以中間輪跑,交給不帶這場對話脈絡的 subagent,**取得中間輪的驗收報告**:有設計文件的 Endpoint 一個一份;若沒有架構修正項 → 跳至 Phase 3 Step 12。
 3. Think **判斷要不要再修一輪**;若已經開過 3 輪,或上一輪的 `tree_changed` 是 false → 跳至 Phase 3 Step 12。
 4. Write 照開段的做法**開這一輪的 worktree**。
 5. Delegate 執行 `uv run scripts/run_evidence.py --dir <session 暫存區的 evidence-round<N>> --repo <這一輪的 worktree> --init --round <N> --tasks <worktree 裡的 tasks.md> --report <這一輪依據的驗收報告> --model sonnet` **開好這一輪的證據資料夾**。
@@ -58,7 +58,7 @@ description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時
 9. Delegate 執行 `uv run scripts/check_evidence.py --dir <這一輪的證據資料夾> --spot-round <N>` **取得抽查與存檔的比對結果**;若計數不一致 → 跳至 Phase 3 Step 11。
 10. Write 把這一輪的 commit **合併回目前的分支**並移除它的 worktree;若合併完成 → 跳至 Phase 3 Step 2。
 11. Write **丟棄這一輪的 worktree**:不合併,移除 worktree 與它的分支,這一輪算用掉一輪的額度;若丟棄完成 → 跳至 Phase 3 Step 3。
-12. Delegate 轉交 design-verify 以完整跑,交給不帶這場對話脈絡的 subagent,**取得完整的驗收報告與回寫的設計文件**:有設計文件的 Endpoint 一個一份,附上修正輪沒解掉的架構修正項。
+12. Delegate 用 Skill 工具轉交 design-verify 以完整跑,交給不帶這場對話脈絡的 subagent,**取得完整的驗收報告與回寫的設計文件**:有設計文件的 Endpoint 一個一份,附上修正輪沒解掉的架構修正項。
 13. Delegate 執行 `uv run scripts/check_features.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope <範圍>` **重跑 Runner 比對每個檔的 Scenario 數**;若有沒對上的 Feature File → 跳至 Phase 2 Step 1。
 14. Think **對過範圍內每條 SC 的量測結果**:有數字的寫出數字,量不到的與只能人工量的標未驗證。
 15. Delegate 執行 `uv run scripts/deliver_plan.py --plan <Plan 資料夾的路徑> --check` **取得交付的前置條件**:spec.md 的狀態還不是已交付、tasks.md 沒有沒勾也沒延後的任務;若有前置條件不過 → 跳至 Phase 4 Step 4。
@@ -70,7 +70,7 @@ description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時
 ## Phase 4: 交付並交出完成報告
 1. Ask 依 `rules/交付-規範.md`、骨架 `templates/交付確認.md` 與範例 `templates/交付確認.example.md` **問使用者是否交付這次迭代**;若使用者不交付 → 跳至 Phase 4 Step 4。
 2. Delegate 執行 `uv run scripts/deliver_plan.py --plan <Plan 資料夾的路徑>` **把 spec.md 的狀態改成已交付**。
-3. Delegate 轉交 git-conventional-commit **commit 交付這次迭代的變更**。
+3. Delegate 用 Skill 工具轉交 git-conventional-commit,**commit 交付這次迭代的變更**。
 4. Delegate 執行 `uv run scripts/check_evidence.py --dir <每一段的證據資料夾,一次一個> --summary` **取得每一段的執行量測**:每個 phase 的測試次數與秒數、這一段用的模型。
 5. Report 依骨架 `templates/完成報告.md` 與範例 `templates/完成報告.example.md` **交出完成報告**,`## 未驗證` 照貼 `check_features.py` 的 `manual_lines`,`## 執行量測` 照貼上一步的結果。
 
@@ -312,34 +312,31 @@ flowchart TD
 sequenceDiagram
     actor User
     participant Main as implement
-    participant Sub_1 as git-conventional-commit commit 這一段的勾選
-    participant Sub_2 as git-conventional-commit commit 驗收過的主 agent 任務
-    participant Sub_3 as git-conventional-commit commit 寫回決定的 plan.md
-    participant Sub_4 as design-verify 以中間輪跑
-    participant Sub_5 as design-verify 以完整跑
-    participant Sub_6 as git-conventional-commit commit 交付這次迭代的變更
-    Note over User,Sub_6: Phase 1: 確認執行計畫
+    participant Sub_1 as git-conventional-commit
+    participant Sub_2 as design-verify 以中間輪跑
+    participant Sub_3 as design-verify 以完整跑
+    Note over User,Sub_3: Phase 1: 確認執行計畫
     Main->>User: 9. Ask：提出執行計畫與還沒決定的待決問題
     User-->>Main: 回覆確認
-    Note over User,Sub_6: Phase 2: 做完一段
+    Note over User,Sub_3: Phase 2: 做完一段
     Main->>Sub_1: 16. Delegate：commit 這一段的勾選
     Sub_1-->>Main: 完成並交回產出
-    Main->>Sub_2: 21. Delegate：commit 驗收過的主 agent 任務
-    Sub_2-->>Main: 完成並交回產出
+    Main->>Sub_1: 21. Delegate：commit 驗收過的主 agent 任務
+    Sub_1-->>Main: 完成並交回產出
     Main->>User: 25. Ask：提出 Checkpoint 報告
     User-->>Main: 回覆確認
-    Main->>Sub_3: 27. Delegate：commit 寫回決定的 plan.md
+    Main->>Sub_1: 27. Delegate：commit 寫回決定的 plan.md
+    Sub_1-->>Main: 完成並交回產出
+    Note over User,Sub_3: Phase 3: 取得交付前的檢查結果
+    Main->>Sub_2: 2. Delegate：取得中間輪的驗收報告
+    Sub_2-->>Main: 完成並交回產出
+    Main->>Sub_3: 12. Delegate：取得完整的驗收報告與回寫的設計文件
     Sub_3-->>Main: 完成並交回產出
-    Note over User,Sub_6: Phase 3: 取得交付前的檢查結果
-    Main->>Sub_4: 2. Delegate：取得中間輪的驗收報告
-    Sub_4-->>Main: 完成並交回產出
-    Main->>Sub_5: 12. Delegate：取得完整的驗收報告與回寫的設計文件
-    Sub_5-->>Main: 完成並交回產出
-    Note over User,Sub_6: Phase 4: 交付並交出完成報告
+    Note over User,Sub_3: Phase 4: 交付並交出完成報告
     Main->>User: 1. Ask：問使用者是否交付這次迭代
     User-->>Main: 回覆確認
-    Main->>Sub_6: 3. Delegate：commit 交付這次迭代的變更
-    Sub_6-->>Main: 完成並交回產出
+    Main->>Sub_1: 3. Delegate：commit 交付這次迭代的變更
+    Sub_1-->>Main: 完成並交回產出
     Main->>User: 5. Report：交出完成報告
 ```
 </details>

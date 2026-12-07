@@ -17,11 +17,11 @@ description: 手上有一份別人的 artifact 或規格格式、想做一支能
 4. Ask **提出改好的範例**,問使用者是否滿意;若使用者要修改 → 跳至 Phase 2 Step 1。
 
 ## Phase 3: 抽出樣板
-1. Delegate 轉交 skill-form-template,**把改好的範例抽成骨架與範例**;若使用者已講明範例輸入 → 跳至 Phase 4 Step 2。
+1. Delegate 用 Skill 工具轉交 skill-form-template,**把改好的範例抽成骨架與範例**;若使用者已講明範例輸入 → 跳至 Phase 4 Step 2。
 
 ## Phase 4: 寫出目標 Skill
 1. Ask **問目標 Skill 的範例輸入**:使用者之後會交給它的一段輸入。
-2. Delegate 轉交 skill-engineering,以骨架與範例為驗收產出、範例輸入為驗收輸入,**寫出目標 Skill**。
+2. Delegate 用 Skill 工具轉交 skill-engineering,以骨架與範例為驗收產出、範例輸入為驗收輸入,**寫出目標 Skill**。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>

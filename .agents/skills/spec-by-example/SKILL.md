@@ -16,7 +16,7 @@ description: specify 交出 spec.md 之後、系統分析之前,要讓 PM 把驗
 8. Think **逐條對照腳本沒有判的 Rule**與憲法的條文:waive 列的 Rule 改對照取代它的條文;若有不過 → 跳至 Phase 1 Step 3。
 
 ## Phase 2: 澄清待確認並定稿
-1. Delegate 轉交 clarify,**逐題澄清檔頭的待確認項**。
+1. Delegate 用 Skill 工具轉交 clarify,**逐題澄清檔頭的待確認項**。
 2. Write **把拍板結果回寫進 feature**:改步驟與數字,拿掉已拍板那條的檔頭註解與 `@待確認-N` tag。
 3. Delegate 執行 `uv run scripts/check_acceptance.py --feature <feature 的路徑> --spec <spec.md 的路徑>` **取得回寫後的結構檢查結果**;若有不過 → 跳至 Phase 2 Step 2。
 4. Think **照字面再走一遍回寫過的旅程**:改過的步驟與數字仍要符合〈Then 只驗前面的步驟建立得到的狀態〉、〈同一條旅程前後的狀態不互相矛盾〉與〈中斷寫成旅程裡執行得到的動作〉,waive 列的那幾條改對照取代它的條文;若有不過 → 跳至 Phase 2 Step 2。
