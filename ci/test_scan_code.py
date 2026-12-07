@@ -6,6 +6,7 @@
   - 委派殼(只有 import / re-export / include 的檔)reexport_only 是 true,其他檔是 false
   - 對照組:模1 反向 import 模3 → 這條邊要出現在 edges
   - 對照組:多一個 .rb 檔 → exit 2,stderr 有「不支援的副檔名」
+  - 模組路徑底下的 .sql(DDL、migration)略過:exit 0、不列進 unsupported 與 files,files、edges、modules 和沒有 .sql 時相同(issue #15)
 SCAN_CODE 環境變數可以指到別的版本。
 用法:python3 -m unittest ci.test_scan_code
 """
@@ -127,6 +128,24 @@ class ScanCode(unittest.TestCase):
     def test_non_source_files_are_ignored(self):
         result = self.scan("ts")
         self.assertNotIn("src/README.md", result["files"])
+
+    def test_sql_files_are_ignored(self):
+        baseline = self.scan("py")
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "py"
+            shutil.copytree(FIXTURES / "py", project)
+            migrations = project / "src" / "core" / "migrations"   # 模1 的程式位置底下
+            migrations.mkdir()
+            sql = migrations / "0001_init.sql"
+            sql.write_text("CREATE TABLE orders (\n  id TEXT PRIMARY KEY,\n  priority INTEGER NOT NULL\n);\n", encoding="utf-8")
+            result = run_scan(project)
+            relative = sql.relative_to(project).as_posix()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        scanned = json.loads(result.stdout)
+        self.assertEqual(scanned["unsupported"], [])
+        self.assertNotIn(relative, scanned["files"])
+        for key in ("files", "edges", "modules"):
+            self.assertEqual(scanned[key], baseline[key], key)
 
 
 if __name__ == "__main__":

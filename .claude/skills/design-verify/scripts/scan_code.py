@@ -14,7 +14,7 @@
 - ts/js:.ts .tsx .js .jsx .mjs .cjs(`.d.ts` 也算)
 - py:.py
 - c/cpp:.c .cc .cpp .cxx .h .hh .hpp
-明顯不是原始碼的副檔名(NON_SOURCE_SUFFIXES)直接略過;其他副檔名列進 unsupported,有任何一個時仍輸出 JSON,
+明顯不是原始碼的副檔名(NON_SOURCE_SUFFIXES:設定檔、樣板、靜態檔,以及沒有類別與 import 的 SQL(DDL、migration))直接略過;其他副檔名列進 unsupported,有任何一個時仍輸出 JSON,
 但 exit code 是 2,stderr 寫「不支援的副檔名」與檔名。要加語言,連 `ci/fixtures/design-verify/` 的素材(一個小專案與它的設計文件)
 與 `ci/test_scan_code.py` 的測試一起加。
 
@@ -73,7 +73,7 @@ NON_SOURCE_SUFFIXES = {
     ".lock", ".css", ".scss", ".sass", ".less", ".html", ".htm", ".svg", ".png", ".jpg", ".jpeg", ".gif",
     ".ico", ".webp", ".bmp", ".map", ".csv", ".tsv", ".xml", ".pdf", ".woff", ".woff2", ".ttf", ".eot",
     ".env", ".example", ".gitignore", ".gitkeep", ".log", ".pyc", ".o", ".a", ".so", ".dll", ".exe",
-    ".snap", ".feature",
+    ".snap", ".feature", ".sql",
 }
 SKIP_DIRS = {"node_modules", "__pycache__", ".venv", "venv", ".git", ".mypy_cache", ".pytest_cache", ".tox"}
 TYPE_EXTS = [".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mjs", ".cjs"]
