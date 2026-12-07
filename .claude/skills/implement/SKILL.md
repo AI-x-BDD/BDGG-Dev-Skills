@@ -66,6 +66,7 @@ description: 要依 tasks.md 開始寫程式、把拆好的任務實作出來時
 17. Delegate 執行 `uv run scripts/check_features.py --tasks <tasks.md 的路徑> --plan <Plan 資料夾的路徑> --repo <專案根目錄> --scope 跨端點` **重跑這次 Plan 的 acceptance**;若有沒對上的 Feature File → 跳至 Phase 2 Step 1。
 18. Delegate 執行 `uv run scripts/check_regression.py --tasks <tasks.md 的路徑> --repo <專案根目錄>` **取得 Truth 全部回歸的結果**:〈端點〉表每個 Endpoint 的回歸指令,通過數要等於那個端點資料夾的 Scenario 數;若有不過的端點 → 跳至 Phase 2 Step 1。
 19. Delegate 執行 `uv run scripts/smoke_deploy.py --repo <專案根目錄> [--env <避開正在跑的服務的 KEY=VAL>]… [--url <入口網址>]…` **取得正式部署的煙霧結果**:有部署產出時以正式方式建置並啟動,等健康檢查、打入口,結束後拆掉;沒有部署產出時腳本回報跳過;若有不過 → 跳至 Phase 2 Step 1。
+20. Delegate 執行 `uv run scripts/check_workflows.py --path <專案根目錄>/.github/workflows` **取得 CI workflow 的驗證結果**:每個 `uses:` 引用的 action 是否存在與 workflow 的結構,沒有 workflow 時腳本回報跳過;若有不過 → 跳至 Phase 2 Step 1。
 
 ## Phase 4: 交付並交出完成報告
 1. Ask 依 `rules/交付-規範.md`、骨架 `templates/交付確認.md` 與範例 `templates/交付確認.example.md` **問使用者是否交付這次迭代**;若使用者不交付 → 跳至 Phase 4 Step 4。
@@ -171,6 +172,8 @@ flowchart TD
         G_P3S18_1{"有不過的端點？"}
         P3S19["19. Delegate：取得正式部署的煙霧結果"]
         G_P3S19_1{"有不過？"}
+        P3S20["20. Delegate：取得 CI<br/>workflow 的驗證結果"]
+        G_P3S20_1{"有不過？"}
     end
     subgraph P4["Phase 4: 交付並交出完成報告"]
         P4S1["1. Ask：問使用者是否交付這次迭代"]
@@ -298,7 +301,10 @@ flowchart TD
     G_P3S18_1 -->|否| P3S19
     P3S19 --> G_P3S19_1
     G_P3S19_1 -->|是| P2S1
-    G_P3S19_1 -->|否| P4S1
+    G_P3S19_1 -->|否| P3S20
+    P3S20 --> G_P3S20_1
+    G_P3S20_1 -->|是| P2S1
+    G_P3S20_1 -->|否| P4S1
     P4S1 --> G_P4S1_1
     G_P4S1_1 -->|是| P4S4
     G_P4S1_1 -->|否| P4S2

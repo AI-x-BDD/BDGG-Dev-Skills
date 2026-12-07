@@ -194,6 +194,16 @@
         "skill": "design-verify",
         "path": "scripts/check_design.py"
       }
+    ],
+    "shared/scripts/check_workflows.py": [
+      {
+        "skill": "deploy-plan",
+        "path": "scripts/check_workflows.py"
+      },
+      {
+        "skill": "implement",
+        "path": "scripts/check_workflows.py"
+      }
     ]
   }
 }
