@@ -1,8 +1,9 @@
 # Rule 1 [must] - 能自己產生的機密由腳本產生
 - 只是一串亂數、不由外部服務發的機密(站長憑證、HMAC 金鑰、session 金鑰這類),由腳本以 `openssl rand -hex 32` 產生,不叫人自己產生再貼回來
 - 之後有人要拿來用的(例如站長憑證),腳本把它放進剪貼簿、請對方存進密碼管理器,按 Enter 後清空剪貼簿;不印在畫面上
-- 剪貼簿寫不進去時中止,一個值都不寫進平台;沒有人要用的(例如只給程式用的 HMAC 金鑰)不交出去
-- 重跑時,平台上已有的產生機密一律保留、不重新產生(先讀平台列出的名稱判斷);要換新的,只有呼叫時明確指定(`ROTATE="名稱"`)才換,並先警告舊值算出的資料(雜湊、簽章)會對不上
+- 剪貼簿寫不進去時中止,一個值都不寫進平台;沒有人要用、也不會換新的(例如不拿來算持久資料的 session 金鑰)不交出去;會拿來算持久資料(雜湊、簽章)的金鑰要交出去,日後才換得了
+- 重跑時,平台上已有的產生機密一律保留、不重新產生(先讀平台列出的名稱判斷);要換新的,只有呼叫時明確指定(`ROTATE="名稱"`)才換
+- 換新要能還原:平台讀不回舊值,所以換新前先要求貼上舊值(從密碼管理器;格式不符或沒有就中止、不換),存成 `<名稱>_PREVIOUS` 與新值一起寫入,程式在遷移期間先用新值、對不上再用 `_PREVIOUS` 驗證舊資料;遷移完才刪 `_PREVIOUS`;新值同樣經剪貼簿交出保存
 - 為什麼(重跑):部署手冊叫人改設定後重跑腳本;若每次都覆寫,只想換一個外部 token 也會把 HMAC 金鑰換掉,既有的衍生資料就再也驗證不了
 - 為什麼:叫人自己產生再貼,就多了一個「貼錯、貼空、兩個貼成同一個」的機會;亂數本來就不需要人經手,經手只會帶進錯誤
 
@@ -10,7 +11,7 @@
 - `ADMIN_TOKEN` 與 `SOURCE_HASH_KEY` **都由腳本產生**;要給站長用的 `ADMIN_TOKEN` 經剪貼簿交出、存好就清空
 ```bash
 GENERATED=(ADMIN_TOKEN SOURCE_HASH_KEY)
-HANDED=(ADMIN_TOKEN)
+HANDED=(ADMIN_TOKEN SOURCE_HASH_KEY)
 for name in "${GENERATED[@]}"; do put "$name" "$(openssl rand -hex 32)"; done
 hand_over ADMIN_TOKEN    # 放進剪貼簿 → 請存進密碼管理器 → Enter → 清空;寫不進剪貼簿就 exit 1
 ```
@@ -23,9 +24,9 @@ hand_over ADMIN_TOKEN    # 放進剪貼簿 → 請存進密碼管理器 → Ente
 ```
 
 ## good example
-- 邊界:`SOURCE_HASH_KEY` 只給程式算雜湊,沒有人要拿它做事;**產生後直接寫入,不放進剪貼簿**
+- 邊界:`SESSION_KEY` 只給程式簽短期 session,沒有人要拿它做事、換掉也沒有持久資料對不上;**產生後直接寫入,不放進剪貼簿**
 ```bash
-GENERATED=(ADMIN_TOKEN SOURCE_HASH_KEY)
+GENERATED=(ADMIN_TOKEN SESSION_KEY)
 HANDED=(ADMIN_TOKEN)
 ```
 
@@ -36,7 +37,7 @@ admin="$(openssl rand -hex 32)"; echo "ADMIN_TOKEN=$admin"
 ```
 
 ## good example
-- 邊界:只更新 `TUNNEL_TOKEN` 而重跑;**平台上已有的 `ADMIN_TOKEN`、`SOURCE_HASH_KEY` 保留**,只有 `ROTATE="ADMIN_TOKEN"` 才換 `ADMIN_TOKEN`
+- 邊界:只更新 `TUNNEL_TOKEN` 而重跑;**平台上已有的 `ADMIN_TOKEN`、`SOURCE_HASH_KEY` 保留**
 ```bash
 elif grep -qx "$name" <<<"$existing"; then echo "  $name 平台上已有,保留" >&2; continue
 ```
@@ -45,6 +46,19 @@ elif grep -qx "$name" <<<"$existing"; then echo "  $name 平台上已有,保留"
 - 邊界:重跑時**無條件重新產生每一個**;只想換 token,`SOURCE_HASH_KEY` 也被換掉,以舊金鑰算出的來源雜湊再也對不上
 ```bash
 for name in "${GENERATED[@]}"; do put "$name" "$(openssl rand -hex 32)"; done
+```
+
+## good example
+- 邊界:`ROTATE="SOURCE_HASH_KEY"` 要換新;**先貼上舊值、存成 `SOURCE_HASH_KEY_PREVIOUS`** 再寫入新值,舊雜湊在遷移期間仍驗得了
+```bash
+if [[ " $ROTATE " == *" $name "* ]]; then ask_old "$name"; prev+=("${name}_PREVIOUS"); fi   # 舊值格式不符就 exit 1,不換
+```
+
+## bad example
+- 邊界:`ROTATE` 直接產生新值覆寫、**沒有要舊值也沒留 `_PREVIOUS`**,只印警告;舊金鑰從此消失,舊資料永久對不上
+```bash
+if [[ " $ROTATE " == *" $name "* ]]; then echo "  $name 換新;舊資料會對不上,先備妥遷移" >&2; fi
+put "$name" "$(openssl rand -hex 32)"
 ```
 
 # Rule 2 [must] - 外部服務發的機密嚴格驗證後才寫入

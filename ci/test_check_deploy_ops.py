@@ -97,6 +97,7 @@ class CheckDeployOpsTest(unittest.TestCase):
 
     def test_script_missing_one_secret_fails(self) -> None:
         self.edit("set-secrets.sh", "GENERATED=(ADMIN_TOKEN SOURCE_HASH_KEY)", "GENERATED=(ADMIN_TOKEN)")
+        self.edit("set-secrets.sh", "HANDED=(ADMIN_TOKEN SOURCE_HASH_KEY)", "HANDED=(ADMIN_TOKEN)")
         self.assert_only(R_SECRETS, "SOURCE_HASH_KEY")
 
     def test_script_syntax_error_fails(self) -> None:

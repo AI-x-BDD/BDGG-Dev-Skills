@@ -3,7 +3,7 @@
 # 設定 {{應用名稱}} 在 {{部署平台}} 上的機密;照部署手冊〈第一次部署〉與〈改設定之後〉執行。
 #   外部服務發的:{{每個外部機密的名稱與發它的服務,以「、」分隔}};從密碼管理器貼上,嚴格驗證
 #   腳本產生的:{{每個腳本產生的機密名稱,以「、」分隔;沒有就寫「無」}};平台上已有的重跑時保留,要換新才用 ROTATE="名稱" 指定
-#   交給你保存的:{{腳本產生、之後有人要用的機密名稱與用途;沒有就寫「無」}}
+#   交給你保存的:{{腳本產生、之後有人要用或日後換新時要貼舊值的機密名稱與用途;沒有就寫「無」;要能換新的產生機密都要列在這裡}}
 # 值不印出、不放進指令參數;暫存檔權限 0600,結束時銷毀。請在自己的終端機執行,不要讓輸出進任何紀錄。
 set -euo pipefail
 
@@ -12,7 +12,7 @@ CLI="${CLI:-{{平台 CLI 的指令}}}"
 {{驗證格式要用的識別碼,例如 TUNNEL_ID="<Tunnel 的 ID>";識別碼不是機密;沒有就刪掉這一行}}
 EXTERNAL=({{外部服務發的機密名稱,以空白分隔}})
 GENERATED=({{腳本產生的機密名稱,以空白分隔;沒有就留空}})
-HANDED=({{GENERATED 裡要交給人保存的名稱,以空白分隔;沒有就留空}})
+HANDED=({{GENERATED 裡要交給人保存的名稱,以空白分隔;可能換新的產生機密都要列;沒有就留空}})
 ALL=("${EXTERNAL[@]}" "${GENERATED[@]}")
 ROTATE="${ROTATE:-}"   # 要換新的產生機密名稱,以空白分隔;預設不換,平台上已有的產生機密一律保留
 
@@ -61,6 +61,19 @@ ask() {
   done
 }
 
+# 換新前要有舊值:從密碼管理器貼上、必須是這支腳本產生的格式,存成 <名稱>_PREVIOUS;沒有舊值就中止、不換
+ask_old() {
+  local name="$1" v
+  read -rsp "貼上舊的 $name(從密碼管理器;沒存過就直接按 Enter 中止換新)後按 Enter: " v || { echo >&2; echo "讀不到輸入,中止" >&2; exit 1; }
+  echo >&2
+  v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+  if [[ ! "$v" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "  舊值格式不對(長度 ${#v}),中止;舊值留不下來就不換,沒有寫進平台" >&2
+    exit 1
+  fi
+  put "${name}_PREVIOUS" "$v"
+}
+
 copy() {
   if [[ "${XDG_SESSION_TYPE:-}" == wayland ]] && command -v wl-copy >/dev/null; then wl-copy
   elif command -v xclip >/dev/null; then xclip -selection clipboard
@@ -93,10 +106,11 @@ existing="$({{列出機密衍生值的指令,輸出 JSON}} | python3 -c '
 import json, sys
 print("\n".join(s[{{名稱欄位}}] for s in json.load(sys.stdin)))
 ')" || { echo "  讀不到平台上現有的機密,中止;沒有寫進平台" >&2; exit 1; }
-fresh=()
+fresh=(); prev=()
 for name in "${GENERATED[@]}"; do
   if [[ " $ROTATE " == *" $name "* ]]; then
-    echo "  $name 依 ROTATE 換新;舊值算出的資料({{這個應用裡由它算出的資料,例如雜湊、簽章}})之後對不上,換之前先備妥遷移" >&2
+    echo "  $name 依 ROTATE 換新:舊值要先貼上(平台讀不回來),會存成 ${name}_PREVIOUS,讓{{這個應用裡由它算出的資料,例如雜湊、簽章}}在遷移期間仍能用舊值驗證" >&2
+    ask_old "$name"; prev+=("${name}_PREVIOUS")
   elif grep -qx "$name" <<<"$existing"; then
     echo "  $name 平台上已有,保留" >&2
     continue
@@ -105,7 +119,7 @@ for name in "${GENERATED[@]}"; do
 done
 
 echo "== 3/4 寫入前檢查:每個名稱一行、值彼此不同;過了才把要保存的值交給你" >&2
-python3 - "$tmp" "${EXTERNAL[@]}" ${fresh[@]+"${fresh[@]}"} <<'PY'
+python3 - "$tmp" "${EXTERNAL[@]}" ${fresh[@]+"${fresh[@]}"} ${prev[@]+"${prev[@]}"} <<'PY'
 import sys
 path, names = sys.argv[1], sys.argv[2:]
 rows = [line.rstrip("\n").split("=", 1) for line in open(path, encoding="utf-8")]
@@ -131,5 +145,5 @@ d = {s[{{名稱欄位}}]: s[{{衍生值欄位}}] for s in json.load(sys.stdin) i
 missing, dup = len(names) - len(d), len(d) - len(set(d.values()))
 print(f"平台上的機密:缺 {missing} 個、相同 {dup} 個", file=sys.stderr)
 sys.exit(0 if not missing and not dup else 1)
-' "${ALL[@]}"
+' "${ALL[@]}" ${prev[@]+"${prev[@]}"}
 echo "完成。接著照部署手冊〈確認〉確認執行中的實例與對外入口。" >&2
