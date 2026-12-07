@@ -4,6 +4,7 @@ fixture 是暫存目錄裡的小 git repo:分支起點只有 specs/truth/feature
 之後在 features/cli/ 放 behave 要的 steps、environment.py 符號連結(指到專案根目錄的 behave/ 底下)。
 涵蓋:未追蹤的符號連結不必登記;已 commit 的符號連結(mode 120000)不必登記;
 對照組:一般的新檔(新的 Feature File)沒登記仍然不過;一般檔被換成符號連結(或反過來)仍要登記。
+CheckTruthChangesNewFileTest(issue #13):這次新增的檔清單只能有一列 (整個檔) ADD;design-verify 回寫後多登記的元素列(ADD 或 MODIFY)都不過。
 用法:python3 -m unittest ci.test_check_truth_changes(只用標準函式庫與 git)
 """
 
@@ -106,6 +107,66 @@ class CheckTruthChangesSymlinkTest(unittest.TestCase):
         code, report = self.run_check()
         self.assertEqual(code, 1)
         self.assertEqual(self.diff_violations(report), ["features/cli/dsl.md"])
+
+
+
+DESIGN = "# 後端設計\n\n## §5.1 模組\n\n| 模組 | 內含類別 |\n|---|---|\n| 模4 | CardService |\n"
+WHOLE = "| `design/backend.md` | (整個檔) | ADD | design-plan | FR-001 |"
+
+
+class CheckTruthChangesNewFileTest(unittest.TestCase):
+    """這次新增的設計文件:回寫之後清單仍只有 design-plan 那一列 (整個檔) ADD。"""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)
+        git(self.repo, "init", "-q")
+        git(self.repo, "config", "user.email", "ci@example.invalid")
+        git(self.repo, "config", "user.name", "ci")
+        (self.repo / "specs" / "truth").mkdir(parents=True)
+        (self.repo / "specs" / "truth" / "techstack.md").write_text("# 技術堆疊\n", encoding="utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "base")
+        base = git(self.repo, "rev-parse", "HEAD")
+        design = self.repo / "specs" / "truth" / "design"
+        design.mkdir()
+        # 回寫之後的樣子:§5.1 模4 多了 Settings
+        (design / "backend.md").write_text(DESIGN.replace("CardService", "CardService、Settings"), encoding="utf-8")
+        self.plan = self.repo / "specs" / "plans" / "001-card"
+        self.plan.mkdir(parents=True)
+        (self.plan / "spec.md").write_text(f"# 規格\n\n**分支起點**:`{base}`\n\n- **FR-001** 做卡\n", encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def run_with(self, rows: list[str]) -> tuple[int, list[dict]]:
+        (self.plan / "truth-changes.md").write_text(HEADER + "".join(row + "\n" for row in rows), encoding="utf-8")
+        result = subprocess.run([sys.executable, str(SCRIPT), "--plan", str(self.plan), "--repo", str(self.repo)], capture_output=True, text=True, encoding="utf-8")
+        report = json.loads(result.stdout)
+        check = next(c for c in report["checks"] if c["rule"] == "清單和實際改到的 Truth 檔一致")
+        return result.returncode, check["violations"]
+
+    def test_whole_file_row_only_passes(self) -> None:
+        code, violations = self.run_with([WHOLE])
+        self.assertEqual(violations, [])
+        self.assertEqual(code, 0)
+
+    def test_extra_element_add_fails(self) -> None:
+        # 修正前這一份會過:每一列都是 ADD
+        code, violations = self.run_with([WHOLE, "| `design/backend.md` | 類別 Settings | ADD | design-verify | FR-001 |"])
+        self.assertEqual(code, 1)
+        self.assertEqual([v["text"] for v in violations], ["design/backend.md"])
+        self.assertIn("只登記一列", violations[0]["reason"])
+
+    def test_extra_element_modify_fails(self) -> None:
+        code, violations = self.run_with([WHOLE, "| `design/backend.md` | 模組 模4 | MODIFY | design-verify | FR-001 |"])
+        self.assertEqual(code, 1)
+        self.assertEqual([v["text"] for v in violations], ["design/backend.md"])
+
+    def test_element_add_without_whole_file_fails(self) -> None:
+        code, violations = self.run_with(["| `design/backend.md` | 模組 模4 | ADD | design-plan | FR-001 |"])
+        self.assertEqual(code, 1)
+        self.assertEqual([v["text"] for v in violations], ["design/backend.md"])
 
 
 if __name__ == "__main__":
