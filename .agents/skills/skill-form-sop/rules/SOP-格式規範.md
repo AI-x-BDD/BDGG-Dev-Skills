@@ -105,7 +105,7 @@
 | Think | 判斷、分組、決定 | 不碰檔案 |
 | Ask | 問使用者並等回答 | 流程在這裡暫停 |
 | Report | 把結果交給使用者,不等回答 | 使用者拿到產出,流程不暫停 |
-| Delegate | 把職責轉交給 script、其他 skill 或 subagent;轉交其他 skill 時用 Skill 工具呼叫它,寫法見〈委派給其他 skill 的步驟寫明用 Skill 工具呼叫〉 | 職責移出本 skill |
+| Delegate | 把職責轉交給 script、其他 skill 或 subagent;轉交其他 skill 時用執行環境載入 skill 的方式呼叫它(有 Skill 工具就用 Skill 工具),寫法見〈委派給其他 skill 的步驟寫明用 Skill 工具呼叫〉 | 職責移出本 skill |
 
 - 執行指令的步驟看要的是什麼:要它的結果(過不過、現在是什麼狀態)用 Read,要它留下的變更(檔案、commit、remote 上的狀態)用 Write
 - 對使用者說話的步驟看要不要等回答:要等他回答才能往下走的用 Ask,只是把結果交給他的用 Report
@@ -438,7 +438,8 @@
 <M>. Delegate 用 Skill 工具轉交 <skill 名>,<動作描述>
 ```
 
-- 這一行要讓執行的人知道:走到這一步就用 Skill 工具實際呼叫那支 skill,照它的 SOP 做完再回來;不可以照記憶、也不可以自己寫腳本代做它的事
+- 這一行要讓執行的人知道:走到這一步就實際載入那支 skill,照它的 SOP 做完再回來;不可以照記憶、也不可以自己寫腳本代做它的事
+- 步驟文字固定寫「用 Skill 工具」,這裡的「Skill 工具」指執行環境載入 skill 的方式:有 Skill 工具的環境(如 Claude Code)就呼叫 Skill 工具;沒有的環境(如 Codex)改用該環境的載入方式,例如讀取目標 skill 的 `SKILL.md` 再照它做。無論哪種,都必須實際載入,不可略過
 - 為什麼:執行的人只讀目標 skill 的 SKILL.md,不會讀到這份規範對 Delegate 的定義;步驟只寫「轉交 X」,他會把它讀成「去做 X 那件事」而自己動手,X 的 SOP 裡他沒記住的 Phase 與 Rule 就全部漏掉,而且做完看起來像是完成了
 
 ## good example
