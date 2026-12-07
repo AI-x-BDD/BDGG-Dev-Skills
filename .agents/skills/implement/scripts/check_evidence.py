@@ -50,6 +50,8 @@
   重構後  tree_changed:--refactor-commit 的 tree 和 --base-commit 的是否不同(這一輪有沒有任何變化)。不同時要有 label refactor 的
         regression 記錄,tree 等於 --refactor-commit 的 tree,每個端點都有、全綠,通過數等於基準的,也等於 Scenario 數;
         相同時不要求 refactor 記錄(沿用基準),notes 寫明
+  小步  label refactor-step 的 regression 記錄:有任何一筆時,每個端點的筆數要相同(每一小步都跑全部回歸,不加 --endpoint);
+        某個端點比較少就寫進 problems。筆數列在 refactor_steps;一筆都沒有時不要求(一次改完直接 refactor)
   改到的檔  base..refactor 改到的檔(changed_files)不能有 `*.feature`、`dsl.md`、specs/truth/ 與 specs/plans/ 底下的檔,也不能有 runner 設定
         (只判檔名:behave.ini、cucumber.js、cucumber.cjs、cucumber.mjs、cucumber.yaml、cucumber.yml、cucumber.json、playwright*.config.*、
         pytest.ini;setup.cfg 的 behave 段不判),這些寫進 problems
@@ -569,6 +571,12 @@ def check_round(args: argparse.Namespace) -> int:
                 problems.append(f"refactor 的 {target}:重構後通過 {record['counts'].get('passed')} 個,基準 {old['counts'].get('passed')} 個,要一樣多")
     else:
         notes.append("refactor-commit 的 tree 和 base-commit 的相同,這一輪沒有任何變化;不要求 refactor 的記錄,沿用基準(green)的結果")
+
+    steps = {t: sum(1 for r in records if r["label"] == "refactor-step" and r["target"] == t) for t, _, _ in targets}
+    result["refactor_steps"] = steps
+    if any(steps.values()) and len(set(steps.values())) > 1:
+        counts = "、".join(f"{t} {n} 次" for t, n in steps.items())
+        problems.append(f"refactor-step 只跑了部分端點的回歸:{counts};每一小步都要跑〈端點〉表的全部回歸,不加 --endpoint")
 
     changed = [n for n in git(repo, "diff", "--name-only", args.base_commit, args.refactor_commit).splitlines() if n]
     for name in changed:

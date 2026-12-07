@@ -514,11 +514,12 @@ class RoundTest(unittest.TestCase):
         (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
         (self.repo / name).write_text(text, encoding="utf-8")
 
-    def refactor_round(self, *names: str) -> str:
-        """改 names 的每個檔 → 每一小步只跑 E2 → 結束跑全部回歸 → commit;回傳這一輪的 commit。"""
+    def refactor_round(self, *names: str, step: tuple[str, ...] = ()) -> str:
+        """改 names 的每個檔 → 小步跑一次回歸(預設全部端點;step 給 `--endpoint E2` 這類參數時照給的跑)→ 結束跑全部回歸 → commit;
+        回傳這一輪的 commit。"""
         for name in names:
             self.write(name)
-        self.regression("refactor-step", "--endpoint", "E2")
+        self.regression("refactor-step", *step)
         self.assertTrue(self.regression("refactor")["all_green"])
         return self.commit("refactor: 架構修正")
 
@@ -547,6 +548,28 @@ class RoundTest(unittest.TestCase):
         self.assertEqual((result["tree_changed"], result["unnamed_product_files"], result["changed_files"]), (True, [], ["src/core.py"]))
         self.assertEqual(sorted(result["refactor"]), ["regression[E1]", "regression[E2]"])
         self.assertEqual([s["endpoint"] for s in result["skipped"]], ["跨端點"])
+
+    def test_steps_on_every_endpoint_pass(self) -> None:
+        for name in ("src/core.py", "src/caller.py"):
+            self.write(name)
+            self.regression("refactor-step")
+        self.assertTrue(self.regression("refactor")["all_green"])
+        code, result = self.check(self.commit("refactor: 兩小步"))
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["refactor_steps"], {"regression[E1]": 2, "regression[E2]": 2})
+
+    def test_step_on_one_endpoint_fails(self) -> None:
+        code, result = self.check(self.refactor_round("src/core.py", step=("--endpoint", "E2")))
+        self.assertEqual(code, 1)
+        self.assertEqual(result["refactor_steps"], {"regression[E1]": 0, "regression[E2]": 1})
+        self.assertTrue(any("refactor-step" in p and "regression[E1] 0 次" in p for p in result["problems"]), result["problems"])
+
+    def test_no_steps_is_not_required(self) -> None:
+        self.write("src/core.py")
+        self.assertTrue(self.regression("refactor")["all_green"])
+        code, result = self.check(self.commit("refactor: 一次改完"))
+        self.assertEqual(code, 0, result)
+        self.assertEqual(set(result["refactor_steps"].values()), {0})
 
     def test_scope_folder_in_report_counts_as_named(self) -> None:
         code, result = self.check(self.refactor_round("lib/x.py"))
@@ -628,7 +651,7 @@ class RoundTest(unittest.TestCase):
         code, result = call(CHECK, "--dir", str(self.dir), "--summary")
         self.assertEqual(code, 0, result)
         self.assertEqual((result["kind"], result["round"], result["model"]), ("round", 1, "opus"))
-        self.assertEqual([(r["round"], r["model"], r["runs"]) for r in result["rounds"]], [(1, "opus", 5)])  # green 2、step 1、refactor 2
+        self.assertEqual([(r["round"], r["model"], r["runs"]) for r in result["rounds"]], [(1, "opus", 6)])  # green 2、step 2、refactor 2
         self.assertEqual(result["rounds"][0]["by_label"]["spot"]["runs"], 4)
 
     def test_spot_round_without_refactor_uses_green(self) -> None:
