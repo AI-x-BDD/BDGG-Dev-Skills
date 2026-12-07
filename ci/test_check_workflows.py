@@ -179,6 +179,25 @@ class CheckWorkflowsTest(unittest.TestCase):
         self.assertEqual((code, data["skipped"], data["missing_paths"]), (0, True, [str(missing)]), "repo 沒有 workflow 資料夾算跳過")
         self.assertIn("不存在", stderr)
 
+    def test_github_workflows_folder_checks_every_yaml(self) -> None:
+        folder = self.root / "repo" / ".github" / "workflows"
+        self.write("repo/.github/workflows/broken.yml", "on: push\njobs: [\n")
+        self.write("repo/.github/workflows/nojobs.yml", "on: push\n")
+        code, data, _ = self.run_check(folder)
+        self.assertEqual(code, 1)
+        self.assertFalse(data["skipped"])
+        self.assertEqual(data["ignored"], [])
+        self.assertEqual(sorted(Path(f["path"]).name for f in data["files"]), ["broken.yml", "nojobs.yml"])
+
+    def test_other_folder_flags_unparsable_file_with_top_level_jobs(self) -> None:
+        folder = self.root / "deploy"
+        self.write("deploy/deploy.yml", "on: push\njobs: [\n")
+        self.write("deploy/compose.yaml", COMPOSE)
+        code, data, _ = self.run_check(folder)
+        self.assertEqual(code, 1)
+        self.assertEqual([Path(f["path"]).name for f in data["files"]], ["deploy.yml"])
+        self.assertEqual([Path(p).name for p in data["ignored"]], ["compose.yaml"])
+
 
 if __name__ == "__main__":
     unittest.main()

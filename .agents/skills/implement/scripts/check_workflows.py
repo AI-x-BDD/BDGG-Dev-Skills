@@ -4,8 +4,11 @@
 # ///
 """驗證 GitHub Actions 的 workflow 檔:結構正確,而且每個 `uses:` 引用的 action 或可重用 workflow 確實存在。
 
---path 可以給檔或資料夾,可重複。給資料夾時只挑出頂層是物件、而且有 `jobs` 鍵的 .yml/.yaml(不往下層找),
-其他 YAML(compose.yaml、cloudflared.yml…)列在 ignored、不檢查;給單一檔時它一定要是 workflow,不是就判不過。
+--path 可以給檔或資料夾,可重複。給單一檔時它一定要是 workflow,不是就判不過。
+給資料夾時(只看頂層的 .yml/.yaml,不往下層找):
+- 資料夾是 `.github/workflows` 時,裡面每個 YAML 都是 workflow,解析不了、頂層不是物件、缺 `jobs` 都判不過;
+- 其他資料夾(例如部署資料夾)只挑出頂層是物件而且有 `jobs` 鍵的,或解析不了但有頂層 `on:`/`jobs:` 的;
+  其餘(compose.yaml、cloudflared.yml…)列在 ignored、不檢查。
 一個 workflow 都沒找到時(含 --path 不存在,例如 repo 沒有 .github/workflows)回報 skipped: true,exit code 0;
 不存在的路徑列在 missing_paths,打錯路徑時從這裡看得出來。
 
@@ -44,7 +47,8 @@ import yaml
 SHA = re.compile(r"[0-9a-f]{40}")
 REMOTE = re.compile(r"(?P<owner>[A-Za-z0-9_.-]+)/(?P<repo>[A-Za-z0-9_.-]+)(?P<sub>/[^@]*)?@(?P<ref>[^@\s]+)")
 USES_LINE = re.compile(r"^\s*(?:-\s*)?uses:\s*(.+?)\s*(?:\s#.*)?$")
-FAILING = {"missing", "repo-missing", "unreachable", "invalid"}
+TOP_LEVEL_WORKFLOW_KEY = re.compile(r"^(?:jobs|on|true|\"on\"|'on')\s*:", re.MULTILINE)
+FAILING ={"missing", "repo-missing", "unreachable", "invalid"}
 
 
 def classify(uses: str) -> dict:
@@ -139,14 +143,21 @@ def collect(paths: list[Path]) -> tuple[list[tuple[Path, str, dict | None, str |
     found, ignored, errors = [], [], []
     for path in paths:
         if path.is_dir():
+            resolved = path.resolve()
+            in_workflows = resolved.name == "workflows" and resolved.parent.name == ".github"
             for file in sorted([*path.glob("*.yml"), *path.glob("*.yaml")]):
                 text = file.read_text(encoding="utf-8")
                 try:
                     data = yaml.safe_load(text)
-                except yaml.YAMLError:
-                    ignored.append(f"{file}(YAML 解析不了,不當成 workflow)")
+                except yaml.YAMLError as error:
+                    if in_workflows or TOP_LEVEL_WORKFLOW_KEY.search(text):
+                        found.append((file, text, None, f"YAML 解析失敗:{error}"))
+                    else:
+                        ignored.append(f"{file}(YAML 解析不了,也沒有頂層 on:/jobs:,不當成 workflow)")
                     continue
-                if isinstance(data, dict) and "jobs" in data:
+                if in_workflows:
+                    found.append((file, text, data if isinstance(data, dict) else None, None if isinstance(data, dict) else "頂層不是物件,不是 workflow"))
+                elif isinstance(data, dict) and "jobs" in data:
                     found.append((file, text, data, None))
                 else:
                     ignored.append(str(file))
