@@ -6,17 +6,19 @@
 
 1. 以 `git archive <ref>` 把 repo 匯出到暫存資料夾(不用 worktree,匯出的是 commit 裡的內容,未提交的變更不算)。
 2. 安裝指令取自 `.github/workflows/*.yml|yaml` 每個 job 的 `run:`,與 repo 裡每個 Dockerfile(檔名 Dockerfile 或 *.Dockerfile、Dockerfile.*,不含 .dockerignore)的 `RUN`:
-   每一處 `uv sync …` 取出它的旗標,照原旗標執行。Plan 資料夾(specs/plans/)裡的部署檔是設計稿,部署用的是複製到落點的那一份,不算。
+   每一處 `uv sync …` 取出它的旗標,照原旗標執行;`uv run …` 預設會先同步環境(沒有 --no-sync、--no-project 時),
+   所以也照它的同步旗標(--frozen、--no-dev、--group 等)再同步一次。同一個 job 有多個 uv sync 或 uv run 時依序逐一照跑、共用一個 venv,
+   任何一步失敗就是這個 job 失敗(CI 也會在那一步停下)。Plan 資料夾(specs/plans/)裡的部署檔是設計稿,部署用的是複製到落點的那一份,不算。
 3. 每次安裝都在沒有憑證的環境:環境變數只留 PATH,HOME 指向空的暫存資料夾(讀不到 ~/.gitconfig、~/.netrc、~/.ssh、uv 的設定與憑證),
    GIT_CONFIG_GLOBAL=/dev/null、GIT_CONFIG_NOSYSTEM=1、GIT_TERMINAL_PROMPT=0、GIT_ASKPASS=/bin/true、沒有 SSH_AUTH_SOCK,
    UV_CACHE_DIR 是空的新資料夾、UV_PROJECT_ENVIRONMENT 是每次安裝各自的新 venv;Python 直譯器沿用本機 uv 已裝好的(UV_PYTHON_INSTALL_DIR)。
    安裝失敗(例如要憑證才拿得到的私有依賴)就不過,附 stderr 最後幾行。
-4. workflow 的每個 job 安裝成功後,在那個 venv 檢查同一個 job 的 `uv run …` 會跑到的程式:
+4. workflow 的每個 `uv run …` 同步成功後,在那個 venv 檢查它會跑到的程式:
    指令裡指到 repo 內模組(`tests.frontend.runner:Runner` 這種點號寫法取它所在的套件資料夾 `tests/frontend/`)或路徑(資料夾或 .py)的,
    以 ast 讀出底下每個 .py 頂層與函式內的 import,repo 裡找得到同名 .py 或資料夾的算本地模組不查,
    包在 `except ImportError`/`ModuleNotFoundError` 的 try 裡的不查,其餘以 importlib.util.find_spec 查,找不到就不過(附檔名、行號);
    `-m <模組>` 指到不在 repo 裡的模組也一樣查。只查不 import,不會執行測試程式碼。
-沒有任何 `uv sync` 時回報 skipped: true,exit code 0(例如 npm 專案,這支腳本不適用)。
+沒有任何會同步環境的 `uv sync` 或 `uv run` 時回報 skipped: true,exit code 0(例如 npm 專案,這支腳本不適用)。
 
 結果以 JSON 寫到 stdout:passed、skipped、installs(來源、指令、exit code、stderr 尾段)、imports(查不到的 import)、problems。
 有任何安裝失敗或查不到的 import 時 exit code 是 1;參數錯誤、--repo 不是 git repo、找不到 uv 時是 2。
@@ -37,8 +39,15 @@ from pathlib import Path
 
 import yaml
 
-UV_SYNC = re.compile(r"\buv\s+sync\b([^\n;&|]*)")
-UV_RUN = re.compile(r"\buv\s+run\b([^\n;&|]*)")
+UV_STEP = re.compile(r"\buv\s+(sync|run)\b([^\n;&|]*)")
+# uv run 會先同步環境;這些旗標原樣帶給同步(帶值的旗標下一個 token 是它的值),其餘旗標不影響同步
+SYNC_BOOL_FLAGS = {"--frozen", "--locked", "--no-dev", "--only-dev", "--all-extras", "--all-groups", "--no-default-groups",
+                   "--all-packages", "--no-editable", "--offline", "--no-build", "--no-install-project"}
+SYNC_VALUE_FLAGS = {"--group", "--no-group", "--only-group", "--extra", "--no-extra", "--package", "--python", "-p",
+                    "--no-install-package", "--index-url", "--default-index", "--index", "--extra-index-url"}
+OTHER_VALUE_FLAGS = {"--with", "--with-editable", "--with-requirements", "--env-file", "--directory", "--project", "--script",
+                     "--config-file", "--isolated-dir"}
+NO_SYNC_FLAGS = {"--no-sync", "--no-project", "--script"}
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__"}
 DESIGN_COPIES = Path("specs") / "plans"  # Plan 資料夾裡的部署檔是設計稿,不是部署用的那一份
 IMPORT_ERRORS = {"ImportError", "ModuleNotFoundError"}
@@ -47,6 +56,27 @@ IMPORT_ERRORS = {"ImportError", "ModuleNotFoundError"}
 def flags_of(fragment: str) -> list[str]:
     """`uv sync` 後面的旗標;行尾的 `\\` 續行符號與引號照 shell 拆。"""
     return [token for token in shlex.split(fragment.replace("\\\n", " ").replace("\\", " ")) if token]
+
+
+def steps_of(text: str) -> list[tuple[str, str]]:
+    """文字裡依出現順序的 (`sync` 或 `run`, 指令後面的片段);行尾 `\\` 續行先接起來。"""
+    return [(m.group(1), m.group(2)) for m in UV_STEP.finditer(text.replace("\\\n", " "))]
+
+
+def run_sync_flags(command: str) -> list[str] | None:
+    """`uv run` 預設會先同步環境;回傳那次同步的旗標,有 --no-sync 或 --no-project 時回 None(不同步)。"""
+    tokens = flags_of(command)
+    flags: list[str] = []
+    index = 0
+    while index < len(tokens) and tokens[index].startswith("-") and tokens[index] != "--":
+        name, has_value = tokens[index].split("=", 1)[0], "=" in tokens[index]
+        if name in NO_SYNC_FLAGS:
+            return None
+        takes_value = name in SYNC_VALUE_FLAGS or name in OTHER_VALUE_FLAGS
+        if name in SYNC_BOOL_FLAGS or name in SYNC_VALUE_FLAGS:
+            flags += tokens[index:index + (2 if takes_value and not has_value else 1)]
+        index += 2 if takes_value and not has_value else 1
+    return flags
 
 
 def workflow_jobs(root: Path) -> list[tuple[str, list[str]]]:
@@ -144,17 +174,15 @@ def targets_of(command: str, root: Path) -> tuple[list[Path], list[str]]:
     return paths, modules
 
 
-def run_install(source: str, flags: list[str], src: Path, work: Path, index: int, base_env: dict, timeout: float) -> dict:
-    venv = work / f"venv-{index}"
+def run_install(source: str, command: list[str], src: Path, venv: Path, base_env: dict, timeout: float, label: str) -> dict:
     env = {**base_env, "UV_PROJECT_ENVIRONMENT": str(venv)}
-    command = ["uv", "sync", *flags]
     try:
         done = subprocess.run(command, cwd=src, env=env, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
         code, stderr = done.returncode, done.stderr
     except subprocess.TimeoutExpired:
         code, stderr = None, f"超過 {timeout:g} 秒沒有結束"
-    return {"source": source, "command": " ".join(command), "exit_code": code,
-            "stderr_tail": "\n".join(stderr.strip().splitlines()[-8:]), "venv": str(venv)}
+    return {"source": source, "label": label, "command": " ".join(command), "exit_code": code,
+            "stderr_tail": "\n".join(stderr.strip().splitlines()[-8:])}
 
 
 def missing_modules(venv: Path, names: list[str], env: dict) -> set[str]:
@@ -205,46 +233,52 @@ def main() -> int:
         if python_dir:
             base_env["UV_PYTHON_INSTALL_DIR"] = python_dir
 
-        plans = []  # (來源, 旗標, 這個 job 的 uv run 指令)
+        plans = []  # (來源, 依序的 (sync 或 run, 片段))
         for source, runs in workflow_jobs(src):
-            text = "\n".join(runs)
-            syncs = [flags_of(m.group(1)) for m in UV_SYNC.finditer(text)]
-            commands = [m.group(1) for m in UV_RUN.finditer(text)]
-            if syncs:
-                plans.append((source, syncs[-1], commands))
+            steps = steps_of("\n".join(runs))
+            if steps:
+                plans.append((source, steps))
         for file in dockerfiles(src):
-            for match in UV_SYNC.finditer(file.read_text(encoding="utf-8")):
-                plans.append((str(file.relative_to(src)), flags_of(match.group(1)), []))
+            steps = [step for step in steps_of(file.read_text(encoding="utf-8")) if step[0] == "sync"]
+            for step in steps:
+                plans.append((str(file.relative_to(src)), [step]))
 
-        if not plans:
-            print(json.dumps({"passed": True, "skipped": True, "reason": "workflow 與 Dockerfile 都沒有 uv sync,這支腳本不適用"}, ensure_ascii=False, indent=2))
+        if not plans or not any(kind == "sync" or run_sync_flags(fragment) is not None for _, steps in plans for kind, fragment in steps):
+            print(json.dumps({"passed": True, "skipped": True, "reason": "workflow 與 Dockerfile 都沒有會同步環境的 uv sync 或 uv run,這支腳本不適用"}, ensure_ascii=False, indent=2))
             return 0
 
         names = local_names(src)
         installs, missing, problems = [], [], []
-        for index, (source, flags, commands) in enumerate(plans):
-            result = run_install(source, flags, src, work, index, base_env, args.timeout)
-            installs.append({k: v for k, v in result.items() if k != "venv"})
-            if result["exit_code"] != 0:
-                problems.append(f"{source}:`{result['command']}` 在沒有憑證的乾淨環境裝不起來(exit {result['exit_code']}):{result['stderr_tail'][-400:]}")
-                continue
-            wanted: list[tuple[str, int, str]] = []
-            for command in commands:
-                paths, modules = targets_of(command, src)
-                wanted += [(f"uv run{command}", 0, module) for module in modules if module not in names]
+        for index, (source, steps) in enumerate(plans):
+            # 同一個 job 的步驟共用一個 venv,依序照跑,就像 CI 在同一台機器上一步接一步
+            venv = work / f"venv-{index}"
+            for kind, fragment in steps:
+                flags = flags_of(fragment) if kind == "sync" else run_sync_flags(fragment)
+                if flags is not None:
+                    command = ["uv", "sync", *flags]
+                    result = run_install(source, command, src, venv, base_env, args.timeout, label=f"uv {kind}{fragment}".rstrip())
+                    installs.append(result)
+                    if result["exit_code"] != 0:
+                        problems.append(f"{source}:`{result['label']}` 在沒有憑證的乾淨環境裝不起來(exit {result['exit_code']}):{result['stderr_tail'][-400:]}")
+                        break  # CI 的 job 在這一步就失敗了,後面不會跑
+                if kind != "run" or not venv.exists():
+                    continue
+                wanted: list[tuple[str, int, str]] = []
+                paths, modules = targets_of(fragment, src)
+                wanted += [(f"uv run{fragment}", 0, module) for module in modules if module not in names]
                 for path in paths:
                     files = [path] if path.is_file() else [f for f in path.rglob("*.py") if not any(p in SKIP_DIRS for p in f.parts)]
                     for file in files:
                         wanted += [(str(file.relative_to(src)), line, name) for line, name in imports_in(file) if name not in names]
-            if not wanted:
-                continue
-            absent = missing_modules(Path(result["venv"]), [name for _, _, name in wanted], base_env)
-            seen = set()
-            for where, line, name in wanted:
-                if name in absent and (where, line, name) not in seen:
-                    seen.add((where, line, name))
-                    missing.append({"source": source, "file": where, "line": line, "module": name})
-                    problems.append(f"{source}:{where}:{line} import {name} 在部署流程安裝的環境裡找不到;把提供它的套件直接宣告在部署會安裝的分組")
+                if not wanted:
+                    continue
+                absent = missing_modules(venv, [name for _, _, name in wanted], base_env)
+                seen = set()
+                for where, line, name in wanted:
+                    if name in absent and (where, line, name) not in seen:
+                        seen.add((where, line, name))
+                        missing.append({"source": source, "file": where, "line": line, "module": name})
+                        problems.append(f"{source}:{where}:{line} import {name} 在部署流程安裝的環境裡找不到;把提供它的套件直接宣告在部署會安裝的分組")
 
     result = {"passed": not problems, "skipped": False, "installs": installs, "imports": missing, "problems": problems}
     print(json.dumps(result, ensure_ascii=False, indent=2))

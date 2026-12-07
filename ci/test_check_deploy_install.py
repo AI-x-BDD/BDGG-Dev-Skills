@@ -2,7 +2,7 @@
 
 每個測試建一個沒有任何依賴的小 repo(不需要連網路),commit 後交給腳本。
 對照組:只 import 標準函式庫與本地模組的要過;直接 import 沒宣告的 yaml 要判不過並指出檔名與行號;
-同一個 import 包在 `except ImportError` 裡不算;依賴指到連不上的 git 來源(等同要憑證才拿得到)要在安裝那一關判不過;
+uv run 預設會再同步一次(--no-sync 才不會)、同一個 job 多次 uv sync 要逐一驗證;同一個 import 包在 `except ImportError` 裡不算;依賴指到連不上的 git 來源(等同要憑證才拿得到)要在安裝那一關判不過;
 Plan 資料夾(specs/plans/)裡的 Dockerfile 是設計稿,不算;完全沒有 uv sync 時回報 skipped。
 用法:python3 -m unittest ci.test_check_deploy_install(要有 git、uv 與 pyyaml)
 """
@@ -100,6 +100,37 @@ class CheckDeployInstallTest(unittest.TestCase):
         self.write("specs/plans/001-demo/deploy/Dockerfile", "FROM python:3.12\nRUN uv sync --frozen\n")
         code, data = self.check()
         self.assertEqual((code, data.get("skipped")), (0, True), data)
+
+    @staticmethod
+    def job(*runs: str) -> str:
+        steps = "".join(f"      - run: {run}\n" for run in runs)
+        return f"name: d\non: push\njobs:\n  test:\n    runs-on: x\n    steps:\n{steps}"
+
+    def test_uv_run_resyncs_with_its_own_flags_and_fails(self) -> None:
+        # uv run 預設會再同步一次,旗標(例如指到不存在的分組,等同 dev 分組裝不起來)要照跑
+        self.project(workflow=self.job("uv sync", "uv run --group nope python -m web.run"))
+        self.write("web/helper.py", "")
+        code, data = self.check()
+        self.assertEqual(code, 1, data)
+        self.assertEqual(data["installs"][0]["exit_code"], 0)
+        self.assertNotEqual(data["installs"][1]["exit_code"], 0)
+        self.assertIn("uv run --group nope", data["problems"][0])
+
+    def test_uv_run_no_sync_does_not_resync(self) -> None:
+        self.project(workflow=self.job("uv sync", "uv run --no-sync --group nope python -m web.run"))
+        self.write("web/helper.py", "")
+        code, data = self.check()
+        self.assertEqual(code, 0, data)
+        self.assertEqual(len(data["installs"]), 1)
+
+    def test_every_uv_sync_in_a_job_is_checked_not_just_the_last(self) -> None:
+        # 沒有 uv.lock 時 --frozen 會失敗;只驗最後一個 uv sync 會漏掉
+        self.project(workflow=self.job("uv sync --frozen", "uv sync"))
+        self.write("web/helper.py", "")
+        code, data = self.check()
+        self.assertEqual(code, 1, data)
+        self.assertNotEqual(data["installs"][0]["exit_code"], 0)
+        self.assertEqual(len(data["installs"]), 1)
 
 
 if __name__ == "__main__":
