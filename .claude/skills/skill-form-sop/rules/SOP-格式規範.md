@@ -105,7 +105,7 @@
 | Think | 判斷、分組、決定 | 不碰檔案 |
 | Ask | 問使用者並等回答 | 流程在這裡暫停 |
 | Report | 把結果交給使用者,不等回答 | 使用者拿到產出,流程不暫停 |
-| Delegate | 把職責轉交給 script、其他 skill 或 subagent | 職責移出本 skill |
+| Delegate | 把職責轉交給 script、其他 skill 或 subagent;轉交其他 skill 時用 Skill 工具呼叫它,寫法見〈委派給其他 skill 的步驟寫明用 Skill 工具呼叫〉 | 職責移出本 skill |
 
 - 執行指令的步驟看要的是什麼:要它的結果(過不過、現在是什麼狀態)用 Read,要它留下的變更(檔案、commit、remote 上的狀態)用 Write
 - 對使用者說話的步驟看要不要等回答:要等他回答才能往下走的用 Ask,只是把結果交給他的用 Report
@@ -429,4 +429,45 @@
 - 邊界:同一步只少了那個空白;反引號後面緊接著「放」,**Markdown 不把它當成粗體**,讀的人看到的是字面上的 `**`
 ```
 3. Write 把確認過的類別圖**存成 `class-diagram.mmd`**放到專案根目錄。
+```
+
+# Rule 12 [must] - 委派給其他 skill 的步驟寫明用 Skill 工具呼叫
+- 把職責交給其他 skill 的步驟照下面的寫法;好幾支裡選一支時,`<skill 名>` 寫成 `A、B 或 C`
+
+```
+<M>. Delegate 用 Skill 工具轉交 <skill 名>,<動作描述>
+```
+
+- 這一行要讓執行的人知道:走到這一步就用 Skill 工具實際呼叫那支 skill,照它的 SOP 做完再回來;不可以照記憶、也不可以自己寫腳本代做它的事
+- 為什麼:執行的人只讀目標 skill 的 SKILL.md,不會讀到這份規範對 Delegate 的定義;步驟只寫「轉交 X」,他會把它讀成「去做 X 那件事」而自己動手,X 的 SOP 裡他沒記住的 Phase 與 Rule 就全部漏掉,而且做完看起來像是完成了
+
+## good example
+- ooadp-ood 收斂後要把圖排好,**寫明用 Skill 工具轉交 astah-layout**;執行的人呼叫 astah-layout,照它的 SOP 一路做到最後放上 Force、Problem 與 Solution
+```
+6. Delegate 用 Skill 工具轉交 astah-layout,**把 OOD 主圖與角色圖排到可以繳交**。
+```
+
+## bad example
+- 同一步,但**只寫「轉交 astah-layout」**;執行的人讀成「把圖排好」,自己寫腳本搬座標,沒有呼叫 astah-layout,漏了它最後放 Force、Problem 與 Solution 的那個 Phase,線也是自己湊出來的假直角線
+```
+6. Delegate 轉交 astah-layout,**把 OOD 主圖與角色圖排到可以繳交**。
+```
+
+# Rule 13 [must] - 先前呼叫過的 skill 也在這一步重新呼叫
+- 同一場對話裡先前已經呼叫過那支 skill,走到委派給它的步驟仍然要用 Skill 工具重新呼叫
+- 步驟裡不寫「已經呼叫過就略過」這類例外,也不用跳轉繞過委派那一步
+- 為什麼:先前載入的內容在長對話裡可能已經被壓縮,或和別支 skill 的做法記混;憑記憶做的人不會發現自己漏了什麼。第二題沿用第一題載入過的內容時,整段 OOD、Pattern、OOP 都可能在沒有載入任何一支 skill 的情況下做完
+
+## good example
+- 同一場對話先做完第一題,astah-edit 已經呼叫過;第二題走到這一步時,**步驟沒有任何例外,執行的人重新呼叫 astah-edit**,照它現在的內容寫入,守住它的導覽性規則
+```
+1. Delegate 用 Skill 工具轉交 astah-edit,**把 OOA 工作表畫成 OOA 類別圖**。
+2. Read **畫好的 OOA 類別圖**。
+```
+
+## bad example
+- 同一段流程,寫的人想替長對話省一次載入,**在行尾加了「呼叫過就跳過」的分支**;第二題的執行的人照這句沒有重新呼叫,憑第一題留下的印象自己寫腳本,違反了 astah-edit 早就寫好的導覽性規則
+```
+1. Delegate 用 Skill 工具轉交 astah-edit,**把 OOA 工作表畫成 OOA 類別圖**;若這場對話已經呼叫過 astah-edit → 跳至 Phase 3 Step 2。
+2. Read **畫好的 OOA 類別圖**。
 ```
