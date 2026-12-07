@@ -11,12 +11,14 @@
   - 每個 --endpoints 資料夾裡這次迭代的 Example:標籤裡有 `@<NNN>-…` 的 Example,<NNN> 是 Plan 資料夾名稱開頭的三位數;
     它的 `@<NNN>-FR-…`、`@<NNN>-NFR-…` 是它驗的需求,`@<NNN>-旅程N` 或 `@<NNN>-規格` 是它的來源,其餘 `@<NNN>-…` 是案例 ID
   - Plan 的 features/退回清單.md 裡表頭有「為什麼不寫成 Example」的那張表:每一列第一欄的 FR 編號是不寫成 Example 的需求,表頭「交給」那一欄是交給誰
+  - 同一份退回清單裡表頭有「為什麼展不開」的那張表:「步驟原文」欄提到的 FR 編號是已退回使用者待釐清結果的需求,狀態寫「退回:待釐清」,
+    這條 FR 還沒有 Example,但已經有人能回覆,所以不擋下一步;釐清後補上 Example 並刪掉那一列
 
 寫出 --write 指定的需求覆蓋表(Markdown):每條 FR、NFR 一列,每個端點一欄列出驗它的 Rule 標題與案例 ID(標出旅程或規格),
-最後一欄是狀態:有 Example、退回:<交給> 或 缺;NFR 只列不判。
+最後一欄是狀態:有 Example、退回:<交給>、退回:待釐清 或 缺;NFR 只列不判。
 
 三項檢查,結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1,解析失敗或參數錯誤時是 2:
-  1. 每條 FR 至少有一個 Example 標到它,或列在退回清單〈不寫成 Example 的需求〉
+  1. 每條 FR 至少有一個 Example 標到它,或列在退回清單〈不寫成 Example 的需求〉,或在〈展不開的步驟〉的步驟原文寫明待釐清
   2. 標 `@<NNN>-規格` 的 Example 標的 FR、NFR 都存在於 spec.md
   3. 〈不寫成 Example 的需求〉列的 FR 存在於 spec.md,而且沒有 Example 標到它
 """
@@ -37,6 +39,9 @@ JOURNEY = re.compile(r"^旅程(\d+)$")
 SPEC_SOURCE = "規格"
 WAIVER_HEADER = "為什麼不寫成 Example"
 TO_HEADER = "交給"
+PENDING_HEADER = "為什麼展不開"
+STEP_HEADER = "步驟原文"
+PENDING_STATUS = "退回:待釐清"
 SUMMARY_LIMIT = 40
 
 
@@ -99,6 +104,28 @@ def read_waivers(path: Path) -> list[dict] | None:
         match = REQUIREMENT_ID.search(cells[0])
         rows.append({"line": number, "requirement": match.group(0) if match else None, "to": cells[to_column] if len(cells) > to_column else "", "text": cells[0]})
     return rows
+
+
+def read_pending(path: Path) -> set[str] | None:
+    """退回清單〈展不開的步驟〉「步驟原文」欄提到的 FR 編號:已退回使用者待釐清,還沒有 Example。"""
+    if not path.is_file():
+        return set()
+    text = read_text(path)
+    if text is None:
+        return None
+    found: set[str] = set()
+    step_column: int | None = None
+    for line in text.splitlines():
+        if not line.lstrip().startswith("|"):
+            step_column = None
+            continue
+        cells = split_row(line)
+        if PENDING_HEADER in cells:
+            step_column = next((i for i, c in enumerate(cells) if c == STEP_HEADER), None)
+            continue
+        if step_column is not None and len(cells) > step_column:
+            found.update(m.group(0) for m in REQUIREMENT_ID.finditer(cells[step_column]) if m.group(0).startswith("FR-"))
+    return found
 
 
 def scenarios(feature: dict) -> list[tuple[str | None, dict]]:
@@ -196,6 +223,10 @@ def main() -> int:
     if waivers is None:
         return 2
 
+    pending = read_pending(args.plan / "features" / "退回清單.md")
+    if pending is None:
+        return 2
+
     endpoints = [folder.name for folder in args.endpoints]
     hits: dict[str, dict[str, list[dict]]] = {}
     source_violations: list[dict] = []
@@ -229,9 +260,11 @@ def main() -> int:
             status[requirement] = "有 Example"
         elif requirement in waived:
             status[requirement] = f"退回:{waived[requirement]}"
+        elif requirement in pending:
+            status[requirement] = PENDING_STATUS
         elif requirement.startswith("FR-"):
             status[requirement] = "缺"
-            missing.append({"requirement": requirement, "reason": f"{requirement}「{spec[requirement]}」沒有任何 Example 標 @{prefix}-{requirement}。照 spec.md 寫明的值在負責的端點補 Example(沒有旅程走到就標 @{prefix}-{SPEC_SOURCE}),或在退回清單〈不寫成 Example 的需求〉寫明交給量測、人工或結構"})
+            missing.append({"requirement": requirement, "reason": f"{requirement}「{spec[requirement]}」沒有任何 Example 標 @{prefix}-{requirement}。照 spec.md 寫明的值在負責的端點補 Example(沒有旅程走到就標 @{prefix}-{SPEC_SOURCE}),或在退回清單〈不寫成 Example 的需求〉寫明交給量測、人工或結構;規格沒寫結果的,在〈展不開的步驟〉的步驟原文開頭寫 {requirement} 退回待釐清"})
         else:
             status[requirement] = "—"
 
@@ -239,7 +272,7 @@ def main() -> int:
     args.write.write_text(render(spec, endpoints, hits, waived, status), encoding="utf-8")
 
     checks = [
-        check("每條 FR 至少有一個 Example 標到它,或列在退回清單〈不寫成 Example 的需求〉", missing, "每條 FR 都有 Example 或寫明交給誰"),
+        check("每條 FR 至少有一個 Example 標到它,或列在退回清單〈不寫成 Example 的需求〉、〈展不開的步驟〉", missing, "每條 FR 都有 Example 或寫明交給誰"),
         check(f"標 @{prefix}-{SPEC_SOURCE} 的 Example 標的 FR、NFR 都存在於 spec.md", source_violations, "規格的 Example 標的需求都在 spec.md"),
         check("〈不寫成 Example 的需求〉列的 FR 存在於 spec.md,而且沒有 Example 標到它", waiver_violations, f"退回清單列了 {len(waived)} 條不寫成 Example 的 FR,都對得上"),
     ]
@@ -247,7 +280,7 @@ def main() -> int:
     passed = all(c["result"] == "過" for c in checks)
     bad = sum(len(c["violations"]) for c in checks)
     print(f"spec.md 有 {sum(k.startswith('FR-') for k in spec)} 條 FR、{sum(k.startswith('NFR-') for k in spec)} 條 NFR;{bad} 個不符項", file=sys.stderr)
-    print(json.dumps({"plan": prefix, "written": str(args.write), "fr_by_endpoint": {e: len(v) for e, v in per_endpoint.items()}, "missing": [m["requirement"] for m in missing], "checks": checks, "passed": passed}, ensure_ascii=False, indent=2))
+    print(json.dumps({"plan": prefix, "written": str(args.write), "fr_by_endpoint": {e: len(v) for e, v in per_endpoint.items()}, "missing": [m["requirement"] for m in missing], "pending_clarification": [r for r in spec if status[r] == PENDING_STATUS], "checks": checks, "passed": passed}, ensure_ascii=False, indent=2))
     return 0 if passed else 1
 
 
