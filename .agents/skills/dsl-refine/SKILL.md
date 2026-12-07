@@ -1,6 +1,6 @@
 ---
 name: dsl-refine
-description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成前端、後端或其他端點各自的 Feature File 與 dsl.md 時,用這支 Skill 先讀 Truth 裡各端點既有的 Feature File 與 dsl.md,嚴格照 acceptance 拆成原子的 Rule 與單一 When 的 Example,依 spec.md 的 CH 在 `specs/truth/features/<端點>/` 就地新增、修改、刪除 Rule,把各端點的 dsl.md 與介面來源表合併成現況,登記進 Plan 的 truth-changes.md,檢查旅程追溯覆蓋,把展開不了的步驟列成退回清單;使用者提到 dsl-refine、展開 acceptance、拆前後端 Gherkin、寫 dsl.md、端點 Feature、從驗收標準產生前後端測試規格時使用。(未驗證)
+description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成前端、後端或其他端點各自的 Feature File 與 dsl.md 時,用這支 Skill 先讀 Truth 裡各端點既有的 Feature File 與 dsl.md,照 acceptance 的旅程與 spec.md 寫明、旅程沒走到的需求拆成原子的 Rule 與單一 When 的 Example,依 spec.md 的 CH 在 `specs/truth/features/<端點>/` 就地新增、修改、刪除 Rule,把各端點的 dsl.md 與介面來源表合併成現況,登記進 Plan 的 truth-changes.md,檢查旅程追溯與需求覆蓋,把展開不了的步驟與不寫成 Example 的需求列成退回清單;使用者提到 dsl-refine、展開 acceptance、拆前後端 Gherkin、寫 dsl.md、端點 Feature、從驗收標準產生前後端測試規格時使用。(未驗證)
 ---
 
 # SOP
@@ -14,7 +14,7 @@ description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成
 6. Write 依骨架 `templates/系統分析假設.md` 與範例 `templates/系統分析假設.example.md` **沒有正式產出的介面,寫成系統分析假設**,放進 Plan 的 `features/系統分析假設.md`;若每個介面都有正式產出 → 跳至 Phase 2 Step 1。
 
 ## Phase 2: 寫出各端點的 Feature File
-1. Think 依 `rules/展開-規範.md` 把 acceptance 的每個旅程**拆成原子 Rule 與單一 When 的 Example**,分給各端點。
+1. Think 依 `rules/展開-規範.md` 把 acceptance 的每個旅程,以及 spec.md 寫明、旅程沒走到的需求(含旅程只走到一部分的 FR 剩下的上限與類別),**拆成原子 Rule 與單一 When 的 Example**,分給各端點。
 2. Think 依 `rules/既有Rule-規範.md` 對照每個端點既有的 Rule,**判定每條 Rule 是新增、修改或刪除**:新增的寫明放進哪個既有的 Feature File 或開新檔,修改與刪除的寫明依哪一條 CH。
 3. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --element "<Truth 檔>|<元素>|<動作>"` **取得每項 Rule 變更波及的既有 Rule**:每條要 MODIFY 或 DELETE 的 Rule 一個 `--element`;輸出的 depends_on 是那條 Rule 改之前依賴的 dsl.md 定義,留給 Phase 3。
 4. Think 依 `rules/變更清單-共通.md` **判讀命中的意思變不變**:「定義改變 + 超出」的命中以 Feature File × 來源元素逐列分成跟著改實作或意思會變。
@@ -40,8 +40,9 @@ description: spec-by-example 交出總驗收 Gherkin 之後、要把它展開成
 2. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --require-ch-coverage` **取得變更清單與實際改動的核對結果**;若有不過 → 跳至 Phase 2 Step 2。
 3. Delegate 執行 `uv run scripts/find_truth_impact.py --plan <Plan 資料夾的路徑> --repo <專案根目錄> --from-changes` **取得清單的影響與依賴定義**:stdout 存成一個 JSON 檔,給下一步的 `--impact`。
 4. Delegate 執行 `uv run scripts/check_trace.py --plan <Plan 資料夾的路徑> --endpoints <Truth 的端點資料夾> --impact <上一步存的 JSON 檔>` **取得追溯與依賴定義判讀的檢查結果**;若〈依賴定義都判讀過〉不過 → 跳至 Phase 3 Step 1;若其他項有不過 → 跳至 Phase 2 Step 1。
-5. Write 依骨架 `templates/退回清單.md` 與範例 `templates/退回清單.example.md` **把展不開的步驟寫成退回清單**,放進 Plan 的 `features/退回清單.md`;沒有退回的步驟時退回清單只寫「沒有」。
-6. Report **交出各端點的檔案與退回清單**:憲法的對照結果與既有違反清單、這次新增、修改、刪除的 Rule 與 dsl.md 的變更、依賴定義判讀判成不成立而改掉的定義、使用者沒有同意修改的既有 Rule,並提醒下一步另外跑 gherkin-and-dsl 的完整評審;影響範圍的命中附影響表,含類別欄(跟著改實作或意思會變)。
+5. Write 依骨架 `templates/退回清單.md` 與範例 `templates/退回清單.example.md` 把展不開的步驟與不寫成 Example 的需求**寫成退回清單**,放進 Plan 的 `features/退回清單.md`;兩者都沒有時退回清單只寫「沒有」。
+6. Delegate 執行 `uv run scripts/check_spec_coverage.py --plan <Plan 資料夾的路徑> --endpoints <Truth 的端點資料夾> --write <Plan 資料夾>/features/需求覆蓋.md` **取得需求覆蓋表與檢查結果**;若有不過 → 跳至 Phase 2 Step 1。
+7. Report **交出各端點的檔案與退回清單**,附上需求覆蓋表:憲法的對照結果與既有違反清單、需求覆蓋表的路徑與每個端點驗到的 FR 數、這次新增、修改、刪除的 Rule 與 dsl.md 的變更、依賴定義判讀判成不成立而改掉的定義、使用者沒有同意修改的既有 Rule,並提醒下一步另外跑 gherkin-and-dsl 的完整評審;影響範圍的命中附影響表,含類別欄(跟著改實作或意思會變)。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
@@ -96,8 +97,10 @@ flowchart TD
         P4S4["4. Delegate：取得追溯與<br/>依賴定義判讀的檢查結果"]
         G_P4S4_1{"〈依賴定義都判<br/>讀過〉不過？"}
         G_P4S4_2{"其他項有不過？"}
-        P4S5["5. Write：把展不開的步驟寫成退回清單"]
-        P4S6["6. Report：交出各端<br/>點的檔案與退回清單"]
+        P4S5["5. Write：寫成退回清單"]
+        P4S6["6. Delegate：取得需<br/>求覆蓋表與檢查結果"]
+        G_P4S6_1{"有不過？"}
+        P4S7["7. Report：交出各端<br/>點的檔案與退回清單"]
     end
     End["結束"]
     P1S1 --> P1S2
@@ -155,7 +158,10 @@ flowchart TD
     G_P4S4_2 -->|是| P2S1
     G_P4S4_2 -->|否| P4S5
     P4S5 --> P4S6
-    P4S6 --> End
+    P4S6 --> G_P4S6_1
+    G_P4S6_1 -->|是| P2S1
+    G_P4S6_1 -->|否| P4S7
+    P4S7 --> End
 ```
 
 ```mermaid
@@ -173,6 +179,6 @@ sequenceDiagram
     Main->>Sub_2: 6. Delegate：補上對應的 CH
     Sub_2-->>Main: 完成並交回產出
     Note over User,Sub_2: Phase 4: 交出追溯過關的展開結果
-    Main->>User: 6. Report：交出各端點的檔案與退回清單
+    Main->>User: 7. Report：交出各端點的檔案與退回清單
 ```
 </details>

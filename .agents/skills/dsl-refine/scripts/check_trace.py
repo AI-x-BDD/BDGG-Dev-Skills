@@ -15,7 +15,8 @@ Truth 的端點資料夾裡有別次迭代的 Feature File 與標籤;這支腳�
   1. 旅程覆蓋:acceptance 的每個 @旅程N,每個「適用」的端點至少有一個 Example 標 `@<NNN>-旅程N`。
      端點在自己 dsl.md「展開說明」表用一列 `@<NNN>-旅程N | 本端點沒有對應 | 原因` 宣告某旅程不適用本端點;
      宣告的旅程不要求覆蓋,但該端點不能有 Example 標到它,也必須寫原因,宣告的旅程要存在於 acceptance
-  2. 旅程 tag 對得上:這次迭代的每個 Example 都有 `@<NNN>-旅程N`,而且 N 在 acceptance 裡存在;
+  2. 來源 tag 對得上:這次迭代的每個 Example 都有 `@<NNN>-旅程N` 或 `@<NNN>-規格`,兩者不同時出現;旅程的 N 在 acceptance 裡存在,
+     標 `@<NNN>-規格`(取自 spec.md、沒有旅程走到)的 Example 至少有一個 `@<NNN>-FR-…` 或 `@<NNN>-NFR-…`;
      登記為 ADD 的 Rule(或整個檔 ADD)底下的每個 Example 都要是這次迭代的 Example
   3. 單一 When:這次迭代改到的 Rule 底下,每個 Example 的動作步驟恰好 1 個。And、But 沿用它前一個步驟的類型,
      所以接在 When 後面的 And 也算動作步驟;Background 的步驟不算
@@ -32,7 +33,7 @@ Truth 的端點資料夾裡有別次迭代的 Feature File 與標籤;這支腳�
 Scenario Outline 先看它自己的步驟序列,Examples 區塊的 tag 與 Outline 的 tag 一起算。
 acceptance 是 Plan 自己的檔,旅程 tag 不帶前綴(`@旅程1`);寫成 `@<NNN>-旅程1` 也認。
 
-限制:只檢查旅程層級的追溯,不檢查 acceptance 每個 Then 有沒有被展開;每個 Rule 是不是只有一個驗證面向也判斷不了,要人工看。
+限制:只檢查旅程層級的追溯,不檢查 acceptance 每個 Then 有沒有被展開;spec.md 的每條 FR 有沒有 Example 驗到,由 check_spec_coverage.py 檢查;每個 Rule 是不是只有一個驗證面向也判斷不了,要人工看。
 清單和 git diff 一不一致、CH 有沒有登記,由 check_truth_changes.py 檢查,這支不重複。
 """
 
@@ -46,6 +47,8 @@ from gherkin.errors import CompositeParserException, ParserError
 from gherkin.parser import Parser
 
 JOURNEY = re.compile(r"^@(?:(\d{3})-)?旅程(\d+)$")
+SPEC_SOURCE = "規格"
+REQUIREMENT = re.compile(r"^@(\d{3})-N?FR-\d+$")
 PLAN_DIR = re.compile(r"^(\d{3})-")
 NO_COUNTERPART = "本端點沒有對應"
 WHOLE_FILE = "(整個檔)"
@@ -382,13 +385,18 @@ def main() -> int:
                 for tags in tag_sets:
                     if not any(t["name"].startswith(mine) for t in tags):
                         if added:
-                            tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」在這次新增的 Rule 底下,卻沒有這次迭代的標籤。標上 @{prefix}-旅程N、@{prefix}-<案例 ID> 與 @{prefix}-FR-…(Truth 裡的標籤一律帶 plan 前綴)"})
+                            tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」在這次新增的 Rule 底下,卻沒有這次迭代的標籤。標上 @{prefix}-旅程N(取自 spec.md 時標 @{prefix}-{SPEC_SOURCE})、@{prefix}-<案例 ID> 與 @{prefix}-FR-…(Truth 裡的標籤一律帶 plan 前綴)"})
                         continue
                     this_iteration = True
                     found = journeys_of(tags, (prefix,))
                     covered |= found & required
-                    if not found:
-                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」有這次迭代的標籤,卻沒有 @{prefix}-旅程N。它不屬於任何旅程,請刪掉(acceptance 沒定義)或標上旅程"})
+                    from_spec = any(t["name"] == f"@{prefix}-{SPEC_SOURCE}" for t in tags)
+                    if from_spec and found:
+                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」同時標了 @{prefix}-旅程N 與 @{prefix}-{SPEC_SOURCE}。旅程走到的只標旅程,拿掉 @{prefix}-{SPEC_SOURCE}"})
+                    elif from_spec and not any((m := REQUIREMENT.match(t["name"])) and m.group(1) == prefix for t in tags):
+                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」標了 @{prefix}-{SPEC_SOURCE},卻沒有 @{prefix}-FR-… 或 @{prefix}-NFR-…。標上它取自的 spec.md 需求編號;取自沒有編號的邊界情況時,標它限制的那條 FR"})
+                    elif not found and not from_spec:
+                        tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」有這次迭代的標籤,卻沒有 @{prefix}-旅程N 或 @{prefix}-{SPEC_SOURCE}。取自旅程就標旅程,取自 spec.md 寫明、沒有旅程走到的需求就標 @{prefix}-{SPEC_SOURCE};兩者都對不回的請刪掉(acceptance 與 spec.md 都沒定義)"})
                     for n in sorted(found & set(declared) & required):
                         tag_violations.append({**where, "reason": f"{where['file']} 第 {where['line']} 行「{example['name']}」標了 @{prefix}-旅程{n},但 {folder.name}/dsl.md 宣告這條旅程本端點沒有對應。二擇一:刪掉這個 Example,或改掉宣告"})
                     for n in sorted(found - required):
@@ -420,7 +428,7 @@ def main() -> int:
     names = "、".join(f.name for f in args.endpoints)
     checks = [
         check(f"旅程覆蓋:acceptance 的每個 @旅程N,每個適用的端點至少有一個 Example 標 @{prefix}-旅程N(宣告本端點沒有對應的除外)", coverage_violations, f"旅程 {sorted(required)} 在 {names} 都有 Example 標到,或宣告了本端點沒有對應"),
-        check(f"旅程 tag 對得上:這次迭代的每個 Example 都有 @{prefix}-旅程N,而且 N 在 acceptance 裡存在;新增的 Rule 底下的 Example 都有這次迭代的標籤", tag_violations, f"這次迭代的每個 Example 都標了存在於 acceptance 的 @{prefix}-旅程N"),
+        check(f"來源 tag 對得上:這次迭代的每個 Example 都有 @{prefix}-旅程N 或 @{prefix}-{SPEC_SOURCE}(不同時出現),旅程的 N 在 acceptance 裡存在,標 {SPEC_SOURCE} 的帶 FR 或 NFR 編號;新增的 Rule 底下的 Example 都有這次迭代的標籤", tag_violations, f"這次迭代的每個 Example 都標了存在於 acceptance 的 @{prefix}-旅程N,或標了帶需求編號的 @{prefix}-{SPEC_SOURCE}"),
         check("單一 When:這次迭代改到的 Rule 底下,每個 Example 恰好一個動作步驟", when_violations, "登記為 ADD、MODIFY 的 Rule 底下,每個 Example 都恰好一個 When"),
         check("清單對得上 Feature File:登記為 ADD、MODIFY 的 Rule 找得到、DELETE 的已經不在,這次迭代的 Example 都在登記過的 Rule 底下", list_violations, "truth-changes.md 登記的 Rule 都和 Feature File 對得上"),
     ]
