@@ -2,6 +2,8 @@
 - 只是一串亂數、不由外部服務發的機密(站長憑證、HMAC 金鑰、session 金鑰這類),由腳本以 `openssl rand -hex 32` 產生,不叫人自己產生再貼回來
 - 之後有人要拿來用的(例如站長憑證),腳本把它放進剪貼簿、請對方存進密碼管理器,按 Enter 後清空剪貼簿;不印在畫面上
 - 剪貼簿寫不進去時中止,一個值都不寫進平台;沒有人要用的(例如只給程式用的 HMAC 金鑰)不交出去
+- 重跑時,平台上已有的產生機密一律保留、不重新產生(先讀平台列出的名稱判斷);要換新的,只有呼叫時明確指定(`ROTATE="名稱"`)才換,並先警告舊值算出的資料(雜湊、簽章)會對不上
+- 為什麼(重跑):部署手冊叫人改設定後重跑腳本;若每次都覆寫,只想換一個外部 token 也會把 HMAC 金鑰換掉,既有的衍生資料就再也驗證不了
 - 為什麼:叫人自己產生再貼,就多了一個「貼錯、貼空、兩個貼成同一個」的機會;亂數本來就不需要人經手,經手只會帶進錯誤
 
 ## good example
@@ -31,6 +33,18 @@ HANDED=(ADMIN_TOKEN)
 - 邊界:為了「讓人看一下有產生」,**把產生的值印出來**;值就進了終端機的捲動紀錄與任何正在錄的 log
 ```bash
 admin="$(openssl rand -hex 32)"; echo "ADMIN_TOKEN=$admin"
+```
+
+## good example
+- 邊界:只更新 `TUNNEL_TOKEN` 而重跑;**平台上已有的 `ADMIN_TOKEN`、`SOURCE_HASH_KEY` 保留**,只有 `ROTATE="ADMIN_TOKEN"` 才換 `ADMIN_TOKEN`
+```bash
+elif grep -qx "$name" <<<"$existing"; then echo "  $name 平台上已有,保留" >&2; continue
+```
+
+## bad example
+- 邊界:重跑時**無條件重新產生每一個**;只想換 token,`SOURCE_HASH_KEY` 也被換掉,以舊金鑰算出的來源雜湊再也對不上
+```bash
+for name in "${GENERATED[@]}"; do put "$name" "$(openssl rand -hex 32)"; done
 ```
 
 # Rule 2 [must] - 外部服務發的機密嚴格驗證後才寫入

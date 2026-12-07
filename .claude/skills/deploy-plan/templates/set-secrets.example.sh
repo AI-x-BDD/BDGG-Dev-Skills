@@ -2,7 +2,7 @@
 # 落點:repo 的 deploy/set-secrets.sh
 # 設定 album-share 在 Fly.io 上的機密;照部署手冊〈第一次部署〉與〈改設定之後〉執行。
 #   外部服務發的:TURNSTILE_SECRET(Cloudflare Turnstile)、TUNNEL_TOKEN(Cloudflare Tunnel);從密碼管理器貼上,嚴格驗證
-#   腳本產生的:ADMIN_TOKEN、SOURCE_HASH_KEY
+#   腳本產生的:ADMIN_TOKEN、SOURCE_HASH_KEY;平台上已有的重跑時保留,要換新才用 ROTATE="名稱" 指定
 #   交給你保存的:ADMIN_TOKEN(下架相片時的站長憑證)
 # 值不印出、不放進指令參數;暫存檔權限 0600,結束時銷毀。請在自己的終端機執行,不要讓輸出進任何紀錄。
 set -euo pipefail
@@ -14,6 +14,7 @@ EXTERNAL=(TURNSTILE_SECRET TUNNEL_TOKEN)
 GENERATED=(ADMIN_TOKEN SOURCE_HASH_KEY)
 HANDED=(ADMIN_TOKEN)
 ALL=("${EXTERNAL[@]}" "${GENERATED[@]}")
+ROTATE="${ROTATE:-}"   # 要換新的產生機密名稱,以空白分隔;預設不換,平台上已有的產生機密一律保留
 
 tmp="$(mktemp)"
 chmod 600 "$tmp"
@@ -100,11 +101,27 @@ hand_over() {
 echo "== 1/4 外部服務發的機密" >&2
 for name in "${EXTERNAL[@]}"; do ask "$name"; done
 
-echo "== 2/4 產生機密" >&2
-for name in "${GENERATED[@]}"; do put "$name" "$(openssl rand -hex 32)"; echo "  $name 已產生(64 字元)" >&2; done
+echo "== 2/4 產生機密(平台上已有的保留,不重新產生)" >&2
+for name in $ROTATE; do
+  [[ " ${GENERATED[*]} " == *" $name "* ]] || { echo "  ROTATE 的 $name 不是腳本產生的機密,中止" >&2; exit 1; }
+done
+existing="$("$CLI" secrets list -a "$APP" --json | python3 -c '
+import json, sys
+print("\n".join(s["name"] for s in json.load(sys.stdin)))
+')" || { echo "  讀不到平台上現有的機密,中止;沒有寫進平台" >&2; exit 1; }
+fresh=()
+for name in "${GENERATED[@]}"; do
+  if [[ " $ROTATE " == *" $name "* ]]; then
+    echo "  $name 依 ROTATE 換新;舊值算出的資料(雜湊、簽章)之後對不上,換之前先備妥遷移" >&2
+  elif grep -qx "$name" <<<"$existing"; then
+    echo "  $name 平台上已有,保留" >&2
+    continue
+  fi
+  put "$name" "$(openssl rand -hex 32)"; fresh+=("$name"); echo "  $name 已產生(64 字元)" >&2
+done
 
 echo "== 3/4 寫入前檢查:每個名稱一行、值彼此不同;過了才把要保存的值交給你" >&2
-python3 - "$tmp" "${ALL[@]}" <<'PY'
+python3 - "$tmp" "${EXTERNAL[@]}" ${fresh[@]+"${fresh[@]}"} <<'PY'
 import sys
 path, names = sys.argv[1], sys.argv[2:]
 rows = [line.rstrip("\n").split("=", 1) for line in open(path, encoding="utf-8")]
@@ -114,7 +131,9 @@ if sorted(got) != sorted(names) or len(set(values)) != len(values):
     print(f"  名稱 {len(got)}/{len(names)} 個、相同的值 {len(values) - len(set(values))} 個,中止;沒有寫進平台", file=sys.stderr)
     sys.exit(1)
 PY
-for name in "${HANDED[@]}"; do hand_over "$name"; done
+for name in "${HANDED[@]}"; do
+  if [[ " ${fresh[*]-} " == *" $name "* ]]; then hand_over "$name"; fi
+done
 
 echo "== 4/4 寫進平台並套用" >&2
 "$CLI" secrets import -a "$APP" --stage < "$tmp"
