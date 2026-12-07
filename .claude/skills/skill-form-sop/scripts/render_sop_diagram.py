@@ -4,7 +4,9 @@
 # ///
 """檢查 SKILL.md 的 # SOP 格式,並由 # SOP 產生 Mermaid 流程視覺圖(flowchart TD,有轉交別支 Skill 時加 sequenceDiagram),放在 SKILL.md 的檔尾。
 
-格式檢查判 SOP-格式規範.md 與 SOP-按需載入-格式規範.md 裡結果只由 SOP 文字決定的 8 條 Rule。
+格式檢查判 SOP-格式規範.md 與 SOP-按需載入-格式規範.md 裡結果只由 SOP 文字決定的 9 條 Rule。
+Delegate 步驟的「轉交」後面接的是 skill 名(小寫英數與連字號,可帶 `plugin:` 前綴)時,
+「轉交」前面要緊接「用 Skill 工具」;轉交給 subagent、Codex 這類不是 skill 名的對象不判。
 步驟裡用 ** 標出的核心動作就是圖上的標籤;每一步剛好標一段,沒有標的步驟判〈粗體照固定寫法〉不過。
 --write 與 --check 把檢查結果以 JSON 寫到 stdout;有任何一條不過時 exit code 是 1,而且不產圖、不寫檔。
 """
@@ -199,14 +201,16 @@ R_ONCE = "資源只在用到它的那一步點名"
 R_POINTER = "指標接在動詞後面並照固定寫法"
 R_SCRIPT = "委派給腳本的步驟照固定寫法"
 R_BOLD = "粗體照固定寫法"
+R_SKILL_TOOL = "委派給其他 skill 的步驟寫明用 Skill 工具呼叫"
 
-# (Rule 名稱, 所在的規範檔);8 條的強度都是 must
+# (Rule 名稱, 所在的規範檔);9 條的強度都是 must
 RULES = [
     (R_SKELETON, "SOP-格式規範.md"),
     (R_VERB, "SOP-格式規範.md"),
     (R_ONE_LINE, "SOP-格式規範.md"),
     (R_BRANCH, "SOP-格式規範.md"),
     (R_BOLD, "SOP-格式規範.md"),
+    (R_SKILL_TOOL, "SOP-格式規範.md"),
     (R_ONCE, "SOP-按需載入-格式規範.md"),
     (R_POINTER, "SOP-按需載入-格式規範.md"),
     (R_SCRIPT, "SOP-按需載入-格式規範.md"),
@@ -238,6 +242,13 @@ POINTER_FORMS = [
     re.compile(rf"^依{_TEMPLATE_POINTER}"),
     re.compile(rf"^{_RULE_POINTER}"),
 ]
+# 「轉交」後面的對象是 skill 名:小寫英數與連字號(可帶 plugin: 前綴),可包在反引號裡,
+# 後面不能再接一個英文字(排除「轉交 sonnet subagent」這類描述)
+SKILL_HANDOFF = re.compile(
+    r"轉交\s*`?(?P<name>[a-z0-9][a-z0-9-]*(?::[a-z0-9][a-z0-9-]*)?)`?(?![A-Za-z0-9_-])(?!\s+[A-Za-z])"
+)
+NOT_SKILL_NAMES = {"subagent", "sub-agent", "agent", "script", "scripts"}
+SKILL_TOOL_PREFIX = re.compile(r"用\s*Skill\s*工具\s*$")
 SCRIPT_STEP = re.compile(
     r"^(依\s*`rules/腳本執行-規範\.md`\s*)?執行\s*`uv run scripts/[\w.\-]+\.py[^`]*`"
 )
@@ -291,7 +302,7 @@ def skill_name_of(content: str) -> str:
 
 
 def parse_and_check(content: str) -> tuple[list[Phase], list[Violation], list[dict]]:
-    """逐行解析 # SOP 並判 8 條 Rule。
+    """逐行解析 # SOP 並判 9 條 Rule。
 
     回傳 (phases, violations, candidates);violations 是空的時候 phases 才能拿去產圖。
     """
@@ -462,7 +473,28 @@ def parse_and_check(content: str) -> tuple[list[Phase], list[Violation], list[di
         elif index == 0 and not script_match.group(1):
             bad(R_SCRIPT, step.line, f"{step.position} 是第一個執行腳本的步驟,要寫「依 `rules/腳本執行-規範.md`」")
 
+    # 6. 委派給其他 skill 的步驟
+    for step in steps:
+        if step.verb != "Delegate":
+            continue
+        for match in SKILL_HANDOFF.finditer(step.action_text):
+            name = match.group("name")
+            if name in NOT_SKILL_NAMES:
+                continue
+            if not SKILL_TOOL_PREFIX.search(step.action_text[: match.start()]):
+                bad(R_SKILL_TOOL, step.line, f"{step.position} 轉交 {name} 卻沒有寫明用 Skill 工具;要寫成 `Delegate 用 Skill 工具轉交 {name},<動作描述>`(有指標時接在指標後面:`Delegate 依 `rules/<檔名>` 用 Skill 工具轉交 {name},<動作描述>`)")
+
     return phases, violations, candidates
+
+
+def skill_handoff_steps(steps: list[Step]) -> list[Step]:
+    """轉交對象是 skill 名的 Delegate 步驟。"""
+    return [
+        step
+        for step in steps
+        if step.verb == "Delegate"
+        and any(m.group("name") not in NOT_SKILL_NAMES for m in SKILL_HANDOFF.finditer(step.action_text))
+    ]
 
 
 def _ranges(numbers: list[int]) -> str:
@@ -476,6 +508,7 @@ def build_checks(phases: list[Phase], violations: list[Violation]) -> list[dict]
     resources = list(dict.fromkeys(path for step in steps for path in RESOURCE.findall(step.action_text)))
     pointed = [step for step in steps if RESOURCE.findall(step.action_text)]
     scripted = [step for step in steps if SCRIPT_REF.search(step.raw_line)]
+    handed = skill_handoff_steps(steps)
 
     passed_evidence = {
         R_SKELETON: f"`# SOP` 底下是 Phase {_ranges([p.num for p in phases])},共 {len(steps)} 個編號步驟" if phases else "",
@@ -501,6 +534,11 @@ def build_checks(phases: list[Phase], violations: list[Violation]) -> list[dict]
             f"{'、'.join(s.position for s in scripted)} 寫成「Delegate … 執行 `uv run scripts/<腳本名>.py …`」"
             if scripted
             else "沒有委派給腳本的步驟"
+        ),
+        R_SKILL_TOOL: (
+            f"{'、'.join(s.position for s in handed)} 都寫成「Delegate 用 Skill 工具轉交 <skill 名>」"
+            if handed
+            else "沒有轉交給其他 skill 的步驟"
         ),
     }
 
