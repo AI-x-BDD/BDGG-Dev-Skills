@@ -6,7 +6,7 @@ description: 要依功能規格與技術研究規劃並執行系統分析時,用
 # SOP
 
 ## Phase 1: 盤點端點
-1. Read **規劃的依據**:這次 Plan(使用者指定的 Plan 資料夾;沒指定時用 `specs/plans/` 底下狀態不是「已交付」、編號最大的那一個)的 spec.md(含「對既有行為的變更」的 CH)、research.md 與 truth-changes.md,以及 `specs/truth/techstack.md` 和 `specs/truth/contracts/`、`specs/truth/data/`、`specs/truth/design/`、`specs/truth/features/` 既有的檔;若 spec.md 所在的資料夾已有 plan.md,而且使用者帶來新的決定 → 跳至 Phase 3 Step 6;若已有 plan.md、沒有新的決定,而且每一步都是「無合適的 planner」 → 跳至 Phase 3 Step 9;若已有 plan.md、沒有新的決定 → 跳至 Phase 3 Step 1。
+1. Read **規劃的依據**:這次 Plan(使用者指定的 Plan 資料夾;沒指定時用 `specs/plans/` 底下狀態不是「已交付」、編號最大的那一個)的 spec.md(含「對既有行為的變更」的 CH)、research.md 與 truth-changes.md,以及 `specs/truth/techstack.md` 和 `specs/truth/contracts/`、`specs/truth/data/`、`specs/truth/design/`、`specs/truth/features/` 既有的檔;若 spec.md 所在的資料夾已有 plan.md,而且使用者帶來新的決定 → 跳至 Phase 3 Step 6;若已有 plan.md、沒有新的決定,而且每一步都是「無合適的 planner」 → 跳至 Phase 3 Step 10;若已有 plan.md、沒有新的決定 → 跳至 Phase 3 Step 1。
 2. Delegate 依 `rules/腳本執行-規範.md` 執行 `uv run scripts/constitution_rules.py --constitution <專案根目錄>/constitution --artifact system-analysis/plan` **取得套用到 plan.md 的憲法條文**。
 3. Think 依 `rules/端點-規範.md` **盤點這次需求涉及的端點**:每個端點視為一個獨立系統,寫出它對外的介面、這次是新增還是修改既有、業務邏輯是否複雜與需求出處。
 4. Ask **提出端點盤點**,問使用者是否要增減;若使用者要修改 → 跳至 Phase 1 Step 3。
@@ -16,7 +16,7 @@ description: 要依功能規格與技術研究規劃並執行系統分析時,用
 2. Write 依 `rules/憲法-規範.md`、骨架 `templates/plan.md` 與範例 `templates/plan.example.md` 在 spec.md 所在的資料夾**寫出 plan.md**。
 3. Delegate 執行 `uv run scripts/check_plan.py --plan <plan.md 的路徑> --spec <spec.md 的路徑>` **取得 plan.md 的結構檢查結果**;若有不過 → 跳至 Phase 2 Step 2。
 4. Think **逐條對照憲法的條文**;若有不過 → 跳至 Phase 2 Step 2。
-5. Ask **提出分析波段與指派的 planner**,附上憲法的對照結果、業務邏輯複雜的端點與「無合適的 planner」、沒有規格檔的端點,問使用者是否同意;若使用者要修改 → 跳至 Phase 2 Step 1;若每一步都是「無合適的 planner」 → 跳至 Phase 3 Step 9。
+5. Ask **提出分析波段與指派的 planner**,附上憲法的對照結果、業務邏輯複雜的端點與「無合適的 planner」、沒有規格檔的端點,問使用者是否同意;若使用者要修改 → 跳至 Phase 2 Step 1;若每一步都是「無合適的 planner」 → 跳至 Phase 3 Step 10。
 
 ## Phase 3: 執行分析波段
 1. Delegate 依骨架 `templates/委派指示.md` 與範例 `templates/委派指示.example.md` **把這一輪的步驟交給 sub agent**:還沒完成的最前面一波、使用者要重做的步驟、清單核對不過的步驟,或理由欄依賴上一輪重做的步驟、已經完成的步驟,一支 planner 一個 sub agent,同一波平行;「無合適的 planner」的步驟不交出去,算已經完成。
@@ -25,9 +25,10 @@ description: 要依功能規格與技術研究規劃並執行系統分析時,用
 4. Delegate 執行 `uv run scripts/check_plan.py --plan <plan.md 的路徑> --spec <spec.md 的路徑>` **取得規格檔引用與待決問題表的檢查結果**;若有不過 → 跳至 Phase 3 Step 3;若有問題擋住下一波 → 跳至 Phase 3 Step 5;若還有下一波,或有理由欄依賴這一輪重做的步驟、已經完成的步驟 → 跳至 Phase 3 Step 1。
 5. Delegate 用 Skill 工具轉交 `clarify`,**提出還沒決定的待決問題**,問使用者每一題怎麼決定。
 6. Write 依 `rules/決定-規範.md` **把使用者的決定寫回 plan.md**;若決定和 spec.md、規格檔或先前的決定矛盾 → 跳至 Phase 3 Step 5。
-7. Delegate 用 Skill 工具轉交 `specify`,**替使用者同意的變更補上 CH**:使用者同意修改或刪除、spec.md 卻沒有對應 CH 的每一題,補上的 CH 編號寫回那一題的「決定」欄;若決定要改已經完成的產出,或還有下一波 → 跳至 Phase 3 Step 1。
-8. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得 Truth 變更清單的核對結果**;若有某一步的 planner 改的檔或登記的列不過 → 跳至 Phase 3 Step 1。
-9. Report **交出所有產出**:每個檔的路徑、打開原型的方式、沒有規格檔的端點(介面只記在〈端點盤點〉,dsl-refine 標「假設」、tasks 寫 `⚙ 無`),以及清單核對仍不過、要回登記它的 Skill 修的項目,以及下一步:接著做 dsl-refine。
+7. Delegate 用 Skill 工具轉交 `specify`,**替使用者同意的變更補上 CH**:使用者同意修改或刪除、spec.md 卻沒有對應 CH 的每一題,補上的 CH 編號寫回那一題的「決定」欄;若決定要改已經完成的產出,或還有下一波 → 跳至 Phase 3 Step 1;若總驗收和每一題的決定一致 → 跳至 Phase 3 Step 9。
+8. Delegate 用 Skill 工具轉交 spec-by-example,**把決定改到的需求回寫進總驗收**:這次 Plan 的待決問題裡,決定改了 spec.md 的需求或驗收情境、總驗收卻還照舊寫的每一題。
+9. Delegate 執行 `uv run scripts/check_truth_changes.py --plan <Plan 資料夾的路徑> --repo <專案根目錄>` **取得 Truth 變更清單的核對結果**;若有某一步的 planner 改的檔或登記的列不過 → 跳至 Phase 3 Step 1。
+10. Report **交出所有產出**:每個檔的路徑、打開原型的方式、沒有規格檔的端點(介面只記在〈端點盤點〉,dsl-refine 標「假設」、tasks 寫 `⚙ 無`),以及清單核對仍不過、要回登記它的 Skill 修的項目,以及下一步:接著做 dsl-refine。
 
 <details open>
 <summary>🗺️ 流程視覺圖 (點擊展開/收合)</summary>
@@ -67,16 +68,20 @@ flowchart TD
         G_P3S6_1{"決定和 spec.md、規格<br/>檔或先前的決定矛盾？"}
         P3S7["7. Delegate：替使用<br/>者同意的變更補上 CH"]
         G_P3S7_1{"決定要改已經完成的<br/>產出,或還有下一波？"}
-        P3S8["8. Delegate：取得 Truth<br/>變更清單的核對結果"]
-        G_P3S8_1{"有某一步的 planner 改<br/>的檔或登記的列不過？"}
-        P3S9["9. Report：交出所有產出"]
+        G_P3S7_2{"總驗收和每一題<br/>的決定一致？"}
+        P3S8["8. Delegate：把決定改<br/>到的需求回寫進總驗收"]
+        P3S9["9. Delegate：取得 Truth<br/>變更清單的核對結果"]
+        G_P3S9_1{"有某一步的 planner 改<br/>的檔或登記的列不過？"}
+        P3S10["10. Report：交出所有產出"]
     end
     End["結束"]
     P1S1 --> G_P1S1_1
     G_P1S1_1 -->|是| P3S6
     G_P1S1_1 -->|否| G_P1S1_2
-    G_P1S1_2 -->|是| P3S1
-    G_P1S1_2 -->|否| P1S2
+    G_P1S1_2 -->|是| P3S10
+    G_P1S1_2 -->|否| G_P1S1_3
+    G_P1S1_3 -->|是| P3S1
+    G_P1S1_3 -->|否| P1S2
     P1S2 --> P1S3
     P1S3 --> P1S4
     P1S4 --> G_P1S4_1
@@ -93,7 +98,7 @@ flowchart TD
     P2S5 --> G_P2S5_1
     G_P2S5_1 -->|是| P2S1
     G_P2S5_1 -->|否| G_P2S5_2
-    G_P2S5_2 -->|是| P3S9
+    G_P2S5_2 -->|是| P3S10
     G_P2S5_2 -->|否| P3S1
     P3S1 --> P3S2
     P3S2 --> P3S3
@@ -111,11 +116,14 @@ flowchart TD
     G_P3S6_1 -->|否| P3S7
     P3S7 --> G_P3S7_1
     G_P3S7_1 -->|是| P3S1
-    G_P3S7_1 -->|否| P3S8
-    P3S8 --> G_P3S8_1
-    G_P3S8_1 -->|是| P3S1
-    G_P3S8_1 -->|否| P3S9
-    P3S9 --> End
+    G_P3S7_1 -->|否| G_P3S7_2
+    G_P3S7_2 -->|是| P3S9
+    G_P3S7_2 -->|否| P3S8
+    P3S8 --> P3S9
+    P3S9 --> G_P3S9_1
+    G_P3S9_1 -->|是| P3S1
+    G_P3S9_1 -->|否| P3S10
+    P3S10 --> End
 ```
 
 ```mermaid
@@ -124,17 +132,20 @@ sequenceDiagram
     participant Main as system-analysis
     participant Sub_1 as `clarify`
     participant Sub_2 as `specify`
-    Note over User,Sub_2: Phase 1: 盤點端點
+    participant Sub_3 as spec-by-example
+    Note over User,Sub_3: Phase 1: 盤點端點
     Main->>User: 4. Ask：提出端點盤點
     User-->>Main: 回覆確認
-    Note over User,Sub_2: Phase 2: 寫出 plan.md
+    Note over User,Sub_3: Phase 2: 寫出 plan.md
     Main->>User: 5. Ask：提出分析波段與指派的 planner
     User-->>Main: 回覆確認
-    Note over User,Sub_2: Phase 3: 執行分析波段
+    Note over User,Sub_3: Phase 3: 執行分析波段
     Main->>Sub_1: 5. Delegate：提出還沒決定的待決問題
     Sub_1-->>Main: 完成並交回產出
     Main->>Sub_2: 7. Delegate：替使用者同意的變更補上 CH
     Sub_2-->>Main: 完成並交回產出
-    Main->>User: 9. Report：交出所有產出
+    Main->>Sub_3: 8. Delegate：把決定改到的需求回寫進總驗收
+    Sub_3-->>Main: 完成並交回產出
+    Main->>User: 10. Report：交出所有產出
 ```
 </details>
