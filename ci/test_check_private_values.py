@@ -3,7 +3,7 @@
 fixture 是暫存目錄裡的 .agents/skills/<名稱>/,一次放一個檔。
 涵蓋:
 - 對照組:通用值(/home/dev/projects/、~/.claude/skills/、/tmp/claude-session-7f3a/、192.168.1.50、192.168.10.20)→ 通過
-- 真實家目錄、/tmp/claude-session/、192.168.1.50、內網網域(punycode 與中文)→ 各自判不過
+- 家目錄、/tmp/claude-<數字>/、192.168.0.x、內網網域(punycode 與中文)→ 各自判不過;fixture 都是假值(不是任何真實環境),公開版不必替換
 - .claude/skills 那一份也掃
 - 這個 repo 現在的兩份 skills → 通過
 用法:python3 -m unittest ci.test_check_private_values(只用標準函式庫)
@@ -39,8 +39,8 @@ class CheckPrivateValuesTest(unittest.TestCase):
     def test_private_values_fail(self) -> None:
         cases = {
             "家目錄": "ln -s /home/someone/Desktop/Projects/app/node_modules ../wt/node_modules",
-            "session 暫存區": "對照表在 `/tmp/claude-session/session-7f3a/`",
-            "家裡區網": "用手機連 `http://192.168.1.50:3000` 檢查顯示",
+            "session 暫存區": "對照表在 `/tmp/claude-1001/session-0000/`",
+            "家裡區網": "用手機連 `http://192.168.0.23:3000` 檢查顯示",
             "內網網域": "推到 https://demo.home.example.tw/x",
         }
         for kind, line in cases.items():
