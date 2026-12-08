@@ -10,9 +10,9 @@
 ```
 git worktree add ../ch5-1a2b-wt-E1-p4 -b impl/E1-p4
 git worktree add ../ch5-1a2b-wt-E2-p2 -b impl/E2-p2
-ln -s /home/dev/projects/sdd_learn/ch5-1a2b/node_modules ../ch5-1a2b-wt-E1-p4/node_modules
-ln -s /home/dev/projects/sdd_learn/ch5-1a2b/frontend/node_modules ../ch5-1a2b-wt-E1-p4/frontend/node_modules
-ln -s /home/dev/projects/sdd_learn/ch5-1a2b/backend/.venv ../ch5-1a2b-wt-E2-p2/backend/.venv
+ln -s /home/dev/projects/ch5-1a2b/node_modules ../ch5-1a2b-wt-E1-p4/node_modules
+ln -s /home/dev/projects/ch5-1a2b/frontend/node_modules ../ch5-1a2b-wt-E1-p4/frontend/node_modules
+ln -s /home/dev/projects/ch5-1a2b/backend/.venv ../ch5-1a2b-wt-E2-p2/backend/.venv
 git -C ../ch5-1a2b-wt-E1-p4 status --short   → (無輸出,symlink 都已被 .gitignore 忽略,不必加 exclude)
 git -C ../ch5-1a2b-wt-E2-p2 status --short   → (無輸出)
 ```
@@ -20,8 +20,8 @@ git -C ../ch5-1a2b-wt-E2-p2 status --short   → (無輸出)
 ## bad example
 - 同一組,**兩段都在主工作區做**;E2 的 T014 暫時把 `src/room.ts` 改成「收到聊天就換輪」跑對照組時,E1 的前端 Scenario 剛好啟動伺服器跑到那個版本而變紅
 ```
-subagent E1 Phase 4:/home/dev/projects/sdd_learn/ch5-1a2b
-subagent E2 Phase 2–3–6:/home/dev/projects/sdd_learn/ch5-1a2b
+subagent E1 Phase 4:/home/dev/projects/ch5-1a2b
+subagent E2 Phase 2–3–6:/home/dev/projects/ch5-1a2b
 ```
 
 ## good example
@@ -81,7 +81,7 @@ Phase 7 → 合併 → 才開 Phase 5 的 worktree
 ```
 cd ../ch5-1a2b-wt-E2-p2/backend
 PYTHONPATH=$PWD uv run --no-sync python -c "import framework; print(framework.__file__)"
-→ /home/dev/projects/sdd_learn/ch5-1a2b-wt-E2-p2/backend/framework/__init__.py
+→ /home/dev/projects/ch5-1a2b-wt-E2-p2/backend/framework/__init__.py
 PYTHONPATH=$PWD uv run --no-sync behave --tags="not @人工" ../specs/truth/features/backend/傳送訊息.feature
 ```
 
@@ -90,7 +90,7 @@ PYTHONPATH=$PWD uv run --no-sync behave --tags="not @人工" ../specs/truth/feat
 ```
 cd ../ch5-1a2b-wt-E2-p2/backend && uv run behave ../specs/truth/features/backend/傳送訊息.feature
 uv run python -c "import framework; print(framework.__file__)"
-→ /home/dev/projects/sdd_learn/ch5-1a2b/backend/framework/__init__.py
+→ /home/dev/projects/ch5-1a2b/backend/framework/__init__.py
 ```
 
 ## good example
@@ -203,18 +203,18 @@ Phase 4 前端 Runner → 才開始 Phase 6 後端 Runner
 - `git worktree add ../ai-dev-env-wt-E1-p3 -b impl/E1-p3` 被執行環境拒絕;**E1 與 E2 兩段改成一段做完才交下一段,都在主工作區,並在報告註明**
 ```
 git worktree add ../ai-dev-env-wt-E1-p3 -b impl/E1-p3   → 被拒:Permission to write outside the working directory denied
-plan_scope.py --repo /home/dev/infra/ai-dev-env --scope "Phase 3, Phase 4"   (不帶 --rewrite)
-subagent E1 Phase 3–4:/home/dev/infra/ai-dev-env(分支 005-quota-cli)
-check_evidence.py --repo /home/dev/infra/ai-dev-env --phase 3 …   → ok;抽查 --spot 4 → ok;勾選並 commit
-subagent E2 Phase 5:/home/dev/infra/ai-dev-env(分支 005-quota-cli)
+plan_scope.py --repo /home/dev/projects/ai-dev-env --scope "Phase 3, Phase 4"   (不帶 --rewrite)
+subagent E1 Phase 3–4:/home/dev/projects/ai-dev-env(分支 005-quota-cli)
+check_evidence.py --repo /home/dev/projects/ai-dev-env --phase 3 …   → ok;抽查 --spot 4 → ok;勾選並 commit
+subagent E2 Phase 5:/home/dev/projects/ai-dev-env(分支 005-quota-cli)
 Checkpoint 報告〈未驗證〉:git worktree add 被拒(Permission … denied),這一輪 E1、E2 依序在主工作區做
 ```
 
 ## bad example
 - 同一個拒絕,**照舊讓兩段同時在主工作區做**,還用 `cp -r` 複製一份當 worktree;E2 的對照組突變被 E1 的測試跑到,複本的 commit 也沒有落在 `005-quota-cli` 上
 ```
-cp -r /home/dev/infra/ai-dev-env /tmp/ai-dev-env-E2
-subagent E1 Phase 3–4:/home/dev/infra/ai-dev-env
+cp -r /home/dev/projects/ai-dev-env /tmp/ai-dev-env-E2
+subagent E1 Phase 3–4:/home/dev/projects/ai-dev-env
 subagent E2 Phase 5:/tmp/ai-dev-env-E2
 ```
 
@@ -231,7 +231,7 @@ git status --porcelain --untracked-files=all   →  M src/cli.py / ?? notes.md
 ```
 git worktree add ../ai-dev-env-wt-E1-p3 -b impl/E1-p3   → 被拒
 git status --porcelain   →  M src/cli.py(設了 status.showUntrackedFiles=no,沒帶 --untracked-files=all,notes.md 被藏起來)
-subagent E1 Phase 3–4:/home/dev/infra/ai-dev-env
+subagent E1 Phase 3–4:/home/dev/projects/ai-dev-env
 ```
 
 ## good example

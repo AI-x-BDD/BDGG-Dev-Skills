@@ -49,6 +49,13 @@ if ! out=$(python3 ci/sync_shared.py 2>&1); then
     fail=1
 fi
 
+# 本機私人值:範例常從實跑貼進來,真實家目錄、session 暫存區、家裡區網位址與內網網域不能進 skills(issue #19)
+if ! out=$(python3 ci/check_private_values.py 2>&1); then
+    echo "不過 skills 裡有本機私人值"
+    echo "$out" | head -40
+    fail=1
+fi
+
 # ci 測試:ci/test_*.py 每一支都要登記在 .gitlab-ci.yml(寫成 `ci/test_x.py` 或 `ci.test_x`);
 # CI 只跑登記的模組,本機 discover 跑得到、CI 沒登記的測試等於沒有在守門
 for test in ci/test_*.py; do
