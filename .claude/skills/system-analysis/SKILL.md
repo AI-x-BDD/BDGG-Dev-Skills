@@ -38,7 +38,8 @@ flowchart TD
     subgraph P1["Phase 1: 盤點端點"]
         P1S1["1. Read：規劃的依據"]
         G_P1S1_1{"spec.md 所在的資料夾<br/>已有 plan.md,而且使<br/>用者帶來新的決定？"}
-        G_P1S1_2{"已有 plan.md、<br/>沒有新的決定？"}
+        G_P1S1_2{"已有 plan.md、沒有新的<br/>決定,而且每一步都是「<br/>無合適的 planner」？"}
+        G_P1S1_3{"已有 plan.md、<br/>沒有新的決定？"}
         P1S2["2. Delegate：取得套用<br/>到 plan.md 的憲法條文"]
         P1S3["3. Think：盤點這次需求涉及的端點"]
         P1S4["4. Ask：提出端點盤點"]

@@ -93,7 +93,7 @@ specify → clarify-over-specs → technical-research → system-analysis → te
 | implement 每任務 | 0.51 分 | 0.66 分 |
 | analyze | — | 第 1 輪攔下 2 個決定矛盾,第 2 輪通過 |
 
-規劃變慢是這次的代價:多了 clarify-over-specs 與 analyze 回修。細節在作品 repo 的 `docs/耗時與用量紀錄-003.md`(作品 repo 待公開,見第二題的待補項,本頁數字暫無法對照原檔)。
+規劃變慢是這次的代價:多了 clarify-over-specs 與 analyze 回修。細節在作品 repo 的[耗時紀錄](https://github.com/YongRui0402/colab-gpu-bridge/blob/main/docs/耗時與用量紀錄-003.md)。
 
 ### 第二輪:工作流優化(004~006)
 
