@@ -11,7 +11,9 @@
   解析  必修  Feature File 能被官方 parser 解析並編譯成 pickle
   D1    必修  每一步剛好對到 dsl.md 的一個句型;dsl.md 沒有句型沒被用到
   D2    必修  Data Table 的有無、欄名、必填欄與 dsl 一致;列舉參數的值在列舉值表內;
-              「Gherkin 參數」欄有內容(不是「無」)卻解析不出任何 `• `名稱`:說明` 項時也報,否則它的列舉值與型別都不會被檢查
+              「Gherkin 參數」欄有內容(不是「無」)卻解析不出任何 `• `名稱`:說明` 項時也報,否則它的列舉值與型別都不會被檢查;
+              步驟與 Data Table 裡的〔…〕、〈…〉只能是約定的空白記號(〔空〕〔半形空白〕〔全形空白〕〔Tab〕),
+              用到的每個記號,dsl.md 的「共用定義」都要寫到
   D3    必修  dsl.md「用到它的案例」欄與實際用到這個句型的案例 ID 一致
   D4    必修  測試計畫裡的每一個案例 ID 都出現在某個 Example 的 tag(有給 --plan 時)
   B3    必修  句型裡沒加引號的參數只能是整數或整句參數;Data Table 與 Examples 表的格子不含約定的引號
@@ -44,6 +46,9 @@ from gherkin.pickles.compiler import Compiler
 DEFAULTS = {
     "string_quote": '"',                    # 句子裡字串參數的引號
     "table_forbidden": ['"', "「", "」"],   # Data Table 格子裡不准出現的字元
+    "blank_markers": ["〔空〕", "〔半形空白〕", "〔全形空白〕", "〔Tab〕"],  # 空值與空白字元的記號(dsl-refine 展開-規範的約定)
+    "marker_token": r"[〔〈][^〔〕〈〉]*[〕〉]",  # 步驟與格子裡長得像記號的片段(〔…〕或〈…〉);不在 blank_markers 裡就報 D2
+    "shared_section": "## 共用定義",         # 用到記號時,dsl.md 要在這一節寫到它
     "sections": {"Given": "## Given 句型", "When": "## When 句型", "Then": "## Then 句型", "enum": "## 列舉值"},
     "columns": {"pattern": "句型", "params": "Gherkin 參數", "table": "Data Table", "cases": "用到它的案例"},
     "no_table": "不支援",                    # Data Table 欄寫這個字表示不支援
@@ -250,6 +255,15 @@ def check_folder(folder, conv, plan_ids, add, names_seen=None, plan_prefix=None)
     if not dsl.is_file() or not feats:
         raise InputError(f"{folder} 要同時有 dsl.md 與至少一個 *.feature(找到 dsl.md:{dsl.is_file()},feature:{len(feats)} 個);--features 要給放這兩種檔的資料夾")
     patterns, enums = parse_dsl(dsl, conv)
+    marker_rx = re.compile(conv["marker_token"])
+    markers_used = {}  # 記號 → 第一次出現的位置
+
+    def check_markers(loc, v):
+        for tok in marker_rx.findall(v):
+            if tok in conv["blank_markers"]:
+                markers_used.setdefault(tok, loc)
+            else:
+                add("D2", loc, f"「{tok}」不是約定的空白記號;只能用 {'、'.join(conv['blank_markers'])},不要自創記號")
     if names_seen is not None:  # C3:蒐集每個參數與 Data Table 欄的名稱、型別、位置
         for p in patterns:
             for group in (p["params"], p["table"] or {}):
@@ -298,6 +312,10 @@ def check_folder(folder, conv, plan_ids, add, names_seen=None, plan_prefix=None)
                     add("B6", loc, f"Then「{text}」重抄了緊鄰在它前面的 When「{last_when}」;驗的就是前一個動作時,句型不帶 When 句子,改看前一個動作")
                 if kind == "When":
                     last_when = text
+                check_markers(loc, text)
+                for r in rows or []:
+                    for v in r:
+                        check_markers(loc, v)
                 hits = [(p, m) for p in patterns if (m := p["rx"].fullmatch(text))]
                 if len(hits) != 1:
                     keys = "、".join(f"`{p['key']}`" for p, _ in hits) or "無"
@@ -333,6 +351,18 @@ def check_folder(folder, conv, plan_ids, add, names_seen=None, plan_prefix=None)
                             bad = [ch for ch in conv["table_forbidden"] if ch in v]
                             if bad:
                                 add("B3", loc, f"Data Table 格子「{v}」含有引號 {bad}")
+    if markers_used:
+        text = dsl.read_text(encoding="utf-8")
+        head = conv["shared_section"]
+        m = re.search(r"^" + re.escape(head) + r"[ \t]*$", text, re.M)
+        section = ""
+        if m:
+            body = text[m.end():]
+            nxt = re.search(r"^## ", body, re.M)
+            section = body[: nxt.start()] if nxt else body
+        for tok, loc in markers_used.items():
+            if tok not in section:
+                add("D2", loc, f"用到記號 {tok},但 {dsl} 的「{head.lstrip('# ')}」沒有寫到它;在那一節寫出它代換成什麼字元")
     for p in patterns:
         if not used_kinds[id(p)]:
             add("D1", f"{dsl}:{p['line']}", f"句型 `{p['key']}` 沒有任何步驟用到")
