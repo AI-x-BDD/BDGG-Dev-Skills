@@ -1,0 +1,17 @@
+{
+  "_說明": "constitution 自己沒有受約束的產出物;global_locked 是套用到每一支 Skill 的不可取代範圍:files 是規範檔名,rule_names 是 Rule 名稱(不論在哪個規範檔)。其他欄位的意思見任何一支 Skill 的 constitution-artifacts.json。",
+  "artifacts": {},
+  "locked": {},
+  "global_locked": {
+    "files": {
+      "腳本執行-規範.md": "管的是怎麼執行腳本,不是產出物",
+      "憲法-規範.md": "管的是怎麼套用憲法本身"
+    },
+    "rule_names": {
+      "憲法的條文和本 Skill 的規範都要照做": "管的是怎麼套用憲法本身",
+      "只有 waive 列的 Rule 改照條文做": "管的是怎麼套用憲法本身",
+      "沒有點名取代的衝突照本 Skill 的 Rule 做並交給使用者決定": "管的是怎麼套用憲法本身",
+      "只對照這次新增與修改的,既有的違反列成清單": "管的是怎麼套用憲法本身"
+    }
+  }
+}

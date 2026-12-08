@@ -94,3 +94,7 @@ specify → clarify-over-specs → technical-research → system-analysis → te
 | analyze | — | 第 1 輪攔下 2 個決定矛盾,第 2 輪通過 |
 
 規劃變慢是這次的代價:多了 clarify-over-specs 與 analyze 回修。細節在作品 repo 的[耗時紀錄](https://github.com/YongRui0402/colab-gpu-bridge/blob/main/docs/耗時與用量紀錄-003.md)。
+
+### 第二輪:工作流優化(004~006)
+
+003 之後又跑了三次迭代,每任務從 0.66 分慢到 1.44 分,規格也比預想大。用 skill-diagnose 確診兩個根因:tasks 的綠燈句寫死「執行全部測試」,讓每個綠燈都跑一次快速層(004 共 220 次、368 分);流程沒有規模與時間的閘門。修法與證據見 [工作流優化-004~006](工作流優化-004~006.md),成效待 007 實測。

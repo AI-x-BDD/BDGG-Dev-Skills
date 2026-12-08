@@ -1,20 +1,28 @@
 # 系統分析規劃: {{功能名稱}}
 
-**Feature**: [spec.md](./spec.md) | **Research**: [research.md](./research.md) | **Techstack**: [techstack.md](./techstack.md) | **Date**: {{產出日期 YYYY-MM-DD}}
+**Feature**: [spec.md](./spec.md) | **Research**: [research.md](./research.md) | **Techstack**: [techstack.md](../../truth/techstack.md) | **Date**: {{產出日期 YYYY-MM-DD}}
 
 ## Project Structure
 
 ### Documentation (this feature)
 
 ```text
-{{spec.md 所在資料夾相對於專案根目錄的路徑}}/
+{{spec.md 所在的 Plan 資料夾相對於專案根目錄的路徑,例如 specs/plans/004-chat-after-start}}/
 ├── spec.md              # 輸入(specify 產出)
+├── truth-changes.md     # 輸入(specify 建立;改 Truth 的 Skill 各自登記)
+├── features/acceptance/ # 輸入(spec-by-example 產出)
 ├── research.md          # 輸入(technical-research 產出)
-├── techstack.md         # 輸入(technical-research 產出)
 ├── plan.md              # 本文件
-{{├── 或 └──}} {{prototype/、prototype-<介面的英文短名>/ 或 deploy/,後面補空白對齊註解}}# {{產出這個檔的步驟,多步接著寫時用、分隔,例如 S5、S8}} 產出({{對應的端點,例如 E1 前端}},{{planner 名稱}})
-└── contracts/
-    {{├── 或 └──}} {{<介面的英文短名>.openapi.yaml、.asyncapi.yaml 或 .dbml,例如 game.asyncapi.yaml,後面補空白對齊註解}}# {{產出這個檔的步驟}} 產出({{對應的端點}},{{planner 名稱}})
+{{├── 或 └──}} {{ui/、ui-<介面的英文短名>/ 或 deploy/,後面補空白對齊註解}}# {{產出這個檔的步驟,多步接著寫時用、分隔,例如 S5、S8}} 產出({{對應的端點,例如 E1 前端}},{{planner 名稱}})
+
+specs/truth/
+├── techstack.md         # 輸入(technical-research 維護)
+├── contracts/
+│   {{├── 或 └──}} {{<介面的英文短名>.openapi.yaml 或 .asyncapi.yaml,例如 game.asyncapi.yaml;Truth 已經有這個介面的檔就沿用它的檔名,後面補空白對齊註解}}# {{產出這個檔的步驟}} {{ADD(分支起點當時 Truth 沒有這個檔)或 MODIFY(已經有,就地修改)}}({{對應的端點}},api-plan)
+├── data/
+│   {{├── 或 └──}} {{<名稱>.dbml,例如 schema.dbml;Truth 已經有就沿用它的檔名,後面補空白對齊註解}}# {{產出這個檔的步驟}} {{ADD 或 MODIFY}}({{對應的端點}},data-plan)
+└── design/
+    {{├── 或 └──}} {{<端點短名>.md,例如 backend.md;只有〈端點盤點〉標「是」的端點才有,Truth 已經有就沿用它的檔名,後面補空白對齊註解}}# {{產出這個檔的步驟}} {{ADD 或 MODIFY}}({{對應的端點}},design-plan)
 ```
 
 ### Source Code (repository root)
@@ -33,15 +41,15 @@
 
 ## 分析流程規劃
 
-> 本段排定分析的順序與每一步指派的 planner;分析由 Phase 3 照波段交給 sub agent 執行,產出寫在 Documentation 樹列的路徑。
+> 本段排定分析的順序與每一步指派的 planner;分析由 Phase 3 照波段交給 sub agent 執行,產出寫在 Documentation 樹列的路徑:這次迭代才有的產出在 Plan 資料夾,系統現況的規格檔在 `specs/truth/` 就地新增或修改。
 
 ### 端點盤點
 
 這次需求涉及 {{端點數}} 個端點。每個端點視為一個獨立系統,分析的對象是它對外的介面:
 
-| # | 端點 | 介面 | 需求出處 |
-|---|---|---|---|
-| E{{端點序號:spec.md 註明建立在前一次迭代之上時,同一個端點沿用前一次 plan.md 的編號,新的端點接在前一次的最大編號之後連號;否則從 1 連號}} | {{端點名稱(使用的技術);沿用前一次的端點時,括號前的名稱照前一次 plan.md 的原文}} | {{介面:要分析的項目}} | {{需求出處:FR、SC 或 Assumptions 的編號}} |
+| # | 端點 | 介面 | 這次的變更 | 業務邏輯複雜 | 需求出處 |
+|---|---|---|---|---|---|
+| E{{端點序號,從 1 連號}} | {{端點名稱(使用的技術)}} | {{介面:要分析的項目}} | {{「新增」,或「修改既有(先讀 `<相對於 specs/truth 的路徑>`、…)」:Truth 裡這個端點已有的規格檔或資料夾,planner 要先讀}} | {{「是(<判準> <需求編號>;…)」、「否」,或不判的端點寫「—」;只判我們實作、有契約的後端}} | {{需求出處:FR、SC 或 Assumptions 的編號}} |
 
 ### 分析波段
 
@@ -52,7 +60,7 @@
 
 | Wave | 步驟 | 介面 | Planner | 平行 | 排在這一波的理由 |
 |---|---|---|---|---|---|
-| {{wave 序號}} | S{{步驟序號}} | E{{端點序號}} {{介面名稱}} | {{ui-plan、data-plan、api-plan、deploy-plan,多支用、分隔,或「無合適的 planner」}} | {{✅ 與哪幾步平行,或 —}} | {{排在這一波的理由:依賴哪幾步定下的什麼}} |
+| {{wave 序號}} | S{{步驟序號}} | E{{端點序號}} {{介面名稱}} | {{ui-plan、data-plan、api-plan、deploy-plan,多支用、分隔;design-plan 單獨一步;或「無合適的 planner」}} | {{✅ 與哪幾步平行,或 —}} | {{排在這一波的理由:依賴哪幾步定下的什麼}} |
 
 共 {{wave 數}} 個 wave、{{步驟數}} 個步驟:{{每個 wave 有幾個介面、是否平行}}。
 

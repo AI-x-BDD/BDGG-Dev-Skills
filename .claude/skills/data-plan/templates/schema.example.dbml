@@ -1,6 +1,6 @@
 Project online_shop {
   database_type: 'PostgreSQL'
-  Note: 'S4(E3 資料庫(PostgreSQL))依 spec.md、plan.md 與前幾步的規格檔產出'
+  Note: '線上商店的商品、購物車、訂單與付款;需求編號以 plan 編號開頭'
 }
 
 Enum order_status {
@@ -25,7 +25,7 @@ Table products {
   indexes {
     (category, is_listed) [name: 'idx_products_category']
   }
-  Note: '需求: FR-001、FR-002、FR-003'
+  Note: '需求: 001-FR-001、001-FR-002、001-FR-003'
 }
 
 Table carts {
@@ -33,7 +33,7 @@ Table carts {
   buyer_id varchar(32) [unique, note: '未登入的訪客為 null,以匿名 cookie 對應']
   anonymous_token varchar(64) [unique]
   updated_at timestamptz [not null]
-  Note: '需求: FR-004、FR-005'
+  Note: '需求: 001-FR-004、001-FR-005'
 }
 
 Table cart_items {
@@ -43,7 +43,7 @@ Table cart_items {
   indexes {
     (cart_id, product_id) [pk]
   }
-  Note: '需求: FR-004、FR-005、FR-006'
+  Note: '需求: 001-FR-004、001-FR-005、001-FR-006'
 }
 
 Table orders {
@@ -57,7 +57,7 @@ Table orders {
   indexes {
     (buyer_id, created_at) [name: 'idx_orders_buyer']
   }
-  Note: '需求: FR-007、FR-008、FR-011'
+  Note: '需求: 001-FR-007、001-FR-008、001-FR-011、002-FR-003'
 }
 
 Table order_items {
@@ -69,7 +69,7 @@ Table order_items {
   indexes {
     (order_id, product_id) [pk]
   }
-  Note: '需求: FR-007、FR-010'
+  Note: '需求: 001-FR-007、001-FR-010'
 }
 
 Table payments {
@@ -79,7 +79,7 @@ Table payments {
   trade_amt integer [not null, note: '照 S1 的 TradeAmt']
   method payment_method [note: '尚未付款為 null']
   paid_at timestamptz [note: '尚未付款為 null']
-  Note: '需求: FR-009、NFR-003'
+  Note: '需求: 001-FR-009、001-NFR-003'
 }
 
 Ref: cart_items.cart_id > carts.id [delete: cascade]

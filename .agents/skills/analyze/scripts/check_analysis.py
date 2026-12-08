@@ -9,10 +9,12 @@
   編號連續      問題表的編號從 A1 起跨輪連續、不重複
   欄位值        類別、嚴重度、狀態只用規定的值;「回哪一步」的每一支都是 SDD 流程裡的 Skill
   位置          每個問題至少兩處位置,每一處以 `檔案` 開頭,而且那個檔存在
-                (constitution/ 開頭的相對於專案根目錄,其餘相對於 analysis.md 所在的 spec package)
+                (constitution/ 與 specs/ 開頭的相對於專案根目錄,例如 Truth 的 `specs/truth/contracts/…`;其餘相對於 analysis.md 所在的 Plan 資料夾)
   上一輪列齊    第 2 輪起,前幾輪還沒解決的問題都列在「上一輪的問題」表,表上的編號都存在
   判定一致      判定寫的是最後一輪;✅ / ⛔ 與算出來的未解決 CRITICAL、HIGH 一致
   空段落省略    每一輪裡的表格段落至少有一列內容;沒有內容的段落整節省略,不寫空表或「無」
+另外回報 trend(不算檢查項,不影響 exit code):每一輪新的 CRITICAL、HIGH 數量;最近 --window 輪(預設 3)每輪都有,
+而且數量都沒有比前一輪少時判「不收斂」,表示再派回某一支 Skill 修大概也收不了,要停下交給使用者決定。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 """
 
@@ -22,13 +24,13 @@ import re
 import sys
 from pathlib import Path
 
-CATEGORIES = {"憲法", "矛盾", "遺漏", "無法實作", "無法追溯"}
+CATEGORIES = {"憲法", "矛盾", "遺漏", "無法實作", "無法追溯", "變更不符", "疊加敘述"}
 SEVERITIES = {"CRITICAL", "HIGH", "MEDIUM", "LOW"}
 BLOCKING = {"CRITICAL", "HIGH"}
 STATUSES = {"✅ 已修正", "✅ 已澄清", "❌ 仍存在"}
 SKILLS = {
-    "/specify", "/clarify-over-specs", "/technical-research", "/system-analysis", "/testplan", "/api-plan",
-    "/data-plan", "/ui-plan", "/deploy-plan", "/tasks", "/constitution",
+    "/specify", "/clarify-over-specs", "/spec-by-example", "/technical-research", "/system-analysis", "/testplan", "/api-plan",
+    "/data-plan", "/ui-plan", "/deploy-plan", "/design-plan", "/dsl-refine", "/tasks", "/implement", "/constitution",
 }
 
 VERDICT = re.compile(r"^\*\*最新一輪:第 (\d+) 輪\((.+?)\)— (✅ 可以進 `/implement`|⛔ 不能進 `/implement`)\*\*$")
@@ -98,12 +100,13 @@ def parse(lines: list[str]) -> tuple[dict | None, list[dict]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--analysis", required=True, type=Path, help="要檢查的 analysis.md 檔案路徑,例如 specs/001-online-shop/analysis.md")
+    parser.add_argument("--analysis", required=True, type=Path, help="要檢查的 analysis.md 檔案路徑,例如 specs/plans/001-online-shop/analysis.md")
     parser.add_argument(
         "--root",
         type=Path,
-        help="專案根目錄,也就是 constitution/ 所在的那一層;預設是 analysis.md 往上兩層(specs/<功能>/ 的上一層)",
+        help="專案根目錄,也就是 constitution/ 與 specs/ 所在的那一層;預設是 analysis.md 往上三層(specs/plans/<NNN>-<簡稱>/ 的上兩層)",
     )
+    parser.add_argument("--window", type=int, default=3, help="判斷不收斂要看最近幾輪,預設 3;這幾輪每輪都有新的 CRITICAL、HIGH 而且數量沒有比前一輪少,就判不收斂")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
@@ -119,7 +122,7 @@ def main() -> int:
         return 2
 
     package = args.analysis.resolve().parent
-    root = args.root.resolve() if args.root else package.parent.parent
+    root = args.root.resolve() if args.root else package.parents[2] if len(package.parents) > 2 else package
     verdict, rounds = parse(lines)
     violations: dict[str, list[dict]] = {rule: [] for rule in RULES}
 
@@ -191,7 +194,7 @@ def main() -> int:
                     bad(R_LOCATIONS, row["line"], row["text"], f"「{part}」要以 `檔案` 開頭,寫成 `檔案` § 錨點")
                     continue
                 relative = path.group(1).rstrip("/")
-                base = root if relative.split("/")[0] == "constitution" else package
+                base = root if relative.split("/")[0] in ("constitution", "specs") else package
                 if not (base / relative).exists():
                     bad(R_LOCATIONS, row["line"], row["text"], f"找不到 {relative}(以 {base} 為起點);檔名寫錯,或這份產出物不存在")
             severity[item] = level
@@ -222,6 +225,27 @@ def main() -> int:
             expected = f"⛔ 不能進(未解決:{'、'.join(blocking)})" if blocking else "✅ 可以進(沒有未解決的 CRITICAL、HIGH)"
             bad(R_VERDICT, verdict["line"], verdict["text"], f"判定和問題表對不上,應該是 {expected}")
 
+    per_round = []
+    for block in rounds:
+        new_blocking = [row["cells"][0] for row in block["issues"] if len(row["cells"]) > 2 and row["cells"][2] in BLOCKING]
+        per_round.append({"round": block["round"], "new_blocking": len(new_blocking), "ids": new_blocking})
+    recent = per_round[-args.window:] if args.window > 0 else []
+    diverging = (
+        len(recent) == args.window
+        and all(r["new_blocking"] > 0 for r in recent)
+        and all(later["new_blocking"] >= earlier["new_blocking"] for earlier, later in zip(recent, recent[1:]))
+    )
+    trend = {
+        "converging": not diverging,
+        "verdict": "不收斂" if diverging else "收斂中",
+        "reason": (
+            f"最近 {args.window} 輪(第 {recent[0]['round']} 到 {recent[-1]['round']} 輪)每輪都有新的 CRITICAL 或 HIGH,數量 {'、'.join(str(r['new_blocking']) for r in recent)} 沒有減少;停下交給使用者決定,不再派回任何一支 Skill"
+            if diverging
+            else f"最近 {len(recent)} 輪新的 CRITICAL、HIGH 數量 {'、'.join(str(r['new_blocking']) for r in recent) or '無'},沒有連續 {args.window} 輪不減"
+        ),
+        "per_round": per_round,
+    }
+
     checks = [{"rule": rule, "result": "不過" if violations[rule] else "過", "violations": violations[rule]} for rule in RULES]
     passed = not any(violations.values())
     report = {
@@ -234,6 +258,7 @@ def main() -> int:
             "open_blocking": [item for item in open_ids if severity.get(item) in BLOCKING],
         },
         "checks": checks,
+        "trend": trend,
     }
     print(f"檢查了 {len(rounds)} 輪、{len(severity)} 個問題,{sum(len(v) for v in violations.values())} 個不符項", file=sys.stderr)
     json.dump(report, sys.stdout, ensure_ascii=False, indent=2)

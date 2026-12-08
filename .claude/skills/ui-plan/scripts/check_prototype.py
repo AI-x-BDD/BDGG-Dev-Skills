@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""檢查 ui-plan 交出的 HTML 原型。
+"""檢查 ui-plan 交出的 HTML 原型(這次 Plan 的 ui 資料夾,舊名 prototype)。
 
 檢查項目:有入口 index.html 與狀態總覽 states.html、本地的 href 與 src 都指得到檔案、
 原型頁沒有測試用的控制(切換狀態、模擬、快轉的按鈕)、
@@ -11,7 +11,9 @@ style.css 的 :root 有變數且 :root 以外與 HTML 裡都沒有寫死的顏�
 每個畫面都載入 mock.js 且原型沒有呼叫 fetch、XMLHttpRequest、WebSocket、EventSource、
 畫面的 script 不直接讀寫 localStorage(一律經過 Proto.load 與 Proto.save)、
 這台機器有 node 時 mock.js 與每段內嵌的 script 都通過 `node --check`(沒有就標成略過)、
-plan.md 這一步端點的需求出處都對得到畫面的 data-requirements、data-requirements 的需求編號都在 spec.md 裡。
+plan.md 這一步端點的需求出處都對得到畫面的 data-requirements、data-requirements 裡這次 Plan 的需求編號都在 spec.md 裡。
+原型從前一次迭代的原型出發:data-requirements 裡不帶前綴的編號(FR-001)是這次 Plan 的,拿 plan.md 與 spec.md 去對;
+帶 plan 前綴的編號(003-FR-004)是沿用的畫面從別次迭代帶來的,不拿這次的 spec.md 去對,也不算進這次的需求覆蓋。
 結果以 JSON 寫到 stdout;有任何一項不過時 exit code 是 1。
 被憲法以 `--waive "<規範檔名>〈Rule 名稱〉"` 取代的檢查標成略過,不算不過;只有下面 WAIVABLE 列的檢查接受取代。
 """
@@ -31,6 +33,7 @@ CELL_SPLIT = re.compile(r"(?<!\\)\|")  # Markdown 表格裡跳脫的 \| 是內�
 WAVE_ROW = re.compile(r"^\| (\d+) \| S(\d+) \| E(\d+) ")
 RANGE = re.compile(r"\b(FR|NFR|SC)-(\d+)\s*[–—~]\s*(?:(?:FR|NFR|SC)-)?(\d+)\b")
 REQUIREMENT_ID = re.compile(r"\b((?:FR|NFR|SC)-\d+)\b")
+CARRIED_ID = re.compile(r"(?<![\w-])\d{3}-(?:FR|NFR|SC)-\d+\b")  # 沿用的畫面從別次迭代帶來、帶 plan 前綴的編號
 COLOR_LITERAL = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(")
 NETWORK_CALL = re.compile(r"\bfetch\s*\(|\bXMLHttpRequest\b|\bnew\s+WebSocket\s*\(|\bnew\s+EventSource\s*\(")
 DIRECT_STORAGE = re.compile(r"\blocalStorage\b")
@@ -47,7 +50,7 @@ R_MOCK = "每個畫面載入 mock.js 且不連真的後端"
 R_STORAGE = "畫面不直接讀寫 localStorage"
 R_JS = "JavaScript 通過 node --check"
 R_COVERAGE = "plan.md 這一步的需求出處都對得到畫面"
-R_SOURCES = "data-requirements 的需求編號都在 spec.md 裡"
+R_SOURCES = "data-requirements 裡這次 Plan 的需求編號都在 spec.md 裡"
 WAIVABLE = {
     "原型-規範〈審美設定只寫在 :root 變數〉": R_TOKENS,
     "原型-規範〈不連任何真的後端〉": R_MOCK,
@@ -145,7 +148,7 @@ def strip_root(css: str) -> tuple[str, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--prototype", required=True, type=Path, help="prototype 資料夾的路徑,裡面要有 index.html、style.css 與 mock.js")
+    parser.add_argument("--prototype", required=True, type=Path, help="原型資料夾的路徑(這次 Plan 的 ui 資料夾,例如 specs/plans/004-chat-after-start/ui),裡面要有 index.html、style.css 與 mock.js")
     parser.add_argument("--plan", required=True, type=Path, help="system-analysis 產出的 plan.md 路徑,用來找這一步分析的端點與需求出處")
     parser.add_argument("--spec", required=True, type=Path, help="spec.md 的路徑,用來確認需求編號都有定義")
     parser.add_argument("--step", required=True, help="這份原型對應的波段表步驟編號,例如 S1")
@@ -175,7 +178,7 @@ def main() -> int:
         return 2
     step = int(step_match.group(1))
     if not args.prototype.is_dir():
-        print(f"錯誤: 找不到資料夾 {args.prototype};--prototype 要給 prototype 資料夾,不是裡面的 html 檔。", file=sys.stderr)
+        print(f"錯誤: 找不到資料夾 {args.prototype};--prototype 要給原型資料夾(這次 Plan 的 ui 資料夾,例如 specs/plans/004-chat-after-start/ui),不是裡面的 html 檔。", file=sys.stderr)
         return 2
     for path in (args.plan, args.spec):
         if not path.is_file():
@@ -206,7 +209,8 @@ def main() -> int:
         else:
             bad(R_STATES, "states.html", f"iframe 的 src「{src}」要寫成 頁面.html?state=狀態代號")
 
-    tagged: set[str] = set()
+    tagged: set[str] = set()  # 這次 Plan 的需求編號(不帶前綴)
+    carried: set[str] = set()  # 沿用的畫面帶來的別次迭代編號(帶 plan 前綴)
     inline_scripts: list[tuple[str, str]] = []
     for page_path in pages:
         page = Page()
@@ -242,10 +246,12 @@ def main() -> int:
                 bad(R_STORAGE, f"{name} 第 {index} 段 script", "直接讀寫 localStorage,要改用 Proto.load 與 Proto.save")
             if code.strip():
                 inline_scripts.append((f"{name} 第 {index} 段 script", code))
-        ids = requirement_ids(page.requirements)
-        if not ids:
+        carried_here = set(CARRIED_ID.findall(page.requirements))
+        ids = requirement_ids(CARRIED_ID.sub(" ", page.requirements))
+        if not ids and not carried_here:
             bad(R_COVERAGE, name, "<body> 沒有 data-requirements")
         tagged |= ids
+        carried |= carried_here
 
     style = root / "style.css"
     if not style.is_file():
@@ -293,7 +299,7 @@ def main() -> int:
 
     defined = set(re.findall(r"\*\*((?:FR|NFR|SC)-\d+)\*\*", args.spec.read_text(encoding="utf-8")))
     for rid in sorted(tagged - defined):
-        bad(R_SOURCES, rid, f"{rid} 在 spec.md 裡沒有定義")
+        bad(R_SOURCES, rid, f"{rid} 在 {args.spec} 裡沒有定義;它是沿用的畫面從別次迭代帶來的編號時,加上那一次的 plan 前綴(例如 003-{rid})")
 
     passed_evidence = {
         R_ENTRY: "index.html 與 states.html 都存在",
@@ -305,7 +311,7 @@ def main() -> int:
         R_STORAGE: f"{len(pages)} 個畫面的 script 都經過 Proto.load 與 Proto.save",
         R_JS: f"mock.js 與 {len(inline_scripts)} 段內嵌 script 都通過 node --check",
         R_COVERAGE: f"S{step}(E{endpoint})的 {len(needed)} 個需求出處都對得到畫面",
-        R_SOURCES: f"data-requirements 的 {len(tagged)} 個需求編號都在 spec.md 裡",
+        R_SOURCES: f"data-requirements 裡這次 Plan 的 {len(tagged)} 個需求編號都在 spec.md 裡;另有 {len(carried)} 個帶 plan 前綴的編號屬於別次迭代,沒有拿這次的 spec.md 去對",
     }
     checks = []
     for rule in RULES:

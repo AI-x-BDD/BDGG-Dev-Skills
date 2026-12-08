@@ -36,8 +36,9 @@
 ```
 
 - **路徑就是約束對象**:`<skill>/<產出物>.md`
-- **合法的路徑從 Skill 推得出來,不另外維護清單**:`<skill>` 是 SDD 流程的 Skill 名稱,
-  `<產出物>` 是那支 Skill `templates/` 底下的檔名去掉 `.template` 與副檔名,不含 `.example` 檔與交給 sub agent 的指示
+- **合法的路徑由每支 Skill 自己宣告**(2026-11-28 改版;原本是從 `templates/` 的檔名推,寫不出沒有樣板的產出物):
+  每支 Skill 的根目錄放一份 `constitution-artifacts.json`,`artifacts` 列出它擁有的產出物,`locked` 列出不可取代的範圍;
+  `check_constitution.py` 掃同層所有 Skill 的宣告,新增 Skill 不用改腳本
 
   | Skill | 合法的產出物 |
   |---|---|
@@ -49,6 +50,12 @@
   | deploy-plan | `compose` |
   | ui-plan | `style`、`mock`、`page`、`states` |
   | tasks | `tasks` |
+  | analyze | `analysis` |
+  | spec-by-example | `acceptance`(總驗收 Feature File) |
+  | dsl-refine | `feature`(端點 Feature File)、`dsl`(dsl.md) |
+  | bdd | `step-definition`、`product-code` |
+
+  gherkin-and-dsl 與 implement 不擁有產出物:前者取 `dsl-refine/feature`、`dsl-refine/dsl` 的條文來評審,後者取 `bdd/*` 的條文交給 subagent
 
 - **沒有檔的產出物就照 Skill 預設**,不需要建空檔
 - **約束跟著產出物走**:`clarify-over-specs` 會改寫 spec.md,所以也要遵守 `specify/spec.md`
@@ -63,7 +70,7 @@
 
 ## 取代
 
-不可取代的範圍寫在 `constitution/scripts/check_constitution.py` 的 `LOCKED`,寫條文時就擋下:
+不可取代的範圍寫在各支 Skill 的 `constitution-artifacts.json` 的 `locked`(跨 Skill 的寫在 constitution 那一份的 `global_locked`),寫條文時就擋下:
 
 | 範圍 | 為什麼 |
 |---|---|
@@ -71,6 +78,9 @@
 | api-plan〈前幾步定下的照原文用,不另起〉、data-plan〈欄位對應前幾步規格檔的原文〉、deploy-plan〈port 與路徑照前幾步規格檔的原文〉 | 跨規格檔的一致性 |
 | deploy-plan〈機密只寫成 ${變數},值不進任何檔〉 | 機密 |
 | ui-plan〈每個驗收情境都看得到〉 | `data-state` 是 tasks 的錨點 |
+| dsl-refine 的全部規範 | 單一 When、tag、引號、dsl.md 的章節與欄位被下游腳本讀取;「測試撰寫語意」是 bdd 寫 Step Definition 的唯一依據 |
+| spec-by-example 的旅程規範與落點、不用 Rule、被拒絕的寫法 | 被 check_acceptance 與 dsl-refine 讀取 |
+| bdd 的共用、紅燈、重構、實作規範,runner 的沿用、選用、strict、bytecode、報告清欄位,glue 的薄 glue、空殼、斷言 | 紅燈與綠燈能不能相信的前提;機密 |
 | 樣板的固定內容、腳本的流程契約檢查 | 它們不是 Rule,點名不到 |
 
 ## Skill 怎麼接上(流程不變,加兩步)
@@ -85,6 +95,20 @@
 | 檢查之後 | Think 逐條對照憲法的條文;不過就跳回寫檔的那一步;報告每條結果並標明「AI 判定」 |
 
 專案沒有 `constitution/` 時,`effective.py` 回空的,Skill 照自己的規範做。
+
+### BDD 這一段(2026-11-28 加上)
+
+| Skill | 怎麼套用 |
+|---|---|
+| spec-by-example、dsl-refine | 和上表一樣:取條文 → 照做 → 逐條對照 |
+| gherkin-and-dsl | 取 `dsl-refine/*` 的條文;違反條文列成問題,不在這次變更清單裡的列為「既有違反」、不算必修 |
+| implement | Phase 1 取一次 `bdd/*` 的條文存成 `constitution.json`,端點指示帶上路徑;subagent 交回對照表,主 agent 只用 `check_constitution_table.py` 檢查完整性,不重讀程式碼 |
+| bdd | 呼叫方給了條文檔就用它,沒給才自己取;Red、Green 寫的時候照做,只在 Refactor 對這次改到的檔逐條對照一次 |
+
+就地修改 Truth 的 Skill(api-plan、data-plan、technical-research、dsl-refine)與 bdd 都只對照這次新增與修改的;
+這次沒改到的既有內容違反條文時不改,列成「既有違反」清單交給使用者。
+
+引號、dsl.md 的段落與欄名、案例 tag 是流程契約,憲法不能改;`check_gherkin_dsl.py` 的 `--conventions` 只給不走 SDD 流程的專案用。
 
 ## `constitution` skill(新增)
 

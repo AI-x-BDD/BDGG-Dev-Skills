@@ -1,7 +1,7 @@
 """tasks.md 用 ⏸ 標排除或延後的任務(Kevin 2026-10-27)時,implement 的 check_phase.py 要認得。
 
-描述開頭(在 [P]、[US1] 這類標籤之後)是 ⏸ 的未勾任務列在 paused_tasks、不算沒勾;
-覆蓋列沒勾的只有 ⏸ 任務時列在 paused_rows、不算不過;一般沒勾的任務照樣不過。
+描述開頭(在 [P]、[US1] 這類標籤或 🔴、🟢、🔵、📏 步驟標記之後)是 ⏸ 的未勾任務列在 paused_tasks、不算沒勾;
+一般沒勾的任務照樣不過。介面覆蓋表已由 tasks 的 Feature File 格式拿掉(2026-11-25),不再測 paused_rows。
 用法:python3 ci/test_paused_tasks.py;SKILLS_ROOT 環境變數可以指到別的 .agents/skills 目錄,拿修改前的腳本當對照組。
 """
 
@@ -57,42 +57,36 @@ class PausedTaskTest(unittest.TestCase):
         self.assertEqual(result.get("task_count"), 4)
         self.assertIn("3 個 ⏸ 延後", stderr)
 
-    def test_row_missing_only_paused_is_not_open(self) -> None:
-        self.write(
-            ["- [X] T001 [US1] 實作 `a.py`", "- [ ] T002 [P] [US1] ⏸ 撰寫 `tests/test_a.py`(⏸ R51 延後)"],
-            ["| `a.yaml` § `paths./a.get` | T001 | T002 |", "| `a.yaml` § `paths./b.get` | T001 | T001 |"],
-        )
-        code, result, stderr = run(self.tasks, 1)
-        self.assertEqual(code, 0, result)
-        self.assertEqual(result.get("open_rows"), [])
-        rows = result.get("paused_rows", [])
-        self.assertEqual(len(rows), 1, result)
-        self.assertEqual(rows[0]["element"], "`a.yaml` § `paths./a.get`")
-        self.assertEqual(rows[0]["paused"], ["T002"])
-        self.assertIn("1 列只缺 ⏸ 延後任務", stderr)
-
     def test_plain_unchecked_still_fails(self) -> None:
         self.write(
             ["- [ ] T001 [US1] 實作 `a.py`", "- [ ] T002 [P] [US1] ⏸ 撰寫 `tests/test_a.py`(⏸ R51 延後)",
              "- [ ] T003 [US1] 撰寫 `tests/test_b.py`,說明裡提到 ⏸ 但不在開頭"],
-            ["| `a.yaml` § `paths./a.get` | T001 | T002 |"],
         )
         code, result, _ = run(self.tasks, 1)
         self.assertEqual(code, 1, result)
         self.assertFalse(result.get("passed"))
         self.assertEqual(result.get("unchecked_tasks"), ["T001", "T003"])
         self.assertEqual(result.get("paused_tasks"), ["T002"])
-        rows = result.get("open_rows", [])
-        self.assertEqual(len(rows), 1, result)
-        self.assertEqual(rows[0]["unchecked"], ["T001"])
-        self.assertEqual(rows[0]["paused"], ["T002"])
-        self.assertEqual(result.get("paused_rows"), [])
 
     def test_checked_task_with_pause_mark_counts_as_checked(self) -> None:
         self.write(["- [X] T001 [US1] ⏸ 實作 `a.py`(恢復後已做完)"])
         code, result, _ = run(self.tasks, 1)
         self.assertEqual(code, 0, result)
         self.assertEqual(result.get("paused_tasks"), [])
+
+
+    def test_feature_file_phase_paused_green(self) -> None:
+        text = ("# Tasks\n\n## Phase 1: Setup (Shared Infrastructure)\n\n- [X] T001 建立 `a/README.md`\n\n"
+                "## Phase 2: `features/backend/傳送訊息.feature`\n\n- **Endpoint**:E2 後端\n- **Story**:US1(P1)\n\n"
+                "- [X] T002 🔴 /bdd Red:在 `backend/features/steps/a.py` 寫這個檔的 Step Definition\n"
+                "- [ ] T003 🟢 /bdd Green:⏸ 在 `src/room.ts` 讓這個檔全綠(⏸ 延後)\n"
+                "- [ ] T004 🔵 /bdd Refactor:範圍限 `src/`\n")
+        self.tasks.write_text(text, encoding="utf-8")
+        code, result, _ = run(self.tasks, 2)
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result.get("paused_tasks"), ["T003"])
+        self.assertEqual(result.get("unchecked_tasks"), ["T004"])
+        self.assertEqual(result.get("feature_file"), "features/backend/傳送訊息.feature")
 
 
 if __name__ == "__main__":

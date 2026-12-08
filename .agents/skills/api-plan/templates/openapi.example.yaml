@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: 線上商店後端 REST API
   version: 0.1.0
-  description: S3(E2 後端(Fastify))依 spec.md 與 plan.md 產出
+  description: 線上商店後端對外的 REST API,現在涵蓋商品、購物車、結帳與付款結果通知;需求編號以 plan 編號開頭
 servers:
   - url: https://shop.example.com/api/v1
 paths:
@@ -10,7 +10,7 @@ paths:
     get:
       operationId: listProducts
       summary: 商品列表
-      x-requirements: [FR-001, FR-002]
+      x-requirements: [001-FR-001, 001-FR-002]
       x-callers: 任何訪客
       parameters:
         - name: category
@@ -42,7 +42,7 @@ paths:
     post:
       operationId: addCartItem
       summary: 加入購物車
-      x-requirements: [FR-004, FR-005]
+      x-requirements: [001-FR-004, 001-FR-005]
       x-callers: 任何訪客
       requestBody:
         required: true
@@ -76,7 +76,7 @@ paths:
     post:
       operationId: checkout
       summary: 結帳
-      x-requirements: [FR-007, FR-008, NFR-002]
+      x-requirements: [001-FR-007, 001-FR-008, 001-NFR-002, 002-FR-003]
       x-callers: 已登入的買家,購物車不為空
       requestBody:
         required: true
@@ -110,7 +110,7 @@ paths:
     post:
       operationId: receivePaymentNotify
       summary: 金流付款結果通知
-      x-requirements: [FR-009, NFR-003]
+      x-requirements: [001-FR-009, 001-NFR-003]
       x-callers: 金流商(驗 CheckMacValue,參數照 S1)
       requestBody:
         required: true

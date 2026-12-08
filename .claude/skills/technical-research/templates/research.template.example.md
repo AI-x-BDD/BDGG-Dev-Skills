@@ -252,6 +252,31 @@
 
 **考慮過的替代方案**: `node:22-bookworm-slim`(libheif 1.15 沒有 `heif-thumbnailer`,實測 apt 找不到)、照片以讀寫掛載並靠程式不去寫(SC-006 就要靠程式自律,而不是由核心保證)。
 
+## R13. 量測護欄(SC-002、SC-003、SC-004)
+
+**決策**:
+
+- **判定者**:Claude(Playwright 與腳本自動操作與比對),使用者尚未複核。
+- **P1**:只啟動本機的 `node dist/server.js` 子行程(`PORT=0`),量完就結束;不連使用者手動開著的伺服器,也不連外部服務。
+- **P2**:量測只寫這次 Plan 的 `measurements.md`;不修改 `src/`、`public/` 與任何 Feature File。
+- **P3**:照片只用 `fixtures/photos/` 的測試照片,不讀使用者的相簿資料夾。
+
+**理由**:
+
+- 判斷:專案還沒有 `specs/truth/techstack.md`,也就沒有「量測護欄」這一節;SC-002、SC-003、SC-004 的量測要啟動伺服器、匯入照片,沒有護欄時量測可能連到使用者開著的伺服器,或讀到真實的相簿。
+- 判斷:照片原檔零改動(SC-006)靠的是正式環境的 `:ro` 掛載(R12);開發中的量測沒有這層保護,所以 P3 限定只用測試照片。
+- 判斷:在 NAS 用真實照片重測是 quickstart.md 的 V-PERF,不屬於開發中的量測,不放寬這幾條護欄。
+
+**考慮過的替代方案**: 量測時連使用者開著的伺服器(量到的是使用者的資料,也可能改動它)、開發中就用真實相簿量效能(會讀到使用者的照片;真實照片的效能改由 V-PERF 在 NAS 重測)。
+
+## 對技術堆疊的變更
+
+這次迭代對 [specs/truth/techstack.md](../../truth/techstack.md) 的修改;逐項的清單登記在 [truth-changes.md](./truth-changes.md)。
+
+- 新引入:這是第一次建立 techstack.md,被它引用的研究項都列在這裡。HEIC 縮圖與 JPEG / PNG 縮圖工具(R1);子行程解碼與自寫的併發上限器(R2);讀 EXIF 的 `exiftool-vendored`(R3);MySQL 8.4 容器,NAS 上第一個 MySQL,和應用程式同一個 compose stack(R4);Node.js 22 與 Fastify(R5);原生前端與 Vite(R6);以 polling 回報進度,刻意不用佇列與推播(R7);瀏覽器端的 WebP 預覽(R9);只限內網的存取清單(R10);測試工具鏈(R11);GitLab CI 與 Compose Manager 部署(R12);量測護欄的判定者與 P1~P3(R13)
+- 推翻既有決定:無
+- 不改變技術堆疊:R8
+
 ## 待驗證
 
 | 來源 | 待驗證 | 驗證方式 / 時機 | 擋計畫? |
@@ -261,6 +286,7 @@
 | R10 | 從外網連不進來 | V-SEC-1,用 check-host.net 或手機行動網路 | 否 |
 | R10 | OpenVPN 的 client 網段 | 部署時從 live 設定讀取,不從筆記抄 | 否 |
 | R12 | port 8095 仍未被占用 | 部署前用 `get_port_conflicts` 再查一次 | 否 |
+| R13 | 使用者複核判定者與 P1~P3 | 提出研究摘要時一併確認 | 否 |
 
 ## 修訂紀錄
 
