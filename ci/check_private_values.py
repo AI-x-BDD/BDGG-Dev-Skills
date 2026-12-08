@@ -6,7 +6,7 @@
 - 家目錄:`/home/<名字>/`,`/home/dev/` 是範例約定的通用家目錄,不算
 - session 暫存區:`/tmp/claude-<數字>/`
 - 家裡區網:`192.168.0.<數字>`(範例改用 `192.168.1.50` 這類通用位址)
-- 內網網域:`*.home.<網域>.tw` 與它的 punycode
+- 內網網域:`*.home.<網域>.tw`(ASCII、punycode 或中文網域);樣式不寫出真實網域,這支守門也會公開
 用法:python3 ci/check_private_values.py [--root <repo 根目錄>];有命中時逐行列出位置並 exit 1,沒有就 exit 0。
 """
 
@@ -21,7 +21,7 @@ PATTERNS = {
     "家目錄": re.compile(r"/home/(?!dev/)[A-Za-z_][A-Za-z0-9_.-]*/"),
     "session 暫存區": re.compile(r"/tmp/claude-\d+/"),
     "家裡區網": re.compile(r"(?<![\d.])192\.168\.0\.\d{1,3}(?![\d])"),
-    "內網網域": re.compile(r"\.home\.(?:example|範例)\.tw"),
+    "內網網域": re.compile(r"\.home\.(?:[A-Za-z0-9-]+|[^\x00-\x7f]+)\.tw(?![A-Za-z0-9-])"),
 }
 SCANNED = (".agents/skills", ".claude/skills")
 

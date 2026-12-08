@@ -2,7 +2,7 @@
 
 fixture 是暫存目錄裡的 .agents/skills/<名稱>/,一次放一個檔。
 涵蓋:
-- 對照組:通用值(/home/dev/projects/、~/.claude/skills/、/tmp/claude-session-7f3a/、192.168.1.50、192.168.10.20)→ 通過
+- 對照組:通用值(/home/dev/projects/、~/.claude/skills/、/tmp/claude-session-7f3a/、192.168.1.50、192.168.10.20、registry.home.example/)→ 通過
 - 家目錄、/tmp/claude-<數字>/、192.168.0.x、內網網域(punycode 與中文)→ 各自判不過;fixture 都是假值(不是任何真實環境),公開版不必替換
 - .claude/skills 那一份也掃
 - 這個 repo 現在的兩份 skills → 通過
@@ -21,6 +21,7 @@ SCRIPT = ROOT / "ci" / "check_private_values.py"
 CLEAN = """ln -s /home/dev/projects/ch5-1a2b/node_modules ../ch5-1a2b-wt-E1-p4/node_modules
 uv run ~/.claude/skills/implement/scripts/run_evidence.py --dir /tmp/claude-session-7f3a/evidence-E1-p13
 人工驗證用 `http://192.168.1.50:3000`;反向代理轉到 192.168.10.20
+build 把 image 推到 `registry.home.example/tools/photo-albums`
 """
 
 
@@ -48,7 +49,7 @@ class CheckPrivateValuesTest(unittest.TestCase):
                 result = self.run_on(CLEAN + line + "\n")
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(kind, result.stdout)
-                self.assertIn("範例-規範.md:4", result.stdout)
+                self.assertIn("範例-規範.md:5", result.stdout)
 
     def test_chinese_domain_fails(self) -> None:
         result = self.run_on("登入 https://demo.home.範例.tw\n")
